@@ -8,8 +8,11 @@ miyaApp은 원래 여러 스트리머를 지원할 수 있는 구조(Firestore `
 
 **포함:**
 - 온보딩 화면(아티스트 검색/선택) 제거
-- 온보딩 제거로 인해 깨지는 다운스트림 정리 (HomeScreen의 다중 아티스트 렌더링, `followedArtistIds` 의존 로직, ViewModel의 스트리머 분기, ThemeManager의 streamerId 파라미터)
+- 온보딩 제거로 인해 깨지는 다운스트림 정리 (HomeScreen의 다중 아티스트 렌더링, `followedArtistIds` 의존 로직, ViewModel의 스트리머 분기)
 - 로그인 이후 진입 플로우를 "바로 HomeScreen"으로 변경
+- **(범위 확장, 2026-07-02)** Shop 화면도 온보딩과 동일한 "스트리머 그리드 검색 + 팔로우" 패턴을 그대로 쓰고 있는 것을 확인. 차후 Shop에 테마 구매 기능을 새로 만들 예정이므로, 현재의 스트리머 그리드/검색/팔로우 UI와 보이스 구매 UI를 걷어내고 빈 플레이스홀더로 남겨 그 선행 작업을 한다 (내용은 차후 별도 작업에서 채움)
+- **(범위 확장)** Shop 정리로 인해 `ArtistRepository`의 `setFollowed`/`getAllArtistsWithFollowState`/`getFollowedArtists`가 더 이상 어디에서도 호출되지 않게 되므로, 해당 메서드와 `Artist.isFollowed` 필드를 인터페이스/구현체/도메인 모델에서 제거
+- **(범위 확장)** Room의 `ArtistDao`/`ArtistEntity`는 애초에 어떤 Repository에서도 사용되지 않는 죽은 코드였음을 확인 — 함께 제거 (DB 스키마 버전업, `fallbackToDestructiveMigration()` 사용 중이라 마이그레이션 스크립트 불필요)
 
 **제외 (별도 작업으로 남김):**
 - 로그인 자체 제거 — 로그인은 유지한다. 차후 테마 구매 기능과 D-Day/기념일 기능이 uid 기반으로 동작해야 하기 때문.
@@ -17,7 +20,8 @@ miyaApp은 원래 여러 스트리머를 지원할 수 있는 구조(Firestore `
 - "miya 소개 화면" 추가 (온보딩 대체용으로 차후 고려)
 - 실시간 방송 감지(치지직/아프리카TV/유튜브 API 연동)
 - Firestore의 `chzzk_streamer_1` 등 테스트용 스트리머 문서 정리 (콘솔에서 수동 삭제 가능, 코드 변경 불필요)
-- 테마 구매 기능 추가
+- Shop의 실제 테마 구매 기능 구현 (이번엔 스트리머 관련 코드를 걷어내고 빈 화면으로만 남김)
+- `ThemeManager`는 이미 `observeStreamerTheme(streamerId: String = "nemuria_miya")`로 기본값이 miya로 되어 있고 MainActivity가 파라미터 없이 호출하고 있어 변경 불필요로 확인됨
 
 ## 변경 사항
 
