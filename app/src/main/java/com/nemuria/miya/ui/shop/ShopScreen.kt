@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
-import com.nemuria.miya.domain.model.Artist
+import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.theme.MiyaTheme
 
@@ -36,9 +36,9 @@ fun ShopScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val colors = MiyaTheme.colors
-    
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    
+
     Scaffold(
         containerColor = colors.background
     ) { paddingValues ->
@@ -57,7 +57,7 @@ fun ShopScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "새로운 스트리머와 독점 알람 보이스를 찾아보세요.",
+                text = "새로운 테마와 알람 보이스를 찾아보세요.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.primary.copy(alpha = 0.7f)
             )
@@ -68,7 +68,7 @@ fun ShopScreen(
                 value = uiState.searchQuery,
                 onValueChange = viewModel::onSearchQueryChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("스트리머 이름으로 검색...", color = colors.primary.copy(alpha = 0.5f)) },
+                placeholder = { Text("테마 이름으로 검색...", color = colors.primary.copy(alpha = 0.5f)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.primary) },
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -88,31 +88,32 @@ fun ShopScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(uiState.filteredArtists) { artist ->
-                    ShopArtistCard(artist = artist, onClick = { viewModel.selectArtist(artist) })
+                items(uiState.filteredThemes) { theme ->
+                    ShopThemeCard(theme = theme, onClick = { viewModel.selectTheme(theme) })
                 }
                 item { Spacer(modifier = Modifier.height(100.dp)) }
                 item { Spacer(modifier = Modifier.height(100.dp)) }
                 item { Spacer(modifier = Modifier.height(100.dp)) }
             }
         }
-        
+
         // Modal Bottom Sheet for Details
-        if (uiState.selectedArtist != null) {
+        if (uiState.selectedTheme != null) {
             ModalBottomSheet(
-                onDismissRequest = { viewModel.selectArtist(null) },
+                onDismissRequest = { viewModel.selectTheme(null) },
                 sheetState = sheetState,
                 containerColor = colors.surfaceA,
                 dragHandle = { BottomSheetDefaults.DragHandle() },
             ) {
-                ArtistDetailSheetContent(
-                    artist = uiState.selectedArtist!!,
-                    voiceAssets = uiState.artistVoiceAssets,
+                ThemeDetailSheetContent(
+                    theme = uiState.selectedTheme!!,
+                    voiceAssets = uiState.themeVoices,
                     playingAssetId = uiState.currentlyPlayingAssetId,
                     isBuffering = uiState.isBuffering,
                     isPlaying = uiState.isPlaying,
-                    onToggleFollow = { viewModel.toggleFollow(uiState.selectedArtist!!.id, uiState.selectedArtist!!.isFollowed) },
-                    onPurchaseVoice = { viewModel.purchaseVoice(it) },
+                    appliedThemeId = uiState.appliedThemeId,
+                    onUnlock = { viewModel.unlockTheme(uiState.selectedTheme!!.id) },
+                    onApply = { viewModel.applyTheme(uiState.selectedTheme!!.id) },
                     onPlayVoice = { id, url -> viewModel.playVoice(id, url) }
                 )
             }
@@ -121,8 +122,8 @@ fun ShopScreen(
 }
 
 @Composable
-fun ShopArtistCard(
-    artist: Artist,
+fun ShopThemeCard(
+    theme: Theme,
     onClick: () -> Unit
 ) {
     val colors = MiyaTheme.colors
@@ -134,10 +135,10 @@ fun ShopArtistCard(
             .background(colors.surfaceB)
             .clickable { onClick() }
     ) {
-        if (artist.imageUrl != null) {
+        if (theme.imageUrl != null) {
             AsyncImage(
-                model = artist.imageUrl,
-                contentDescription = artist.name,
+                model = theme.imageUrl,
+                contentDescription = theme.name,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
@@ -155,7 +156,7 @@ fun ShopArtistCard(
                 )
         )
 
-        // 아티스트 닉네임
+        // 테마 이름
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -163,7 +164,7 @@ fun ShopArtistCard(
                 .padding(10.dp)
         ) {
             Text(
-                text = artist.name,
+                text = theme.name,
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
@@ -172,7 +173,7 @@ fun ShopArtistCard(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Voices", 
+                text = "Voices",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.7f)
             )
@@ -181,14 +182,15 @@ fun ShopArtistCard(
 }
 
 @Composable
-fun ArtistDetailSheetContent(
-    artist: Artist,
+fun ThemeDetailSheetContent(
+    theme: Theme,
     voiceAssets: List<VoiceAsset>,
     playingAssetId: String?,
     isBuffering: Boolean,
     isPlaying: Boolean,
-    onToggleFollow: () -> Unit,
-    onPurchaseVoice: (String) -> Unit,
+    appliedThemeId: String,
+    onUnlock: () -> Unit,
+    onApply: () -> Unit,
     onPlayVoice: (String, String) -> Unit
 ) {
     val colors = MiyaTheme.colors
@@ -206,54 +208,62 @@ fun ArtistDetailSheetContent(
                 .clip(CircleShape)
                 .background(Color.Gray)
         ) {
-            if (artist.imageUrl != null) {
+            if (theme.imageUrl != null) {
                 AsyncImage(
-                    model = artist.imageUrl,
+                    model = theme.imageUrl,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
             }
         }
-        
+
         Spacer(modifier = Modifier.height(16.dp))
-        
+
         // Name
         Text(
-            text = artist.name,
+            text = theme.name,
             style = MaterialTheme.typography.titleLarge,
             color = colors.onSurfaceA,
             fontWeight = FontWeight.Bold
         )
-        
+
         Spacer(modifier = Modifier.height(16.dp))
-        
-        // Follow Pill
-        val buttonColor = if (artist.isFollowed) Color.Transparent else colors.primary
-        val borderColor = if (artist.isFollowed) colors.primary.copy(alpha = 0.5f) else Color.Transparent
-        val textColor = if (artist.isFollowed) colors.primary else colors.background
-        
+
+        // 개방/적용 버튼
+        val isApplied = theme.id == appliedThemeId
+        val buttonLabel = if (theme.isUnlocked) {
+            if (isApplied) "적용됨" else "적용"
+        } else {
+            "무료로 받기"
+        }
+        val buttonColor = if (theme.isUnlocked && isApplied) Color.Transparent else colors.primary
+        val borderColor = if (theme.isUnlocked && isApplied) colors.primary.copy(alpha = 0.5f) else Color.Transparent
+        val textColor = if (theme.isUnlocked && isApplied) colors.primary else colors.background
+
         Surface(
             color = buttonColor,
             shape = RoundedCornerShape(50),
-            border = if (artist.isFollowed) BorderStroke(1.dp, borderColor) else null,
+            border = if (theme.isUnlocked && isApplied) BorderStroke(1.dp, borderColor) else null,
             modifier = Modifier
                 .width(140.dp)
                 .height(36.dp)
-                .clickable { onToggleFollow() }
+                .clickable(enabled = !isApplied) {
+                    if (theme.isUnlocked) onApply() else onUnlock()
+                }
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 Text(
-                    text = if (artist.isFollowed) "FOLLOWING" else "FOLLOW",
+                    text = buttonLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = textColor,
                     fontWeight = FontWeight.Bold
                 )
             }
         }
-        
+
         Spacer(modifier = Modifier.height(40.dp))
-        
+
         // Voice Assets Header
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
             Text(
@@ -263,24 +273,21 @@ fun ArtistDetailSheetContent(
                 fontWeight = FontWeight.Bold
             )
         }
-        
+
         Spacer(modifier = Modifier.height(16.dp))
-        
+
         LazyColumn(
             modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             items(voiceAssets) { asset ->
-                val isPurchased = asset.isPurchased
                 val isThisAssetBuffering = isBuffering && playingAssetId == asset.id
                 val isThisAssetPlaying = isPlaying && playingAssetId == asset.id
-                
+
                 VoiceAssetRow(
                     asset = asset,
-                    isPurchased = isPurchased,
                     isBuffering = isThisAssetBuffering,
                     isPlaying = isThisAssetPlaying,
-                    onPurchaseClick = { onPurchaseVoice(asset.id) },
                     onPlayClick = { onPlayVoice(asset.id, asset.audioUrl) }
                 )
             }
@@ -291,10 +298,8 @@ fun ArtistDetailSheetContent(
 @Composable
 fun VoiceAssetRow(
     asset: VoiceAsset,
-    isPurchased: Boolean,
     isBuffering: Boolean,
     isPlaying: Boolean,
-    onPurchaseClick: () -> Unit,
     onPlayClick: () -> Unit
 ) {
     val colors = MiyaTheme.colors
@@ -333,9 +338,9 @@ fun VoiceAssetRow(
                 }
             }
         }
-        
+
         Spacer(modifier = Modifier.width(16.dp))
-        
+
         // Text info
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -349,29 +354,6 @@ fun VoiceAssetRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceA.copy(alpha = 0.6f)
             )
-        }
-        
-        // Purchase/Bought Button
-        val isPurchasedBg = if (isPurchased) Color.Transparent else colors.secondary
-        val isPurchasedTxt = if (isPurchased) colors.primary.copy(alpha = 0.7f) else colors.background
-        
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = isPurchasedBg,
-            border = if (isPurchased) BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f)) else null,
-            modifier = Modifier
-                .height(32.dp)
-                .clip(RoundedCornerShape(50))
-                .clickable(enabled = !isPurchased) { onPurchaseClick() }
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
-                Text(
-                    text = if (isPurchased) "PURCHASED" else "500 Coins",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = isPurchasedTxt,
-                    fontWeight = FontWeight.Bold
-                )
-            }
         }
     }
 }

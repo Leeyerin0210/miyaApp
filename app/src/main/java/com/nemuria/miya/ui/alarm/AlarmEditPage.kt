@@ -71,7 +71,7 @@ import com.kizitonwose.calendar.compose.rememberCalendarState
 import com.kizitonwose.calendar.core.CalendarDay
 import com.kizitonwose.calendar.core.DayPosition
 import com.kizitonwose.calendar.core.firstDayOfWeekFromLocale
-import com.nemuria.miya.domain.model.Artist
+import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.theme.MiyaTheme
@@ -376,7 +376,7 @@ fun MiyaTimePicker(
 @Composable
 fun AlarmEditPage(
     alarm: MiyaAlarm,
-    artistVoicesMap: Map<Artist, List<VoiceAsset>>,
+    themeVoicesMap: Map<Theme, List<VoiceAsset>>,
     playingVoiceId: String?,
     isBuffering: Boolean,
     isPlaying: Boolean,
@@ -477,7 +477,7 @@ fun AlarmEditPage(
             )
 
             AlarmVoiceSection(
-                artistVoicesMap = artistVoicesMap,
+                themeVoicesMap = themeVoicesMap,
                 selectedVoiceId = voiceId,
                 onOpenSelection = { showVoiceSelection = true }
             )
@@ -518,7 +518,7 @@ fun AlarmEditPage(
 
         if (showVoiceSelection) {
             VoiceSelectionPage(
-                artistVoicesMap = artistVoicesMap,
+                themeVoicesMap = themeVoicesMap,
                 selectedVoiceId = voiceId,
                 playingVoiceId = playingVoiceId,
                 isBuffering = isBuffering,
@@ -688,13 +688,13 @@ private fun RepeatDayChip(
 
 @Composable
 private fun AlarmVoiceSection(
-    artistVoicesMap: Map<Artist, List<VoiceAsset>>,
+    themeVoicesMap: Map<Theme, List<VoiceAsset>>,
     selectedVoiceId: String,
     onOpenSelection: () -> Unit
 ) {
     val colors = MiyaTheme.colors
 
-    val selectedVoice = artistVoicesMap.values.flatten().find { it.id == selectedVoiceId }
+    val selectedVoice = themeVoicesMap.values.flatten().find { it.id == selectedVoiceId }
     val selectedName = selectedVoice?.name ?: "기본 알람음"
 
     AlarmEditSectionCard(modifier = Modifier.clickable { onOpenSelection() }) {
@@ -793,7 +793,7 @@ private fun buildAlarmScheduleSummary(
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun VoiceSelectionPage(
-    artistVoicesMap: Map<Artist, List<VoiceAsset>>,
+    themeVoicesMap: Map<Theme, List<VoiceAsset>>,
     selectedVoiceId: String,
     playingVoiceId: String?,
     isBuffering: Boolean,
@@ -851,12 +851,12 @@ fun VoiceSelectionPage(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                artistVoicesMap.forEach { (artist, voices) ->
+                themeVoicesMap.forEach { (theme, voices) ->
                     val filtered = voices.filter { it.name.contains(searchQuery, ignoreCase = true) }
                     if (filtered.isNotEmpty()) {
                         item {
                             Text(
-                                text = artist.name,
+                                text = theme.name,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.primary,
                                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
@@ -948,7 +948,7 @@ fun AlarmEditPageDarkPreview() {
         Box(modifier = Modifier.background(MiyaTheme.colors.background)) {
             AlarmEditPage(
                 alarm = mockAlarm,
-                artistVoicesMap = emptyMap(),
+                themeVoicesMap = emptyMap(),
                 playingVoiceId = null,
                 isBuffering = false,
                 isPlaying = false,

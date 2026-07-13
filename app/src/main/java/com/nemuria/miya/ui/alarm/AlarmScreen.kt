@@ -34,7 +34,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.nemuria.miya.domain.model.Artist
+import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.components.GhanaText
@@ -52,7 +52,7 @@ fun AlarmScreen(
 ) {
     val alarms by viewModel.alarms.collectAsState()
     val editingAlarm by viewModel.editingAlarm.collectAsState()
-    val artistVoicesMap by viewModel.artistVoicesMap.collectAsState()
+    val themeVoicesMap by viewModel.themeVoicesMap.collectAsState()
     val playingVoiceId by viewModel.currentlyPlayingId.collectAsState()
     val isBuffering by viewModel.isBuffering.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
@@ -97,7 +97,7 @@ fun AlarmScreen(
     AlarmContent(
         alarms = alarms,
         editingAlarm = editingAlarm,
-        artistVoicesMap = artistVoicesMap,
+        themeVoicesMap = themeVoicesMap,
         playingVoiceId = playingVoiceId,
         isBuffering = isBuffering,
         isPlaying = isPlaying,
@@ -113,7 +113,7 @@ fun AlarmScreen(
 fun AlarmContent(
     alarms: List<MiyaAlarm>,
     editingAlarm: MiyaAlarm?,
-    artistVoicesMap: Map<Artist, List<VoiceAsset>>,
+    themeVoicesMap: Map<Theme, List<VoiceAsset>>,
     playingVoiceId: String?,
     isBuffering: Boolean,
     isPlaying: Boolean,
@@ -184,7 +184,7 @@ fun AlarmContent(
         } else {
             AlarmEditPage(
                 alarm = editingAlarm,
-                artistVoicesMap = artistVoicesMap,
+                themeVoicesMap = themeVoicesMap,
                 playingVoiceId = playingVoiceId,
                 isBuffering = isBuffering,
                 isPlaying = isPlaying,
@@ -208,7 +208,7 @@ fun AlarmListPreview() {
         AlarmContent(
             alarms = mockAlarms,
             editingAlarm = null,
-            artistVoicesMap = emptyMap(),
+            themeVoicesMap = emptyMap(),
             playingVoiceId = null,
             isBuffering = false,
             isPlaying = false,

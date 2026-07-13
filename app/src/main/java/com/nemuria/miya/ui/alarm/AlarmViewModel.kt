@@ -3,11 +3,11 @@ package com.nemuria.miya.ui.alarm
 import android.media.MediaPlayer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nemuria.miya.domain.model.Artist
+import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.domain.repository.AlarmRepository
-import com.nemuria.miya.domain.repository.ArtistRepository
+import com.nemuria.miya.domain.repository.ThemeRepository
 import com.nemuria.miya.domain.repository.VoiceRepository
 import com.nemuria.miya.util.AlarmScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,7 +31,7 @@ import javax.inject.Inject
 class AlarmViewModel @Inject constructor(
     private val repository: AlarmRepository,
     private val voiceRepository: VoiceRepository,
-    private val artistRepository: ArtistRepository,
+    private val themeRepository: ThemeRepository,
     private val scheduler: AlarmScheduler,
 ) : ViewModel() {
 
@@ -45,28 +45,20 @@ class AlarmViewModel @Inject constructor(
     private val _pastTimeEvent = MutableSharedFlow<Unit>()
     val pastTimeEvent: SharedFlow<Unit> = _pastTimeEvent.asSharedFlow()
 
-    /**
-     * 사용자가 구매한 모든 보이스 목록을 스트리머 기준으로 그룹화한 맵
-     */
-    val artistVoicesMap: StateFlow<Map<Artist, List<VoiceAsset>>> = combine(
-        artistRepository.getAllArtists(),
-        voiceRepository.getAllPurchasedVoices()
-    ) { artists, voices ->
-        val artistLookup = artists.associateBy { it.id }
-        
-        // --- 동기화: 구매는 했으나 기기에 암호화 파일이 없는 보이스 자동 다운로드 ---
-        voices.filter { !it.isDownloaded }.forEach { voice ->
+    /** 개방된 모든 테마의 목소리를 테마별로 그룹핑한 맵. */
+    val themeVoicesMap: StateFlow<Map<Theme, List<VoiceAsset>>> = combine(
+        themeRepository.getUnlockedThemes(),
+        voiceRepository.getAllVoices()
+    ) { themes, voices ->
+        // 미다운로드 보이스 자동 다운로드
+        val unlockedThemeIds = themes.map { it.id }.toSet()
+        voices.filter { it.themeId in unlockedThemeIds && !it.isDownloaded }.forEach { voice ->
             viewModelScope.launch {
-                kotlin.runCatching {
-                    voiceRepository.downloadAndStoreVoice(voice)
-                }
+                kotlin.runCatching { voiceRepository.downloadAndStoreVoice(voice) }
             }
         }
-        // -------------------------------------------------------------
-
-        voices.groupBy { artistLookup[it.artistId] }.mapNotNull { (artist, list) ->
-            if (artist != null) artist to list else null
-        }.toMap()
+        themes.associateWith { theme -> voices.filter { it.themeId == theme.id } }
+            .filterValues { it.isNotEmpty() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     private var mediaPlayer: MediaPlayer? = null

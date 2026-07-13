@@ -63,30 +63,36 @@ data class StreamerTheme(
 )
 
 // =================================================================
-// 아티스트 & 보이스 도메인 모델 (임시 Mock — 추후 서버 연동)
+// 테마 & 보이스 도메인 모델
 // =================================================================
 
+enum class ThemeUnlockMethod {
+    FREE, // 갤러리에서 무료 "받기"
+    CODE, // 코드 입력으로만 개방 (미개방 시 목록에서 숨김)
+}
+
 /**
- * 아티스트 정보.
- * [isFollowed] 는 로컬 Room DB에서 관리되며, 추후 서버 팔로우 데이터로 교체됩니다.
+ * 미야의 비주얼 테마.
+ * [isUnlocked] 는 현재 유저의 개방 여부(기본 테마는 항상 true).
  */
-data class Artist(
+data class Theme(
     val id: String,
     val name: String,
     val imageUrl: String? = null,
-    val isFollowed: Boolean = false,
+    val primaryHex: String = "#C5A059",
+    val isDefault: Boolean = false,
+    val unlockMethod: ThemeUnlockMethod = ThemeUnlockMethod.FREE,
+    val isUnlocked: Boolean = false,
 )
 
 /**
- * 아티스트의 개별 보이스 에셋.
- * [isPurchased] 는 로컬 Room DB에서 관리되며, 추후 서버 구매 이력으로 교체됩니다.
- * [isDownloaded] 는 기기 내부 저장소에 암호화 파일이 있는지 여부.
+ * 테마에 소속된 목소리. 소속 테마가 개방되면 알람에 사용 가능.
+ * [isDownloaded] 는 기기 내부에 암호화 파일이 있는지 여부.
  */
 data class VoiceAsset(
     val id: String,
-    val artistId: String,
+    val themeId: String,
     val name: String,
     val audioUrl: String,
-    val isPurchased: Boolean = false,
     val isDownloaded: Boolean = false,
 )

@@ -59,7 +59,7 @@ fun HomeContent(
 ) {
     val colors = MiyaTheme.colors
     val pagerState = rememberPagerState(initialPage = uiState.currentIndex) {
-        uiState.followedArtists.size.coerceAtLeast(1)
+        uiState.unlockedThemes.size.coerceAtLeast(1)
     }
 
     // [중요] 사용자가 스와이프하여 '안착'했을 때만 ViewModel에 알립니다. (무한루프 방지)
@@ -92,11 +92,11 @@ fun HomeContent(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
-                val artist = uiState.followedArtists.getOrNull(page)
+                val theme = uiState.unlockedThemes.getOrNull(page)
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (artist?.imageUrl != null) {
+                    if (theme?.imageUrl != null) {
                         AsyncImage(
-                            model = artist.imageUrl,
+                            model = theme.imageUrl,
                             contentDescription = "Streamer Main Image",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
@@ -230,7 +230,7 @@ fun HomePreview() {
                 daysSinceMeeting = 100,
                 upcomingAnniversary = "1주년",
                 daysToAnniversary = 265,
-                followedArtists = listOf(), // 프리뷰를 위해 빈 목록 또는 샘플 데이터 추가 가능
+                unlockedThemes = listOf(), // 프리뷰를 위해 빈 목록 또는 샘플 데이터 추가 가능
             ),
         )
     }

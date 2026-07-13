@@ -2,15 +2,21 @@ package com.nemuria.miya.ui.theme
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.nemuria.miya.domain.model.MiyaFontType
 import com.nemuria.miya.domain.model.StreamerTheme
 import com.nemuria.miya.domain.model.ThemeModeColors
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,9 +29,17 @@ class ThemeManager
     constructor(
         @ApplicationContext private val context: Context,
         private val firestore: FirebaseFirestore,
+        private val firebaseAuth: FirebaseAuth,
     ) {
         private val prefs: SharedPreferences =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+        private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+        private val _appliedThemeId = MutableStateFlow(
+            prefs.getString(KEY_APPLIED_THEME, DEFAULT_THEME_ID) ?: DEFAULT_THEME_ID,
+        )
+        val appliedThemeId: StateFlow<String> = _appliedThemeId.asStateFlow()
 
         // 라이트/다크 모드 각각의 커스텀 색상을 관리
         private val _currentLightColors = MutableStateFlow(MiyaDefaultColors)
@@ -42,37 +56,49 @@ class ThemeManager
 
         private var listenerRegistration: ListenerRegistration? = null
 
-        fun observeStreamerTheme(streamerId: String = "nemuria_miya") {
+        fun observeAppliedTheme() {
             listenerRegistration?.remove()
-
             listenerRegistration = firestore
-                .collection("streamers")
-                .document(streamerId)
+                .collection("themes")
+                .document(_appliedThemeId.value)
                 .addSnapshotListener { doc, error ->
                     if (error != null || doc == null || !doc.exists()) return@addSnapshotListener
-
                     val fontTypeStr = doc.getString("fontType")
                     val mainImage = doc.getString("mainImage")
                     val primary = doc.getString("primary") ?: "#C5A059"
                     val secondary = doc.getString("secondary") ?: "#800101"
                     val lightMap = doc.get("lightTheme") as? Map<*, *>
                     val darkMap = doc.get("darkTheme") as? Map<*, *>
-
                     if (lightMap != null && darkMap != null) {
-                        val theme = StreamerTheme(
-                            primaryHex = primary,
-                            secondaryHex = secondary,
-                            light = lightMap.toThemeModeColors(),
-                            dark = darkMap.toThemeModeColors(),
-                            fontType = fontTypeStr.toMiyaFontType(),
-                            mainImageUrl = mainImage,
+                        updateTheme(
+                            StreamerTheme(
+                                primaryHex = primary,
+                                secondaryHex = secondary,
+                                light = lightMap.toThemeModeColors(),
+                                dark = darkMap.toThemeModeColors(),
+                                fontType = fontTypeStr.toMiyaFontType(),
+                                mainImageUrl = mainImage,
+                            ),
                         )
-                        updateTheme(theme)
                     }
                 }
         }
 
-        fun stopObserveStreamerTheme() {
+        /** 갤러리에서 테마 "적용" 시 호출. 로컬 prefs + user 문서에 저장 후 재관찰. */
+        suspend fun setAppliedTheme(themeId: String) {
+            _appliedThemeId.value = themeId
+            prefs.edit().putString(KEY_APPLIED_THEME, themeId).apply()
+            observeAppliedTheme()
+            val uid = firebaseAuth.currentUser?.uid ?: return
+            runCatching {
+                firestore.collection("users").document(uid).set(
+                    hashMapOf("appliedThemeId" to themeId),
+                    com.google.firebase.firestore.SetOptions.merge(),
+                ).await()
+            }
+        }
+
+        fun stopObserveTheme() {
             listenerRegistration?.remove()
         }
 
@@ -120,8 +146,10 @@ class ThemeManager
             }
 
         companion object {
+            const val DEFAULT_THEME_ID = "nemuria_miya"
             private const val PREFS_NAME = "miya_theme_cache"
             private const val KEY_FONT_TYPE = "fontType"
             private const val KEY_MAIN_IMAGE = "mainImage"
+            private const val KEY_APPLIED_THEME = "appliedThemeId"
         }
     }

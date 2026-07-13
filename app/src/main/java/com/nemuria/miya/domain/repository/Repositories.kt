@@ -1,8 +1,8 @@
 package com.nemuria.miya.domain.repository
 
-import com.nemuria.miya.domain.model.Artist
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.StreamSchedule
+import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.VoiceAsset
 import kotlinx.coroutines.flow.Flow
 
@@ -24,45 +24,39 @@ interface ScheduleRepository {
 }
 
 // =================================================================
-// 아티스트 & 보이스 Repository 인터페이스
-// 인터페이스를 유지하면 추후 서버 구현체로 교체 시 ViewModel 변경 불필요
+// 테마 & 보이스 Repository 인터페이스
 // =================================================================
 
 /**
- * 아티스트 팔로우 상태 관리.
- * 현재 구현: Room 로컬 DB (Mock)
- * 추후 교체: Firebase Auth + Firestore 기반 구현체
+ * 테마 개방 상태 관리 (Firebase Auth + Firestore).
  */
-interface ArtistRepository {
-    fun getAllArtists(): Flow<List<Artist>>
-    fun getAllArtistsWithFollowState(): Flow<List<Artist>>
-    fun getFollowedArtists(): Flow<List<Artist>>
-    suspend fun upsertArtist(artist: Artist)
-    suspend fun setFollowed(artistId: String, isFollowed: Boolean)
+interface ThemeRepository {
+    /** 갤러리 노출용: free이거나 이미 개방된 테마만. code 미개방 테마는 제외(숨김). */
+    fun getVisibleThemesWithState(): Flow<List<Theme>>
+
+    /** 기본 테마 포함, 현재 유저가 개방한 모든 테마. */
+    fun getUnlockedThemes(): Flow<List<Theme>>
+
+    /** 특정 테마의 목소리 목록. */
+    fun getThemeVoices(themeId: String): Flow<List<VoiceAsset>>
+
+    /** 무료 "받기": unlockedThemeIds에 추가. */
+    suspend fun unlockTheme(themeId: String)
+
+    /** 코드 개방: codes/{code}가 active면 해당 테마 개방하고 Theme 반환. */
+    suspend fun redeemCode(code: String): Result<Theme>
 }
 
 /**
- * 보이스 에셋 구매 상태 및 암호화 파일 관리.
- * 현재 구현: Room 로컬 DB (Mock) + 암호화 파일 저장
- * 추후 교체: Firebase Auth + Firestore + 서버 다운로드 구현체
+ * 보이스 에셋 조회 및 암호화 파일 관리.
  */
 interface VoiceRepository {
-    fun getVoicesByArtist(artistId: String): Flow<List<VoiceAsset>>
-    fun getPurchasedVoicesByArtist(artistId: String): Flow<List<VoiceAsset>>
-    fun getAllPurchasedVoices(): Flow<List<VoiceAsset>>
-    suspend fun upsertVoice(voice: VoiceAsset)
-    suspend fun setPurchased(voiceId: String, isPurchased: Boolean)
+    fun getAllVoices(): Flow<List<VoiceAsset>>
+    fun getVoicesByTheme(themeId: String): Flow<List<VoiceAsset>>
 
-    /**
-     * 보이스 파일을 서버에서 다운로드하여 암호화 저장.
-     * 이미 다운로드된 경우 스킵.
-     */
+    /** 서버에서 다운로드하여 AES-256/GCM 암호화 저장. 이미 있으면 스킵. */
     suspend fun downloadAndStoreVoice(voice: VoiceAsset)
 
-    /**
-     * 보이스의 오디오 데이터를 메모리에서 복호화하여 반환.
-     * 디스크에 평문 파일을 생성하지 않음.
-     * @return 복호화된 오디오 ByteArray, 실패 시 null
-     */
+    /** 암호화 파일을 메모리에서 복호화. 실패 시 null. */
     suspend fun getVoiceBytes(voiceId: String): ByteArray?
 }
