@@ -4,28 +4,88 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.nemuria.miya.domain.repository.AlarmRepository
+import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
 import com.nemuria.miya.service.AlarmService
-import com.nemuria.miya.ui.alarm.AlarmActivity
+import com.nemuria.miya.util.AlarmScheduler
+import com.nemuria.miya.util.DndChecker
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.ZoneId
+import javax.inject.Inject
 
+@AndroidEntryPoint
 class AlarmReceiver : BroadcastReceiver() {
+
+    @Inject lateinit var alarmRepository: AlarmRepository
+    @Inject lateinit var broadcastSettingsRepository: BroadcastSettingsRepository
+    @Inject lateinit var alarmScheduler: AlarmScheduler
+
     override fun onReceive(context: Context, intent: Intent) {
         val alarmId = intent.getIntExtra("ALARM_ID", -1)
         val voiceId = intent.getStringExtra(AlarmService.EXTRA_ALARM_VOICE) ?: "default"
         val alarmTitle = intent.getStringExtra(AlarmService.EXTRA_ALARM_TITLE) ?: ""
+        val isBroadcast = intent.getBooleanExtra("IS_BROADCAST", false)
 
-        Log.d("MiyaAlarm", "Alarm Received: ID=$alarmId, Voice=$voiceId")
+        Log.d("MiyaAlarm", "Alarm Received: ID=$alarmId, Voice=$voiceId, isBroadcast=$isBroadcast")
 
-        // 안드로이드 10 이상부터 화면이 꺼진 Background 상황에서 Receiver가 
+        val pendingResult = goAsync()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        scope.launch {
+            try {
+                if (isBroadcast) {
+                    val windows = broadcastSettingsRepository.getDndWindows().first()
+                    if (DndChecker.isBlocked(LocalDateTime.now(), windows)) {
+                        Log.d("MiyaAlarm", "방송 알람 스킵 (방해금지 시간): ID=$alarmId")
+                        return@launch
+                    }
+                    startAlarmService(context, alarmId, alarmTitle, voiceId)
+                } else {
+                    startAlarmService(context, alarmId, alarmTitle, voiceId)
+                    rescheduleIfRepeating(alarmId)
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    private fun startAlarmService(context: Context, alarmId: Int, title: String, voiceId: String) {
+        // 안드로이드 10 이상부터 화면이 꺼진 Background 상황에서 Receiver가
         // startActivity를 강제 호출하면 보안제약에 걸려 무시되거나 에러(BAL 제약)가 납니다.
-        // 대신 AlarmService를 Foreground로 시작하고, 그 안에서 FullScreenIntent를 갖는 
+        // 대신 AlarmService를 Foreground로 시작하고, 그 안에서 FullScreenIntent를 갖는
         // Notification을 시스템에 띄우도록(AlarmService 내부 구현) 이관합니다!
-
-        // Foreground Service로 소리 + 진동 재생
         val serviceIntent = Intent(context, AlarmService::class.java).apply {
             putExtra(AlarmService.EXTRA_ALARM_ID, alarmId)
-            putExtra(AlarmService.EXTRA_ALARM_TITLE, alarmTitle)
+            putExtra(AlarmService.EXTRA_ALARM_TITLE, title)
             putExtra(AlarmService.EXTRA_ALARM_VOICE, voiceId)
         }
         context.startForegroundService(serviceIntent)
+    }
+
+    /** 반복요일 유저 알람이 발동한 뒤, 다음 해당 요일로 재예약한다(버그 수정: 기존엔 1회만 울리고 끝났음). */
+    private suspend fun rescheduleIfRepeating(alarmId: Int) {
+        val alarm = alarmRepository.getAlarmById(alarmId) ?: return
+        if (!alarm.isEnabled || alarm.repeatDays.isEmpty()) return
+
+        var nextTime = LocalDateTime.of(LocalDateTime.now().toLocalDate(), alarm.time).plusDays(1)
+        while (!alarm.repeatDays.contains(nextTime.dayOfWeek)) {
+            nextTime = nextTime.plusDays(1)
+        }
+        val triggerAtMillis = nextTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        alarmScheduler.scheduleExact(
+            requestCode = alarm.id,
+            triggerAtMillis = triggerAtMillis,
+            voiceId = alarm.voiceId,
+            title = alarm.title ?: "",
+            isBroadcast = false,
+        )
+        Log.d("MiyaAlarm", "반복 알람 재예약: ID=$alarmId, 다음=$nextTime")
     }
 }
