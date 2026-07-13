@@ -52,7 +52,6 @@ interface ThemeRepository {
  */
 interface VoiceRepository {
     fun getAllVoices(): Flow<List<VoiceAsset>>
-    fun getVoicesByTheme(themeId: String): Flow<List<VoiceAsset>>
 
     /** 서버에서 다운로드하여 AES-256/GCM 암호화 저장. 이미 있으면 스킵. */
     suspend fun downloadAndStoreVoice(voice: VoiceAsset)

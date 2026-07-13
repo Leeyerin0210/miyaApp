@@ -133,7 +133,7 @@ class ShopViewModel @Inject constructor(
         _uiState.update { it.copy(currentlyPlayingAssetId = null, isPlaying = false, isBuffering = false) }
     }
 
-    fun openCodeDialog() { _uiState.update { it.copy(showCodeDialog = true, codeInput = "", codeError = null, codeSuccessThemeName = null) } }
+    fun openCodeDialog() { _uiState.update { it.copy(showCodeDialog = true, codeInput = "", codeError = null, codeSuccessThemeName = null, codeRedeeming = false) } }
     fun closeCodeDialog() { _uiState.update { it.copy(showCodeDialog = false) } }
     fun onCodeInputChange(v: String) { _uiState.update { it.copy(codeInput = v, codeError = null) } }
 

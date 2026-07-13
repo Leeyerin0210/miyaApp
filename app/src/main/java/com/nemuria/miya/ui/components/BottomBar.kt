@@ -20,8 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,7 +49,7 @@ fun MiyaBottomNavigationBar(
     val labels = listOf("Home", "테마", "Alarm", "Profile")
     val icons = listOf(
         Icons.Default.Home,
-        Icons.Default.ShoppingCart,
+        Icons.Default.Palette,
         Icons.Default.Notifications,
         Icons.Default.Person,
     )

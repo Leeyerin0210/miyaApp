@@ -50,13 +50,6 @@ class VoiceRepositoryImpl @Inject constructor(
 
     override fun getAllVoices(): Flow<List<VoiceAsset>> = allVoicesShared
 
-    override fun getVoicesByTheme(themeId: String): Flow<List<VoiceAsset>> =
-        allVoicesShared.map { voices ->
-            voices
-                .filter { it.themeId == themeId }
-                .map { it.copy(isDownloaded = File(voiceDir, "${it.id}.enc").exists()) }
-        }
-
     /**
      * 서버에서 보이스 파일을 다운로드하여 AES-256/GCM으로 암호화 저장.
      * 이미 암호화 파일이 존재하면 스킵.

@@ -10,7 +10,6 @@ import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.ThemeUnlockMethod
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.domain.repository.ThemeRepository
-import com.nemuria.miya.ui.theme.ThemeManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted

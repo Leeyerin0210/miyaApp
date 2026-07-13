@@ -9,13 +9,9 @@ import com.nemuria.miya.domain.model.MiyaFontType
 import com.nemuria.miya.domain.model.StreamerTheme
 import com.nemuria.miya.domain.model.ThemeModeColors
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,8 +29,6 @@ class ThemeManager
     ) {
         private val prefs: SharedPreferences =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-
-        private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
         private val _appliedThemeId = MutableStateFlow(
             prefs.getString(KEY_APPLIED_THEME, DEFAULT_THEME_ID) ?: DEFAULT_THEME_ID,
