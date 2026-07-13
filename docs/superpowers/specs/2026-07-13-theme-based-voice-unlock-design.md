@@ -21,6 +21,8 @@ miyaApp은 버튜버 **미야(단일 아티스트)**가 **직접 녹음해 올�
 - 테마 갤러리(무료 받기 + 적용), 코드 입력으로 개방, 코드 테마 UI 숨김.
 - 신규 유저 기본 테마 자동 보유.
 - 홈을 단일 미야 + 적용 테마로 단순화(다중 아티스트 Pager 제거, 온보딩 제거).
+- **Firestore 시드 스크립트**로 `themes`/`voices`/`codes` 초기 데이터 세팅.
+- 미사용 Room 캐시(`ArtistDao`/`VoiceAssetDao` 등) 제거.
 
 ### Out of scope (이번 구현에서 제외)
 - **코드 은폐의 서버 강제**(Firestore 보안 규칙, Cloud Function 코드 검증) — 아래 §8 후속 작업으로만 명시. 이번엔 "UI에서 숨김 + 클라이언트 코드 검증"까지.
@@ -67,7 +69,7 @@ users/{uid}
 
 ### 3.3 Room (로컬)
 - `AlarmEntity`, `StreamScheduleEntity`, `DDayEntity`는 유지.
-- 미사용 로컬 캐시(`ArtistDao`/`ArtistEntity`/`VoiceAssetDao`/`VoiceAssetEntity`)는 정리 후보 — 실제 읽기 경로가 Firestore 스냅샷이라 제거해도 무방. 제거 시 DB 버전 bump(현재 7 → 8), `fallbackToDestructiveMigration`으로 자동 처리.
+- 미사용 로컬 캐시(`ArtistDao`/`ArtistEntity`/`VoiceAssetDao`/`VoiceAssetEntity`)를 **제거**한다(읽기 경로가 Firestore 스냅샷이라 무방). DB 버전 bump(현재 7 → 8), `fallbackToDestructiveMigration`으로 자동 처리.
 
 ## 4. 도메인 / 리포지토리 리네이밍
 
@@ -105,15 +107,23 @@ users/{uid}
 - 온보딩 화면·ViewModel(`ui/onboarding/*`).
 - 홈 다중 아티스트 Pager 및 `onPageChanged` 다중 인덱스 로직.
 - 팔로우 개념(→ 개방으로 대체), `followedArtistIds`.
-- (선택) 미사용 Room `ArtistDao`/`VoiceAssetDao` 및 엔티티.
+- 미사용 Room `ArtistDao`/`VoiceAssetDao` 및 엔티티.
 
-## 7. 데이터 마이그레이션 (수동 1회, 운영)
+## 7. 데이터 세팅 & 마이그레이션
 
-1. 기존 `streamers/nemuria_miya` → `themes`에 기본 테마 문서로 복사(`isDefault: true`, `order: 0`, `unlockMethod: "free"`).
-2. `voices` 각 문서에 `themeId` 채우기(기존 `artistId` 값 사용).
-3. 추가 테마들을 `themes`에 등록, 한정 테마는 `unlockMethod: "code"` + `codes/{code}` 문서 생성.
-4. 기존 유저 문서의 `followedArtistIds`/`purchasedVoiceIds`는 무시(신규 필드로 자연 대체). 필요 시 일괄 정리 스크립트 별도.
-5. Room 로컬은 destructive migration으로 자동 초기화.
+초기 Firestore 데이터는 **시드 스크립트**로 세팅한다: `scripts/seed-firestore.mjs` (Node.js + firebase-admin, 서비스 계정 키 인증, 1회 실행).
+
+스크립트가 하는 일:
+1. 기본 테마 문서 생성(`isDefault: true`, `order: 0`, `unlockMethod: "free"`) — 기존 `streamers/nemuria_miya` 값 이식.
+2. 예시 추가 테마 몇 개 등록(free + code 각 최소 1개), 한정 테마용 `codes/{code}` 문서 생성.
+3. `voices` 각 문서에 `themeId` 부여(기존 `artistId` 값 재사용).
+4. `merge` 방식으로 idempotent하게 작성 — 데이터 추가 후 재실행 가능.
+5. 시드 데이터(테마/목소리/코드 목록)는 스크립트 상단 상수 or `scripts/seed-data.json`으로 분리해 편집 쉽게.
+
+기타:
+- 기존 유저 문서의 `followedArtistIds`/`purchasedVoiceIds`는 무시(신규 필드로 자연 대체).
+- Room 로컬은 destructive migration으로 자동 초기화.
+- 서비스 계정 키 파일은 커밋 금지(`.gitignore`에 추가).
 
 ## 8. 후속 작업 (코드 정식 도입 시 필수)
 
