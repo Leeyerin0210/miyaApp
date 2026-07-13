@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -49,12 +50,21 @@ fun ShopScreen(
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                text = "Voice Shop",
-                style = MaterialTheme.typography.displaySmall,
-                color = colors.primary,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Voice Shop",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = colors.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(onClick = { viewModel.openCodeDialog() }) {
+                    Icon(Icons.Default.Add, contentDescription = "코드 입력", tint = colors.primary)
+                }
+            }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "새로운 테마와 목소리를 찾아보세요.",
@@ -117,6 +127,18 @@ fun ShopScreen(
                     onPlayVoice = { id, url -> viewModel.playVoice(id, url) }
                 )
             }
+        }
+
+        if (uiState.showCodeDialog) {
+            CodeRedeemDialog(
+                codeInput = uiState.codeInput,
+                error = uiState.codeError,
+                redeeming = uiState.codeRedeeming,
+                successThemeName = uiState.codeSuccessThemeName,
+                onInputChange = viewModel::onCodeInputChange,
+                onSubmit = viewModel::submitCode,
+                onDismiss = viewModel::closeCodeDialog,
+            )
         }
     }
 }

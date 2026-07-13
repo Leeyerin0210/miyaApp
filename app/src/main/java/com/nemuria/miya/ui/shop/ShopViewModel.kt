@@ -26,6 +26,11 @@ data class GalleryUiState(
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val appliedThemeId: String = ThemeManager.DEFAULT_THEME_ID,
+    val showCodeDialog: Boolean = false,
+    val codeInput: String = "",
+    val codeError: String? = null,
+    val codeRedeeming: Boolean = false,
+    val codeSuccessThemeName: String? = null,
 )
 
 @HiltViewModel
@@ -126,6 +131,24 @@ class ShopViewModel @Inject constructor(
         if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
         mediaPlayer?.reset()
         _uiState.update { it.copy(currentlyPlayingAssetId = null, isPlaying = false, isBuffering = false) }
+    }
+
+    fun openCodeDialog() { _uiState.update { it.copy(showCodeDialog = true, codeInput = "", codeError = null, codeSuccessThemeName = null) } }
+    fun closeCodeDialog() { _uiState.update { it.copy(showCodeDialog = false) } }
+    fun onCodeInputChange(v: String) { _uiState.update { it.copy(codeInput = v, codeError = null) } }
+
+    fun submitCode() {
+        val code = _uiState.value.codeInput.trim()
+        if (code.isBlank()) { _uiState.update { it.copy(codeError = "코드를 입력해 주세요.") }; return }
+        _uiState.update { it.copy(codeRedeeming = true, codeError = null) }
+        viewModelScope.launch {
+            val result = themeRepository.redeemCode(code)
+            result.onSuccess { theme ->
+                _uiState.update { it.copy(codeRedeeming = false, codeSuccessThemeName = theme.name) }
+            }.onFailure { e ->
+                _uiState.update { it.copy(codeRedeeming = false, codeError = e.message ?: "개방에 실패했습니다.") }
+            }
+        }
     }
 
     override fun onCleared() {
