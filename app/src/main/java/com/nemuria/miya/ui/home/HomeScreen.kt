@@ -11,14 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -46,7 +43,6 @@ fun HomeScreen(
 
     HomeContent(
         uiState = uiState,
-        onPageChanged = viewModel::onPageChanged,
         onNavigateToSchedule = onNavigateToSchedule,
     )
 }
@@ -54,27 +50,9 @@ fun HomeScreen(
 @Composable
 fun HomeContent(
     uiState: HomeUiState,
-    onPageChanged: (Int) -> Unit = {},
     onNavigateToSchedule: () -> Unit = {},
 ) {
     val colors = MiyaTheme.colors
-    val pagerState = rememberPagerState(initialPage = uiState.currentIndex) {
-        uiState.unlockedThemes.size.coerceAtLeast(1)
-    }
-
-    // [중요] 사용자가 스와이프하여 '안착'했을 때만 ViewModel에 알립니다. (무한루프 방지)
-    LaunchedEffect(pagerState.settledPage) {
-        if (pagerState.settledPage != uiState.currentIndex) {
-            onPageChanged(pagerState.settledPage)
-        }
-    }
-
-    // [중요] ViewModel에서 currentIndex가 외부 요인으로 바뀌면 페이저를 이동시킵니다.
-    LaunchedEffect(uiState.currentIndex) {
-        if (pagerState.currentPage != uiState.currentIndex) {
-            pagerState.animateScrollToPage(uiState.currentIndex)
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -82,63 +60,40 @@ fun HomeContent(
             .background(colors.background)
             .verticalScroll(rememberScrollState()),
     ) {
-        // 1. 버튜버 비주얼 영역 (HorizontalPager 적용)
+        // 1. 버튜버 비주얼 영역 (단일 이미지)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(500.dp),
         ) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-            ) { page ->
-                val theme = uiState.unlockedThemes.getOrNull(page)
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (theme?.imageUrl != null) {
-                        AsyncImage(
-                            model = theme.imageUrl,
-                            contentDescription = "Streamer Main Image",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(colors.surfaceA),
-                        )
-                    }
-
-                    // 그라데이션 오버레이 (텍스트 가독성)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        colors.background.copy(alpha = 0.3f),
-                                        colors.background,
-                                    ),
-                                    startY = 450f,
-                                ),
-                            ),
-                    )
-                }
-            }
-
-            // 하단 텍스트 (현재 선택된 스트리머 정보)
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(16.dp)
-                    .padding(bottom = 20.dp),
-            ) {
-                Text(
-                    text = uiState.vtuberName,
-                    style = MaterialTheme.typography.displayLarge,
-                    color = colors.primary,
+            if (uiState.mainImageUrl != null) {
+                AsyncImage(
+                    model = uiState.mainImageUrl,
+                    contentDescription = "Miya Main Image",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
                 )
+            } else {
+                Box(modifier = Modifier.fillMaxSize().background(colors.surfaceA))
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                colors.background.copy(alpha = 0.3f),
+                                colors.background,
+                            ),
+                            startY = 450f,
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart).padding(16.dp).padding(bottom = 20.dp),
+            ) {
+                Text(text = uiState.vtuberName, style = MaterialTheme.typography.displayLarge, color = colors.primary)
                 Text(
                     text = if (uiState.isStreamOnline) "● LIVE NOW" else "OFFLINE",
                     style = MaterialTheme.typography.labelMedium,
@@ -225,12 +180,12 @@ fun HomePreview() {
     MiyaTheme {
         HomeContent(
             uiState = HomeUiState(
+                mainImageUrl = null,
                 vtuberName = "미야",
                 isStreamOnline = true,
                 daysSinceMeeting = 100,
                 upcomingAnniversary = "1주년",
                 daysToAnniversary = 265,
-                unlockedThemes = listOf(), // 프리뷰를 위해 빈 목록 또는 샘플 데이터 추가 가능
             ),
         )
     }
