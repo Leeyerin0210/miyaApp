@@ -27,6 +27,7 @@ class BootReceiver : BroadcastReceiver() {
 
     @Inject lateinit var alarmRepository: AlarmRepository
     @Inject lateinit var alarmScheduler: AlarmScheduler
+    @Inject lateinit var broadcastAlarmScheduler: com.nemuria.miya.util.BroadcastAlarmScheduler
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
@@ -45,6 +46,8 @@ class BootReceiver : BroadcastReceiver() {
                     Log.d("MiyaAlarm", "알람 재등록: ID=${alarm.id}, 시간=${alarm.time}")
                 }
                 Log.d("MiyaAlarm", "총 ${enabledAlarms.size}개 알람 재등록 완료")
+                broadcastAlarmScheduler.sync()
+                Log.d("MiyaAlarm", "방송 알람 재동기화 완료")
             } finally {
                 pendingResult.finish()
             }
