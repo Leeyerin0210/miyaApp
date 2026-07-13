@@ -92,6 +92,25 @@ class ThemeManager
             }
         }
 
+        /**
+         * 원격(users/{uid}.appliedThemeId)에 저장된 적용 테마를 1회 읽어 반영한 뒤 관찰을 시작한다.
+         * 교차기기/재설치 시 로컬 prefs가 비어도 서버에 저장된 선택을 복원한다.
+         */
+        suspend fun syncAppliedThemeFromRemote() {
+            val uid = firebaseAuth.currentUser?.uid
+            if (uid != null) {
+                runCatching {
+                    val doc = firestore.collection("users").document(uid).get().await()
+                    val remote = doc.getString("appliedThemeId")
+                    if (!remote.isNullOrBlank() && remote != _appliedThemeId.value) {
+                        _appliedThemeId.value = remote
+                        prefs.edit().putString(KEY_APPLIED_THEME, remote).apply()
+                    }
+                }
+            }
+            observeAppliedTheme()
+        }
+
         fun stopObserveTheme() {
             listenerRegistration?.remove()
         }

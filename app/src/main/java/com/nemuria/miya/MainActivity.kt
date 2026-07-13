@@ -54,10 +54,6 @@ class MainActivity : ComponentActivity() {
             val currentFontType by themeManager.currentFontType.collectAsState()
             val colors = MiyaTheme.colors
 
-            LaunchedEffect(Unit) {
-                themeManager.observeAppliedTheme()
-            }
-
             MiyaTheme(
                 lightColors = currentLightColors,
                 darkColors = currentDarkColors,
@@ -70,6 +66,11 @@ class MainActivity : ComponentActivity() {
                 var currentScreen by remember { mutableStateOf(startDestination) }
                 var isEditingAlarm by remember { mutableStateOf(false) }
                 var alarmBackTrigger by remember { mutableIntStateOf(0) }
+
+                // 홈 화면 진입(최초 로그인 상태 또는 로그인 성공 직후) 시 원격 적용 테마 동기화
+                LaunchedEffect(currentScreen) {
+                    if (currentScreen == "home") themeManager.syncAppliedThemeFromRemote()
+                }
 
                 // 최초 설치 시 권한 안내 다이얼로그 표시 여부
                 val prefs = remember { getSharedPreferences("miya_prefs", Context.MODE_PRIVATE) }
