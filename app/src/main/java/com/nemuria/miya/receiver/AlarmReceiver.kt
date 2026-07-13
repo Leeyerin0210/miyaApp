@@ -40,6 +40,11 @@ class AlarmReceiver : BroadcastReceiver() {
         scope.launch {
             try {
                 if (isBroadcast) {
+                    val settings = broadcastSettingsRepository.getSettings().first()
+                    if (!settings.enabled) {
+                        Log.d("MiyaAlarm", "방송 알람 스킵 (방송 알림 비활성): ID=$alarmId")
+                        return@launch
+                    }
                     val windows = broadcastSettingsRepository.getDndWindows().first()
                     if (DndChecker.isBlocked(LocalDateTime.now(), windows)) {
                         Log.d("MiyaAlarm", "방송 알람 스킵 (방해금지 시간): ID=$alarmId")

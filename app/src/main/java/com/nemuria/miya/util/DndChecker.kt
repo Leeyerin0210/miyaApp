@@ -26,7 +26,7 @@ object DndChecker {
         return false
     }
 
-    private fun isCrossMidnight(w: DndWindow) = w.endMinute <= w.startMinute
+    private fun isCrossMidnight(w: DndWindow) = w.endMinute < w.startMinute
 
     private fun isWithin(t: LocalDateTime, windowDate: java.time.LocalDate, w: DndWindow): Boolean {
         val start = windowDate.atStartOfDay().plusMinutes(w.startMinute.toLong())
