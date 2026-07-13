@@ -45,8 +45,8 @@ fun MiyaBottomNavigationBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = MiyaTheme.colors
-    val items = listOf("home", "shop", "alarm", "profile")
-    val labels = listOf("Home", "Shop", "Alarm", "Profile")
+    val items = listOf("home", "gallery", "alarm", "profile")
+    val labels = listOf("Home", "테마", "Alarm", "Profile")
     val icons = listOf(
         Icons.Default.Home,
         Icons.Default.ShoppingCart,

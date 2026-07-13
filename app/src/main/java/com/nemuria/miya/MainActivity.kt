@@ -117,9 +117,8 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
 
-                                "shop" -> {
-                                    com.nemuria.miya.ui.shop
-                                        .ShopScreen()
+                                "gallery" -> {
+                                    com.nemuria.miya.ui.shop.ShopScreen()
                                 }
 
                                 "profile" -> {

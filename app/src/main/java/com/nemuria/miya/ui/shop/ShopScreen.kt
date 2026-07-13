@@ -57,7 +57,7 @@ fun ShopScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "새로운 테마와 알람 보이스를 찾아보세요.",
+                text = "새로운 테마와 목소리를 찾아보세요.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.primary.copy(alpha = 0.7f)
             )
@@ -112,8 +112,8 @@ fun ShopScreen(
                     isBuffering = uiState.isBuffering,
                     isPlaying = uiState.isPlaying,
                     appliedThemeId = uiState.appliedThemeId,
-                    onUnlock = { viewModel.unlockTheme(uiState.selectedTheme!!.id) },
-                    onApply = { viewModel.applyTheme(uiState.selectedTheme!!.id) },
+                    onUnlock = { viewModel.unlockTheme(it) },
+                    onApply = { viewModel.applyTheme(it) },
                     onPlayVoice = { id, url -> viewModel.playVoice(id, url) }
                 )
             }
@@ -189,8 +189,8 @@ fun ThemeDetailSheetContent(
     isBuffering: Boolean,
     isPlaying: Boolean,
     appliedThemeId: String,
-    onUnlock: () -> Unit,
-    onApply: () -> Unit,
+    onUnlock: (String) -> Unit,
+    onApply: (String) -> Unit,
     onPlayVoice: (String, String) -> Unit
 ) {
     val colors = MiyaTheme.colors
@@ -231,34 +231,41 @@ fun ThemeDetailSheetContent(
         Spacer(modifier = Modifier.height(16.dp))
 
         // 개방/적용 버튼
-        val isApplied = theme.id == appliedThemeId
-        val buttonLabel = if (theme.isUnlocked) {
-            if (isApplied) "적용됨" else "적용"
-        } else {
-            "무료로 받기"
-        }
-        val buttonColor = if (theme.isUnlocked && isApplied) Color.Transparent else colors.primary
-        val borderColor = if (theme.isUnlocked && isApplied) colors.primary.copy(alpha = 0.5f) else Color.Transparent
-        val textColor = if (theme.isUnlocked && isApplied) colors.primary else colors.background
-
-        Surface(
-            color = buttonColor,
-            shape = RoundedCornerShape(50),
-            border = if (theme.isUnlocked && isApplied) BorderStroke(1.dp, borderColor) else null,
-            modifier = Modifier
-                .width(140.dp)
-                .height(36.dp)
-                .clickable(enabled = !isApplied) {
-                    if (theme.isUnlocked) onApply() else onUnlock()
+        val isApplied = appliedThemeId == theme.id
+        when {
+            !theme.isUnlocked -> {
+                Surface(
+                    color = colors.primary,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.width(160.dp).height(40.dp).clickable { onUnlock(theme.id) },
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text("무료로 받기", color = colors.background, fontWeight = FontWeight.Bold)
+                    }
                 }
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text(
-                    text = buttonLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = textColor,
-                    fontWeight = FontWeight.Bold
-                )
+            }
+            isApplied -> {
+                Surface(
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f)),
+                    modifier = Modifier.width(160.dp).height(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text("적용 중", color = colors.primary, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            else -> {
+                Surface(
+                    color = colors.primary,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.width(160.dp).height(40.dp).clickable { onApply(theme.id) },
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text("적용", color = colors.background, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
 
