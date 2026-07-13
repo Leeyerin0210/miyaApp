@@ -123,9 +123,7 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 "profile" -> {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text(text = "Profile Screen (Coming Soon)", color = colors.secondary)
-                                    }
+                                    com.nemuria.miya.ui.profile.ProfileScreen()
                                 }
                             }
                         }

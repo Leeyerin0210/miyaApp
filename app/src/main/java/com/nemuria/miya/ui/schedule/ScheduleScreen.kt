@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -76,7 +75,6 @@ fun ScheduleScreen(
     } else {
         ScheduleContent(
             schedules = schedules,
-            onAlarmToggle = viewModel::toggleAlarm,
             onBack = onBack,
         )
     }
@@ -179,7 +177,6 @@ private fun ScheduleSkeleton() {
 @Composable
 fun ScheduleContent(
     schedules: List<StreamSchedule>,
-    onAlarmToggle: (StreamSchedule) -> Unit,
     onBack: () -> Unit,
 ) {
     val colors = MiyaTheme.colors
@@ -227,7 +224,6 @@ fun ScheduleContent(
                     DayScheduleRow(
                         date = date,
                         schedules = daySchedules,
-                        onAlarmToggle = onAlarmToggle,
                     )
                 }
             }
@@ -276,7 +272,6 @@ private fun ScheduleHeader(
 private fun DayScheduleRow(
     date: LocalDate,
     schedules: List<StreamSchedule>,
-    onAlarmToggle: (StreamSchedule) -> Unit,
 ) {
     Row(modifier = Modifier.height(IntrinsicSize.Min)) {
         DayIndicator(
@@ -296,7 +291,6 @@ private fun DayScheduleRow(
                 schedules.forEach { schedule ->
                     ScheduleItem(
                         schedule = schedule,
-                        onAlarmToggle = { onAlarmToggle(schedule) },
                     )
                 }
             }
@@ -357,7 +351,6 @@ private fun DayIndicator(
 @Composable
 private fun ScheduleItem(
     schedule: StreamSchedule,
-    onAlarmToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MiyaTheme.colors
@@ -409,15 +402,6 @@ private fun ScheduleItem(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-            }
-
-            IconButton(onClick = onAlarmToggle) {
-                Icon(
-                    imageVector = Icons.Default.Notifications,
-                    contentDescription = "알림 설정",
-                    tint = if (schedule.isAlarmEnabled) colors.primary else colors.neutral.copy(alpha = 0.4f),
-                    modifier = Modifier.size(28.dp),
-                )
             }
         }
     }
@@ -492,7 +476,6 @@ private fun ScheduleContentPreview() {
     MiyaTheme {
         ScheduleContent(
             schedules = mockSchedules,
-            onAlarmToggle = {},
             onBack = {},
         )
     }

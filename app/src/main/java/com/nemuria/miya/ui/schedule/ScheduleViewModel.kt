@@ -86,10 +86,4 @@ class ScheduleViewModel @Inject constructor(
         )
         samples.forEach { repository.insertSchedule(it) }
     }
-
-    fun toggleAlarm(schedule: StreamSchedule) {
-        viewModelScope.launch {
-            repository.updateSchedule(schedule.copy(isAlarmEnabled = !schedule.isAlarmEnabled))
-        }
-    }
 }
