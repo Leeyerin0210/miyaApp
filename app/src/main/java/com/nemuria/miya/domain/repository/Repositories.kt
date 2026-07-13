@@ -1,5 +1,7 @@
 package com.nemuria.miya.domain.repository
 
+import com.nemuria.miya.domain.model.BroadcastAlarmSettings
+import com.nemuria.miya.domain.model.DndWindow
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.StreamSchedule
 import com.nemuria.miya.domain.model.Theme
@@ -58,4 +60,12 @@ interface VoiceRepository {
 
     /** 암호화 파일을 메모리에서 복호화. 실패 시 null. */
     suspend fun getVoiceBytes(voiceId: String): ByteArray?
+}
+
+interface BroadcastSettingsRepository {
+    fun getSettings(): Flow<BroadcastAlarmSettings>
+    fun getDndWindows(): Flow<List<DndWindow>>
+    suspend fun setEnabled(enabled: Boolean)
+    suspend fun setVoiceId(voiceId: String)
+    suspend fun setDndWindow(window: DndWindow)
 }
