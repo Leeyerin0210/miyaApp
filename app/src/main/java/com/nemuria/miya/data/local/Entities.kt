@@ -16,7 +16,6 @@ data class AlarmEntity(
     val repeatDays: Set<DayOfWeek>,
     val date: LocalDate?,
     val voiceId: String,
-    val illustrationId: String,
     val label: String?,
     val isOneTime: Boolean,
 )

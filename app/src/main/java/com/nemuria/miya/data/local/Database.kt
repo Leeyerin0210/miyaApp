@@ -92,7 +92,7 @@ interface VoiceAssetDao {
         ArtistEntity::class,
         VoiceAssetEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 @TypeConverters(MiyaTypeConverters::class)

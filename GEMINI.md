@@ -5,7 +5,7 @@
 'Conne'는 Z세대 팬덤을 타겟으로 한 **아티스트-팬 연결 중심의 모닝 루틴 및 알람 허브** 서비스입니다. 네이티브 기술력을 바탕으로 아티스트(버튜버/아이돌)의 보이스와 세계관을 시스템 깊숙이(알람, 위젯 등) 구현하여 정서적 유대감을 형성합니다.
 
 ## 2. Core Features
-- **Emotional Voice Alarm:** OS별 네이티브 알람 API를 최적화한 고성능 보이스 미션 및 알람.
+- **Emotional Voice Alarm:** OS별 네이티브 알람 API를 최적화한 아티스트 보이스 알람.
 - **Morning Routine Dashboard:** 기상 후 아티스트의 최신 소식(YouTube, CME, Chzzk, X 등)을 확인하는 통합 대시보드.
 - **Dynamic Theming:** 아티스트별 8색/3폰트 시스템이 적용된 커스텀 네이티브 UI.
 - **Global Localization:** 각 국가별 로컬라이징(L10n) 및 최적화된 UX 제공.

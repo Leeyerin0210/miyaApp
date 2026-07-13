@@ -42,7 +42,6 @@ class AlarmRepositoryImpl
                 repeatDays = repeatDays,
                 date = date,
                 voiceId = voiceId,
-                illustrationId = illustrationId,
                 label = label,
                 isOneTime = isOneTime,
             )
@@ -56,7 +55,6 @@ class AlarmRepositoryImpl
                 repeatDays = repeatDays,
                 date = date,
                 voiceId = voiceId,
-                illustrationId = illustrationId,
                 label = label,
                 isOneTime = isOneTime,
             )

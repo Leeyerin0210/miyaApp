@@ -11,7 +11,6 @@ data class MiyaAlarm(
     val repeatDays: Set<DayOfWeek> = emptySet(),
     val date: java.time.LocalDate? = null,
     val voiceId: String = "default_voice",
-    val illustrationId: String = "default_illu",
     val label: String? = null,
     val isOneTime: Boolean = false,
 )
