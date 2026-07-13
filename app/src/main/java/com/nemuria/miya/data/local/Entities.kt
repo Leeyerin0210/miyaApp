@@ -66,3 +66,18 @@ class MiyaTypeConverters {
     fun toLocalTime(data: String): LocalTime = LocalTime.parse(data)
 }
 
+@Entity(tableName = "broadcast_settings")
+data class BroadcastSettingsEntity(
+    @PrimaryKey val id: Int = 0,
+    val enabled: Boolean,
+    val voiceId: String,
+)
+
+@Entity(tableName = "dnd_windows")
+data class DndWindowEntity(
+    @PrimaryKey val dayOfWeek: Int, // 1=월 .. 7=일 (java.time.DayOfWeek.value)
+    val enabled: Boolean,
+    val startMinute: Int,
+    val endMinute: Int,
+)
+

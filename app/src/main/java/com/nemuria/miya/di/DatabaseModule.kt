@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.google.firebase.firestore.FirebaseFirestore
 import com.nemuria.miya.data.local.AlarmDao
 import com.nemuria.miya.data.local.MiyaDatabase
+import com.nemuria.miya.data.local.SettingsDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -40,4 +41,7 @@ object DatabaseModule {
     @Provides
     fun provideStreamScheduleDao(database: MiyaDatabase): com.nemuria.miya.data.local.StreamScheduleDao =
         database.streamScheduleDao()
+
+    @Provides
+    fun provideSettingsDao(database: MiyaDatabase): SettingsDao = database.settingsDao()
 }

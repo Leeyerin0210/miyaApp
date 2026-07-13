@@ -47,17 +47,35 @@ interface StreamScheduleDao {
     suspend fun deleteSchedule(schedule: StreamScheduleEntity)
 }
 
+@Dao
+interface SettingsDao {
+    @Query("SELECT * FROM broadcast_settings WHERE id = 0")
+    fun getSettings(): Flow<BroadcastSettingsEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSettings(settings: BroadcastSettingsEntity)
+
+    @Query("SELECT * FROM dnd_windows ORDER BY dayOfWeek")
+    fun getDndWindows(): Flow<List<DndWindowEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDndWindow(window: DndWindowEntity)
+}
+
 @Database(
     entities = [
         AlarmEntity::class,
         DDayEntity::class,
         StreamScheduleEntity::class,
+        BroadcastSettingsEntity::class,
+        DndWindowEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 @TypeConverters(MiyaTypeConverters::class)
 abstract class MiyaDatabase : RoomDatabase() {
     abstract fun alarmDao(): AlarmDao
     abstract fun streamScheduleDao(): StreamScheduleDao
+    abstract fun settingsDao(): SettingsDao
 }
