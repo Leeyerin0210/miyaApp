@@ -39,10 +39,10 @@ class ThemeManager
         private val _currentLightColors = MutableStateFlow(MiyaDefaultColors)
         val currentLightColors: StateFlow<MiyaColors> = _currentLightColors.asStateFlow()
 
-        private val _currentDarkColors = MutableStateFlow(MiyaDefaultColors)
+        private val _currentDarkColors = MutableStateFlow(MiyaDefaultDarkColors)
         val currentDarkColors: StateFlow<MiyaColors> = _currentDarkColors.asStateFlow()
 
-        private val _currentFontType = MutableStateFlow(MiyaFontType.GOTHIC)
+        private val _currentFontType = MutableStateFlow(MiyaFontType.DEFAULT)
         val currentFontType: StateFlow<MiyaFontType> = _currentFontType.asStateFlow()
 
         private val _currentMainImageUrl = MutableStateFlow(prefs.getString(KEY_MAIN_IMAGE, null))

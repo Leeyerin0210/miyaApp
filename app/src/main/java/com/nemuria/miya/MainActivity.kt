@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
                             when (screen) {
                                 "home" -> {
                                     HomeScreen(
-                                        onNavigateToSchedule = { currentScreen = "schedule" },
+                                        onNavigate = { currentScreen = it },
                                         themeManager = themeManager,
                                     )
                                 }
@@ -129,8 +129,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // 2. 공중에 떠 있는 플로팅 바텀 바
-                    if (!isEditingAlarm && currentScreen != "schedule" && currentScreen != "login") {
+                    // 2. 하단 고정 내비게이션 바
+                    if (!isEditingAlarm && currentScreen != "login") {
                         MiyaBottomNavigationBar(
                             currentScreen = currentScreen,
                             onNavigate = { currentScreen = it },
