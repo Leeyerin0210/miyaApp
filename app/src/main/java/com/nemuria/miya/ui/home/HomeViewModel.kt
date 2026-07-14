@@ -43,8 +43,6 @@ data class HomeUiState(
     val nextBroadcast: NextBroadcastUi? = null,
     val broadcastAlarmEnabled: Boolean = false,
     val ddays: List<HomeDDayUi> = emptyList(),
-    val vtuberName: String = "Miya",
-    val tagline: String = HomeDefaults.TAGLINE,
 )
 
 @HiltViewModel

@@ -13,8 +13,6 @@ import java.time.LocalDateTime
 object HomeDefaults {
     val MEETING_START_DATE: LocalDate = LocalDate.of(2024, 10, 25)
 
-    const val TAGLINE = "Always by your side, Miya ♥"
-
     /** D-DAY 카드 목록. */
     val DDAYS = listOf(
         HomeDDay(

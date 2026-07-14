@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,8 +31,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -75,7 +74,10 @@ fun HomeContent(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .padding(bottom = 84.dp), // 플로팅 없이 고정된 하단바 높이만큼 여백
+            // 하단바(BottomBar.kt: navigationBarsPadding() + height(64.dp))와 정확히 같은 만큼 띄워서
+            // 기기의 제스처바 높이가 달라도 절대 가려지지 않게 한다.
+            .navigationBarsPadding()
+            .padding(bottom = 64.dp),
     ) {
         // 1. 히어로 영역: 캐릭터 이미지 + 상단 바 + 함께한 날 카운터
         Box(
@@ -116,8 +118,6 @@ fun HomeContent(
 
             Column(modifier = Modifier.statusBarsPadding()) {
                 HomeTopBar(
-                    vtuberName = uiState.vtuberName,
-                    tagline = uiState.tagline,
                     onBellClick = { onNavigate("alarm") },
                     onSettingsClick = { onNavigate("profile") },
                 )
@@ -166,8 +166,6 @@ fun HomeContent(
 
 @Composable
 private fun HomeTopBar(
-    vtuberName: String,
-    tagline: String,
     onBellClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
@@ -176,38 +174,14 @@ private fun HomeTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.End,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            // TODO: 로고 PNG(logo_miya)가 준비되면 Image로 교체
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = vtuberName,
-                    fontFamily = FontFamily.Cursive,
-                    fontStyle = FontStyle.Italic,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 40.sp,
-                    color = colors.primary,
-                )
-                Text(
-                    text = " ✦",
-                    fontSize = 18.sp,
-                    color = colors.secondary,
-                )
-            }
-            Text(
-                text = tagline,
-                fontSize = 12.sp,
-                color = colors.secondary,
-                letterSpacing = 0.5.sp,
-            )
-        }
         Icon(
             imageVector = Icons.Outlined.Notifications,
             contentDescription = "알림",
             tint = colors.onSurfaceA,
             modifier = Modifier
-                .padding(top = 8.dp)
                 .size(26.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -221,7 +195,6 @@ private fun HomeTopBar(
             contentDescription = "설정",
             tint = colors.onSurfaceA,
             modifier = Modifier
-                .padding(top = 8.dp)
                 .size(26.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
