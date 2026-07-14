@@ -41,13 +41,4 @@ class HomeDefaultsTest {
     fun `selectNextBroadcast는 방송이 없으면 null`() {
         assertNull(HomeDefaults.selectNextBroadcast(emptyList(), LocalDateTime.of(2026, 7, 14, 12, 0)))
     }
-
-    @Test
-    fun `quoteFor는 날짜 기준으로 로테이션한다`() {
-        val day1 = LocalDate.of(2026, 1, 1) // dayOfYear = 1
-        val day8 = LocalDate.of(2026, 1, 8) // dayOfYear = 8 (7개 목록에서 한 바퀴)
-
-        assertEquals(HomeDefaults.QUOTES[1 % HomeDefaults.QUOTES.size], HomeDefaults.quoteFor(day1))
-        assertEquals(HomeDefaults.quoteFor(day1), HomeDefaults.quoteFor(day8))
-    }
 }

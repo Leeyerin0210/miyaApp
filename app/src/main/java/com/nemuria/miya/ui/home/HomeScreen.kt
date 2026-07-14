@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
@@ -35,7 +33,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,18 +69,28 @@ fun HomeContent(
 ) {
     val colors = MiyaTheme.colors
 
+    // 스크롤 없이 한 화면에 담기도록: 히어로가 남는 공간을 모두 차지(weight)하고,
+    // 나머지 섹션은 고정 높이로 하단에 배치.
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .verticalScroll(rememberScrollState()),
+            .padding(bottom = 84.dp), // 플로팅 없이 고정된 하단바 높이만큼 여백
     ) {
         // 1. 히어로 영역: 캐릭터 이미지 + 상단 바 + 함께한 날 카운터
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(520.dp),
+                .weight(1f),
         ) {
+            // 항상 존재하는 베이스 레이어: 사진이 있어야 할 자리는 보라색.
+            // 실제 사진이 로드되면 이 위를 그대로 덮으므로, 사진 유무와 무관하게
+            // 하단 페이드는 always 배경색으로 자연스럽게 이어짐.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.primary),
+            )
             if (uiState.mainImageUrl != null) {
                 AsyncImage(
                     model = uiState.mainImageUrl,
@@ -92,18 +99,17 @@ fun HomeContent(
                     contentScale = ContentScale.Crop,
                 )
             }
-            // 배경으로 자연스럽게 녹아드는 하단 그라데이션
+            // 히어로 하단이 페이지 배경(흰색)으로 자연스럽게 녹아드는 그라데이션
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                colors.background.copy(alpha = 0.4f),
-                                colors.background,
+                            colorStops = arrayOf(
+                                0f to Color.Transparent,
+                                0.55f to Color.Transparent,
+                                1f to colors.background,
                             ),
-                            startY = 900f,
                         ),
                     ),
             )
@@ -126,36 +132,24 @@ fun HomeContent(
             )
         }
 
-        // 2. 미야의 한마디
-        QuoteCard(
-            quote = uiState.quote,
-            modifier = Modifier
-                .padding(start = 20.dp, end = 96.dp, top = 8.dp)
-                .fillMaxWidth(),
-        )
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // 3. 다음 방송 카드
+        // 2. 다음 방송 카드
         NextBroadcastCard(
             nextBroadcast = uiState.nextBroadcast,
             alarmEnabled = uiState.broadcastAlarmEnabled,
             onToggleAlarm = onToggleBroadcastAlarm,
             onClick = { onNavigate("schedule") },
             modifier = Modifier
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp)
                 .fillMaxWidth(),
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
-
-        // 4. D-DAY 섹션
+        // 3. D-DAY 섹션
         if (uiState.ddays.isNotEmpty()) {
             SoftSectionHeader(
                 title = "D-DAY",
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -167,9 +161,6 @@ fun HomeContent(
                 }
             }
         }
-
-        // 하단바에 가리지 않도록 여백
-        Spacer(modifier = Modifier.height(120.dp))
     }
 }
 
@@ -280,37 +271,6 @@ private fun DaysCounter(
 }
 
 @Composable
-private fun QuoteCard(
-    quote: String,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MiyaTheme.colors
-    SoftCard(modifier = modifier, contentPadding = 16.dp) {
-        Text(
-            text = "❝",
-            fontSize = 20.sp,
-            color = colors.secondary,
-        )
-        Text(
-            text = quote,
-            fontSize = 15.sp,
-            lineHeight = 23.sp,
-            color = colors.onSurfaceA,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "- Miya ♡",
-            fontFamily = FontFamily.Cursive,
-            fontStyle = FontStyle.Italic,
-            fontSize = 14.sp,
-            color = colors.primary,
-            textAlign = TextAlign.End,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
 private fun NextBroadcastCard(
     nextBroadcast: NextBroadcastUi?,
     alarmEnabled: Boolean,
@@ -415,7 +375,6 @@ fun HomeContentPreview() {
             uiState = HomeUiState(
                 daysSinceMeeting = 238,
                 meetingStartText = "2024.10.25",
-                quote = "오늘도 잘해냈어,\n정말 대단해!",
                 nextBroadcast = NextBroadcastUi("오늘", "오후 8:00", "미야의 저녁 수다 방송 ♥"),
                 broadcastAlarmEnabled = true,
                 ddays = listOf(

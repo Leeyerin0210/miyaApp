@@ -15,19 +15,6 @@ object HomeDefaults {
 
     const val TAGLINE = "Always by your side, Miya ♥"
 
-    /** 미야의 한마디 — 날짜(dayOfYear) 기준 로테이션. */
-    val QUOTES = listOf(
-        "오늘도 잘해냈어,\n정말 대단해!",
-        "무리하지 말고,\n네 속도로 가면 돼.",
-        "네가 있어서\n오늘도 힘이 나!",
-        "쉬어가는 것도\n용기야.",
-        "내일의 너는\n오늘보다 빛날 거야.",
-        "힘든 하루였지?\n고생 많았어.",
-        "네 하루가 궁금해,\n오늘은 어땠어?",
-    )
-
-    fun quoteFor(date: LocalDate): String = QUOTES[date.dayOfYear % QUOTES.size]
-
     /** D-DAY 카드 목록. */
     val DDAYS = listOf(
         HomeDDay(

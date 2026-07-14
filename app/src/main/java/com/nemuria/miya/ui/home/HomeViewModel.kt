@@ -40,7 +40,6 @@ data class HomeUiState(
     val mainImageUrl: String? = null,
     val daysSinceMeeting: Long = 0,
     val meetingStartText: String = "",
-    val quote: String = "",
     val nextBroadcast: NextBroadcastUi? = null,
     val broadcastAlarmEnabled: Boolean = false,
     val ddays: List<HomeDDayUi> = emptyList(),
@@ -68,13 +67,12 @@ class HomeViewModel @Inject constructor(
             }
         }
 
-        // 함께한 날 / 한마디 / D-DAY (로컬 고정값, 추후 서버 연동)
+        // 함께한 날 / D-DAY (로컬 고정값, 추후 서버 연동)
         val today: LocalDate = dateTimeProvider.nowLocalDate()
         _uiState.update {
             it.copy(
                 daysSinceMeeting = DDayCalculator.getDaysSince(HomeDefaults.MEETING_START_DATE, today),
                 meetingStartText = HomeDefaults.MEETING_START_DATE.format(DateTimeFormatter.ofPattern("yyyy.MM.dd")),
-                quote = HomeDefaults.quoteFor(today),
                 ddays = HomeDefaults.DDAYS.mapNotNull { dday -> dday.toUi(today) },
             )
         }
