@@ -1,6 +1,9 @@
 package com.nemuria.miya.ui.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,18 +11,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -36,55 +41,59 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nemuria.miya.domain.model.DndWindow
-import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 private val DayLabels = listOf("월", "화", "수", "목", "금", "토", "일")
 
 @Composable
-fun ProfileScreen(viewModel: ProfileViewModel = hiltViewModel()) {
+fun ProfileScreen(
+    viewModel: ProfileViewModel = hiltViewModel(),
+    onBack: () -> Unit = {},
+) {
     val uiState by viewModel.uiState.collectAsState()
     val colors = MiyaTheme.colors
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(colors.background).padding(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding()
+            .padding(16.dp),
     ) {
         item {
-            Text("설정", style = MaterialTheme.typography.headlineSmall, color = colors.primary, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(24.dp))
-        }
-
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = colors.surfaceA), shape = RoundedCornerShape(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("방송 알림 받기", color = colors.onSurfaceA, fontWeight = FontWeight.Bold)
-                        Text("미야가 올린 방송을 시작 시각에 음성 알람으로 알려드려요.", color = colors.onSurfaceA.copy(alpha = 0.6f))
-                    }
-                    Switch(
-                        checked = uiState.settings.enabled,
-                        onCheckedChange = { viewModel.setEnabled(it) },
-                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary),
-                    )
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "뒤로가기",
+                    tint = colors.primary,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onBack,
+                        ),
+                )
+                Text(
+                    "설정",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.primary,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 12.dp),
+                )
             }
-            Spacer(Modifier.height(16.dp))
-        }
-
-        item {
-            VoiceSelector(
-                voices = uiState.availableVoices,
-                selectedVoiceId = uiState.settings.voiceId,
-                onSelect = { viewModel.setVoiceId(it) },
-            )
             Spacer(Modifier.height(24.dp))
         }
 
         item {
-            Text("방해금지 시간", color = colors.primary, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("방해금지 시간", color = colors.primary, fontWeight = FontWeight.Bold)
+                BulkDndButton(onApply = { start, end -> viewModel.applyDndToAllDays(start, end) })
+            }
             Spacer(Modifier.height(8.dp))
         }
 
@@ -97,35 +106,49 @@ fun ProfileScreen(viewModel: ProfileViewModel = hiltViewModel()) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VoiceSelector(
-    voices: List<VoiceAsset>,
-    selectedVoiceId: String,
-    onSelect: (String) -> Unit,
-) {
+private fun BulkDndButton(onApply: (startMinute: Int, endMinute: Int) -> Unit) {
     val colors = MiyaTheme.colors
-    var expanded by remember { mutableStateOf(false) }
-    val selectedName = voices.find { it.id == selectedVoiceId }?.name ?: "선택 안 함"
+    var editingStart by remember { mutableStateOf(false) }
+    var editingEnd by remember { mutableStateOf(false) }
+    var pendingStartMinute by remember { mutableStateOf(0) }
 
-    Card(colors = CardDefaults.cardColors(containerColor = colors.surfaceA), shape = RoundedCornerShape(16.dp)) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Text("알림 목소리", color = colors.onSurfaceA, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { expanded = true }) {
-                Text(selectedName, color = colors.primary)
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                voices.forEach { voice ->
-                    DropdownMenuItem(
-                        text = { Text(voice.name) },
-                        onClick = {
-                            onSelect(voice.id)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
+    TextButton(onClick = { editingStart = true }) {
+        Text("요일 일괄 설정", color = colors.primary, fontWeight = FontWeight.Bold)
+    }
+
+    if (editingStart) {
+        val state = rememberTimePickerState(initialHour = 22, initialMinute = 0)
+        AlertDialog(
+            onDismissRequest = { editingStart = false },
+            title = { Text("시작 시간 (모든 요일)") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingStartMinute = state.hour * 60 + state.minute
+                    editingStart = false
+                    editingEnd = true
+                }) { Text("다음") }
+            },
+            dismissButton = { TextButton(onClick = { editingStart = false }) { Text("취소") } },
+            text = { TimePicker(state = state) },
+        )
+    }
+
+    if (editingEnd) {
+        val state = rememberTimePickerState(initialHour = 7, initialMinute = 0)
+        AlertDialog(
+            onDismissRequest = { editingEnd = false },
+            title = { Text("종료 시간 (모든 요일)") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onApply(pendingStartMinute, state.hour * 60 + state.minute)
+                    editingEnd = false
+                }) { Text("적용") }
+            },
+            dismissButton = { TextButton(onClick = { editingEnd = false }) { Text("취소") } },
+            text = { TimePicker(state = state) },
+        )
     }
 }
 
@@ -157,7 +180,7 @@ private fun DndWindowRow(window: DndWindow, onChange: (DndWindow) -> Unit) {
             Switch(
                 checked = window.enabled,
                 onCheckedChange = { onChange(window.copy(enabled = it)) },
-                colors = SwitchDefaults.colors(checkedThumbColor = colors.primary),
+                colors = MiyaTheme.switchColors,
             )
         }
     }

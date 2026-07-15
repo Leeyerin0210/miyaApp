@@ -2,64 +2,46 @@ package com.nemuria.miya.ui.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nemuria.miya.domain.model.BroadcastAlarmSettings
 import com.nemuria.miya.domain.model.DndWindow
-import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
-import com.nemuria.miya.domain.repository.VoiceRepository
 import com.nemuria.miya.util.BroadcastAlarmScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class ProfileUiState(
-    val settings: BroadcastAlarmSettings = BroadcastAlarmSettings(),
     val dndWindows: List<DndWindow> = emptyList(),
-    val availableVoices: List<VoiceAsset> = emptyList(),
 )
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val settingsRepository: BroadcastSettingsRepository,
-    private val voiceRepository: VoiceRepository,
     private val broadcastAlarmScheduler: BroadcastAlarmScheduler,
 ) : ViewModel() {
 
-    val uiState: StateFlow<ProfileUiState> = combine(
-        settingsRepository.getSettings(),
-        settingsRepository.getDndWindows(),
-        voiceRepository.getAllVoices(),
-    ) { settings, windows, voices ->
-        ProfileUiState(settings = settings, dndWindows = windows, availableVoices = voices)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProfileUiState())
-
-    fun setEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.setEnabled(enabled)
-            broadcastAlarmScheduler.sync()
-        }
-    }
-
-    fun setVoiceId(voiceId: String) {
-        viewModelScope.launch {
-            settingsRepository.setVoiceId(voiceId)
-            kotlin.runCatching {
-                uiState.value.availableVoices.find { it.id == voiceId }?.let {
-                    voiceRepository.downloadAndStoreVoice(it)
-                }
-            }
-            broadcastAlarmScheduler.sync()
-        }
-    }
+    val uiState: StateFlow<ProfileUiState> = settingsRepository.getDndWindows()
+        .map { windows -> ProfileUiState(dndWindows = windows) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProfileUiState())
 
     fun setDndWindow(window: DndWindow) {
         viewModelScope.launch {
             settingsRepository.setDndWindow(window)
+            broadcastAlarmScheduler.sync()
+        }
+    }
+
+    /** 모든 요일에 같은 시작/종료 시간을 적용하고 켠다. */
+    fun applyDndToAllDays(startMinute: Int, endMinute: Int) {
+        viewModelScope.launch {
+            uiState.value.dndWindows.forEach { window ->
+                settingsRepository.setDndWindow(
+                    window.copy(enabled = true, startMinute = startMinute, endMinute = endMinute),
+                )
+            }
             broadcastAlarmScheduler.sync()
         }
     }

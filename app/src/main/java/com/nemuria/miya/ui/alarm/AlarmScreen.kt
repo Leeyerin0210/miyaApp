@@ -8,28 +8,47 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,7 +56,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VoiceAsset
-import com.nemuria.miya.ui.components.GhanaText
+import com.nemuria.miya.ui.components.SoftBadge
+import com.nemuria.miya.ui.components.SoftCard
+import com.nemuria.miya.ui.components.SoftPillButton
 import com.nemuria.miya.ui.permission.hasAllAlarmPermissions
 import com.nemuria.miya.ui.theme.MiyaTheme
 import java.time.DayOfWeek
@@ -48,14 +69,19 @@ import java.time.LocalTime
 fun AlarmScreen(
     viewModel: AlarmViewModel = hiltViewModel(),
     onEditingStateChange: (Boolean) -> Unit = {},
+    onNavigate: (String) -> Unit = {},
     backTrigger: Int = 0,
 ) {
     val alarms by viewModel.alarms.collectAsState()
     val editingAlarm by viewModel.editingAlarm.collectAsState()
     val themeVoicesMap by viewModel.themeVoicesMap.collectAsState()
+    val allThemeVoices by viewModel.allThemeVoices.collectAsState()
     val playingVoiceId by viewModel.currentlyPlayingId.collectAsState()
     val isBuffering by viewModel.isBuffering.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
+    val broadcastAlarmEnabled by viewModel.broadcastAlarmEnabled.collectAsState()
+    val nextBroadcast by viewModel.nextBroadcast.collectAsState()
+    val dndSummaryText by viewModel.dndSummaryText.collectAsState()
     val context = LocalContext.current
 
     // Android 14+: USE_FULL_SCREEN_INTENT 권한 미허용 시 설정 화면으로 안내
@@ -98,14 +124,21 @@ fun AlarmScreen(
         alarms = alarms,
         editingAlarm = editingAlarm,
         themeVoicesMap = themeVoicesMap,
+        allThemeVoices = allThemeVoices,
         playingVoiceId = playingVoiceId,
         isBuffering = isBuffering,
         isPlaying = isPlaying,
+        broadcastAlarmEnabled = broadcastAlarmEnabled,
+        nextBroadcast = nextBroadcast,
+        dndSummaryText = dndSummaryText,
         onToggleAlarm = { viewModel.toggleAlarm(it) },
         onDeleteAlarm = { viewModel.deleteAlarm(it) },
         onStartEditing = { viewModel.startEditing(it) },
         onSaveAlarm = { ti, v, t, rd, d -> viewModel.saveAlarm(ti, v, t, rd, d) },
         onPlayToggle = { id, url -> viewModel.playVoice(id, url) },
+        onToggleBroadcastAlarm = { viewModel.toggleBroadcastAlarm() },
+        onNavigate = onNavigate,
+        onCancelEditing = { viewModel.stopEditing() },
     )
 }
 
@@ -114,84 +147,367 @@ fun AlarmContent(
     alarms: List<MiyaAlarm>,
     editingAlarm: MiyaAlarm?,
     themeVoicesMap: Map<Theme, List<VoiceAsset>>,
+    allThemeVoices: List<ThemeVoicesUi> = emptyList(),
     playingVoiceId: String?,
     isBuffering: Boolean,
     isPlaying: Boolean,
+    broadcastAlarmEnabled: Boolean = false,
+    nextBroadcast: NextBroadcastAlarmUi? = null,
+    dndSummaryText: String = "설정 안 함",
     onToggleAlarm: (MiyaAlarm) -> Unit,
     onDeleteAlarm: (MiyaAlarm) -> Unit,
     onStartEditing: (MiyaAlarm?) -> Unit,
     onSaveAlarm: (LocalTime, String, String?, Set<DayOfWeek>, LocalDate?) -> Unit,
     onPlayToggle: (String, String) -> Unit,
+    onToggleBroadcastAlarm: () -> Unit = {},
+    onNavigate: (String) -> Unit = {},
+    onCancelEditing: () -> Unit = {},
 ) {
     val colors = MiyaTheme.colors
     val context = LocalContext.current
-    // 권한 거부 Toast 디바운스: 2초 내 재표시 방지
-    val lastPermissionToastTime = remember { mutableLongStateOf(0L) }
+    var searchQuery by remember { mutableStateOf("") }
+    var isSearching by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
         if (editingAlarm == null) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding() // 상태바 영역 확보 (ScheduleScreen과 동일하게)
-                    .padding(top = 40.dp)
-                    .padding(horizontal = 16.dp),
+                    .navigationBarsPadding()
+                    .padding(bottom = 64.dp),
             ) {
-                GhanaText(
-                    text = "Alarm",
-                    fontSize = 32.sp,
-                    color = colors.primary,
-                )
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(top = 16.dp, bottom = 140.dp),
-                ) {
-                    items(alarms) { alarm ->
-                        AlarmItem(
-                            alarm = alarm,
-                            onToggle = { onToggleAlarm(alarm) },
-                            onDelete = { onDeleteAlarm(alarm) },
-                            onClick = { onStartEditing(alarm) },
-                        )
-                    }
-                }
-            }
-            FloatingActionButton(
-                onClick = {
+                val onAddAlarmClick = {
                     if (hasAllAlarmPermissions(context)) {
                         onStartEditing(null)
                     } else {
-                        val now = System.currentTimeMillis()
-                        if (now - lastPermissionToastTime.longValue >= 2_000L) {
-                            lastPermissionToastTime.longValue = now
-                            Toast
-                                .makeText(
-                                    context,
-                                    "알람 권한이 필요합니다.\n설정 > 앱 > Miya에서 권한을 허용해 주세요.",
-                                    Toast.LENGTH_LONG,
-                                ).show()
+                        Toast
+                            .makeText(
+                                context,
+                                "알람 권한이 필요합니다.\n설정 > 앱 > Miya에서 권한을 허용해 주세요.",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .padding(horizontal = 20.dp),
+                ) {
+                    AlarmTopBar(onSettingsClick = { onNavigate("profile") })
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BroadcastAlarmCard(
+                        broadcast = nextBroadcast,
+                        enabled = broadcastAlarmEnabled,
+                        onToggle = onToggleBroadcastAlarm,
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    AlarmListHeader(
+                        count = alarms.size,
+                        isSearching = isSearching,
+                        onSearchClick = { isSearching = !isSearching },
+                        onAddClick = onAddAlarmClick,
+                    )
+                    if (isSearching) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("알람 이름으로 검색") },
+                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                            singleLine = true,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+
+                val filteredAlarms = remember(alarms, searchQuery) {
+                    if (searchQuery.isBlank()) {
+                        alarms
+                    } else {
+                        alarms.filter { it.title?.contains(searchQuery, ignoreCase = true) == true }
+                    }
+                }
+
+                if (filteredAlarms.isEmpty()) {
+                    AlarmEmptyState(
+                        isSearchResult = searchQuery.isNotBlank(),
+                        onAddClick = onAddAlarmClick,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                    ) {
+                        items(filteredAlarms) { alarm ->
+                            AlarmItem(
+                                alarm = alarm,
+                                themeVoicesMap = themeVoicesMap,
+                                onToggle = { onToggleAlarm(alarm) },
+                                onDelete = { onDeleteAlarm(alarm) },
+                                onClick = { onStartEditing(alarm) },
+                            )
                         }
                     }
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(bottom = 120.dp, end = 24.dp),
-                containerColor = colors.primary,
-                contentColor = colors.background,
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Add Alarm")
+                }
+
+                DndRow(
+                    summaryText = dndSummaryText,
+                    onClick = { onNavigate("profile") },
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                )
             }
         } else {
             AlarmEditPage(
                 alarm = editingAlarm,
                 themeVoicesMap = themeVoicesMap,
+                allThemeVoices = allThemeVoices,
                 playingVoiceId = playingVoiceId,
                 isBuffering = isBuffering,
                 isPlaying = isPlaying,
                 onSave = onSaveAlarm,
                 onDelete = { onDeleteAlarm(editingAlarm) },
                 onPlayToggle = onPlayToggle,
+                onBack = onCancelEditing,
             )
+        }
+    }
+}
+
+/** 홈 상단바(HomeScreen.kt의 HomeTopBar)와 동일한 스타일 + 화면 제목만 좌측에 추가. */
+@Composable
+private fun AlarmTopBar(
+    onSettingsClick: () -> Unit,
+) {
+    val colors = MiyaTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = "알람",
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.onSurfaceA,
+        )
+        Icon(
+            imageVector = Icons.Outlined.Settings,
+            contentDescription = "설정",
+            tint = colors.onSurfaceA,
+            modifier = Modifier
+                .size(26.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onSettingsClick,
+                ),
+        )
+    }
+}
+
+@Composable
+private fun BroadcastAlarmCard(
+    broadcast: NextBroadcastAlarmUi?,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+) {
+    val colors = MiyaTheme.colors
+    SoftCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                SoftBadge(text = "ON AIR", icon = Icons.Outlined.Notifications)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "방송 알림",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSurfaceA,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "방송 시작 정각에 미야 목소리로 알려드려요",
+                    fontSize = 12.sp,
+                    color = colors.neutral,
+                )
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = { onToggle() },
+                colors = MiyaTheme.switchColors,
+            )
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        if (broadcast != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surfaceB, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    Text(text = "다음 방송까지", fontSize = 11.sp, color = colors.neutral)
+                    Text(
+                        text = broadcast.countdownText,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primary,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DateRange,
+                        contentDescription = null,
+                        tint = colors.neutral,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "${broadcast.dayText} ${broadcast.timeText}",
+                        fontSize = 13.sp,
+                        color = colors.onSurfaceA,
+                    )
+                    if (broadcast.category != null) {
+                        SoftBadge(text = broadcast.category.uppercase())
+                    }
+                }
+            }
+        } else {
+            Text(text = "예정된 방송이 없어요", fontSize = 13.sp, color = colors.neutral)
+        }
+    }
+}
+
+@Composable
+private fun AlarmListHeader(
+    count: Int,
+    isSearching: Boolean,
+    onSearchClick: () -> Unit,
+    onAddClick: () -> Unit,
+) {
+    val colors = MiyaTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "내 알람",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.onSurfaceA,
+            )
+            SoftBadge(text = "${count}개")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = "검색",
+                tint = if (isSearching) colors.primary else colors.onSurfaceA,
+                modifier = Modifier
+                    .size(22.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onSearchClick,
+                    ),
+            )
+            SoftPillButton(text = "알람 추가", onClick = onAddClick, icon = Icons.Default.Add)
+        }
+    }
+}
+
+@Composable
+private fun DndRow(
+    summaryText: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiyaTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceB,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.Notifications,
+                    contentDescription = null,
+                    tint = colors.onSurfaceA,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(text = "방해 금지 시간 설정", fontSize = 13.sp, color = colors.onSurfaceA)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(text = summaryText, fontSize = 13.sp, color = colors.neutral)
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.neutral,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlarmEmptyState(
+    isSearchResult: Boolean,
+    onAddClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiyaTheme.colors
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Notifications,
+            contentDescription = null,
+            tint = colors.neutral.copy(alpha = 0.5f),
+            modifier = Modifier.size(48.dp),
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = if (isSearchResult) "일치하는 알람이 없어요" else "아직 등록된 알람이 없어요",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onSurfaceA,
+        )
+        if (!isSearchResult) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "첫 알람을 만들어 미야와 하루를 시작해보세요",
+                fontSize = 13.sp,
+                color = colors.neutral,
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            SoftPillButton(text = "알람 추가하기", onClick = onAddClick, icon = Icons.Default.Add)
         }
     }
 }
@@ -200,7 +516,7 @@ fun AlarmContent(
 @Composable
 fun AlarmListPreview() {
     val mockAlarms = listOf(
-        MiyaAlarm(id = 1, "test", LocalTime.of(8, 30), isEnabled = true, voiceId = "gentle_morning"),
+        MiyaAlarm(id = 1, "test", LocalTime.of(8, 30), isEnabled = true, voiceId = "default_voice"),
         MiyaAlarm(id = 2, time = LocalTime.of(12, 0), isEnabled = false, voiceId = "default_voice", repeatDays = setOf(DayOfWeek.MONDAY)),
     )
 

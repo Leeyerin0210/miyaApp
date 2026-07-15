@@ -4,6 +4,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -123,4 +125,12 @@ object MiyaTheme {
     val colors: MiyaColors
         @Composable
         get() = LocalMiyaColors.current
+
+    /** 앱 전역 Switch 배색. 트랙(켜짐)은 primary, 동그라미는 항상 surfaceA로 대비를 준다. */
+    val switchColors: SwitchColors
+        @Composable
+        get() = SwitchDefaults.colors(
+            checkedThumbColor = colors.surfaceA,
+            checkedTrackColor = colors.primary,
+        )
 }

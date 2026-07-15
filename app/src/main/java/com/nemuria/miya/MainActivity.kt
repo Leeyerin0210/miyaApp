@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
                                 "alarm" -> {
                                     AlarmScreen(
                                         onEditingStateChange = { isEditingAlarm = it },
+                                        onNavigate = { currentScreen = it },
                                         backTrigger = alarmBackTrigger,
                                     )
                                 }
@@ -123,7 +124,9 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 "profile" -> {
-                                    com.nemuria.miya.ui.profile.ProfileScreen()
+                                    com.nemuria.miya.ui.profile.ProfileScreen(
+                                        onBack = { currentScreen = "alarm" },
+                                    )
                                 }
                             }
                         }
