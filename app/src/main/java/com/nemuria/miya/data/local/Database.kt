@@ -47,41 +47,19 @@ interface StreamScheduleDao {
     suspend fun deleteSchedule(schedule: StreamScheduleEntity)
 }
 
-// =================================================================
-// 아티스트 & 보이스 DAO (임시 Mock — 추후 서버 연동으로 교체)
-// =================================================================
-
 @Dao
-interface ArtistDao {
-    @Query("SELECT * FROM artists")
-    fun getAllArtists(): Flow<List<ArtistEntity>>
-
-    @Query("SELECT * FROM artists WHERE isFollowed = 1")
-    fun getFollowedArtists(): Flow<List<ArtistEntity>>
+interface SettingsDao {
+    @Query("SELECT * FROM broadcast_settings WHERE id = 0")
+    fun getSettings(): Flow<BroadcastSettingsEntity?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertArtist(artist: ArtistEntity)
+    suspend fun upsertSettings(settings: BroadcastSettingsEntity)
 
-    @Query("UPDATE artists SET isFollowed = :isFollowed WHERE id = :artistId")
-    suspend fun setFollowed(artistId: String, isFollowed: Boolean)
-}
-
-@Dao
-interface VoiceAssetDao {
-    @Query("SELECT * FROM voice_assets WHERE artistId = :artistId")
-    fun getVoicesByArtist(artistId: String): Flow<List<VoiceAssetEntity>>
-
-    @Query("SELECT * FROM voice_assets WHERE artistId = :artistId AND isPurchased = 1")
-    fun getPurchasedVoicesByArtist(artistId: String): Flow<List<VoiceAssetEntity>>
-
-    @Query("SELECT * FROM voice_assets WHERE id = :voiceId")
-    suspend fun getVoiceById(voiceId: String): VoiceAssetEntity?
+    @Query("SELECT * FROM dnd_windows ORDER BY dayOfWeek")
+    fun getDndWindows(): Flow<List<DndWindowEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertVoice(voice: VoiceAssetEntity)
-
-    @Query("UPDATE voice_assets SET isPurchased = :isPurchased WHERE id = :voiceId")
-    suspend fun setPurchased(voiceId: String, isPurchased: Boolean)
+    suspend fun upsertDndWindow(window: DndWindowEntity)
 }
 
 @Database(
@@ -89,16 +67,15 @@ interface VoiceAssetDao {
         AlarmEntity::class,
         DDayEntity::class,
         StreamScheduleEntity::class,
-        ArtistEntity::class,
-        VoiceAssetEntity::class,
+        BroadcastSettingsEntity::class,
+        DndWindowEntity::class,
     ],
-    version = 6,
+    version = 9,
     exportSchema = false,
 )
 @TypeConverters(MiyaTypeConverters::class)
 abstract class MiyaDatabase : RoomDatabase() {
     abstract fun alarmDao(): AlarmDao
     abstract fun streamScheduleDao(): StreamScheduleDao
-    abstract fun artistDao(): ArtistDao
-    abstract fun voiceAssetDao(): VoiceAssetDao
+    abstract fun settingsDao(): SettingsDao
 }

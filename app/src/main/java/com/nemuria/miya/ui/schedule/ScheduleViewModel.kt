@@ -18,7 +18,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ScheduleViewModel @Inject constructor(
-    private val repository: ScheduleRepository
+    private val repository: ScheduleRepository,
+    private val broadcastAlarmScheduler: com.nemuria.miya.util.BroadcastAlarmScheduler,
 ) : ViewModel() {
 
     private val _isLoading = MutableStateFlow(true)
@@ -35,7 +36,8 @@ class ScheduleViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 repository.refreshSchedules()
-                repository.getAllSchedules().take(1).collect { 
+                broadcastAlarmScheduler.sync()
+                repository.getAllSchedules().take(1).collect {
                     if (it.isEmpty()) {
                         generateSampleSchedules()
                     }
@@ -83,11 +85,5 @@ class ScheduleViewModel @Inject constructor(
             )
         )
         samples.forEach { repository.insertSchedule(it) }
-    }
-
-    fun toggleAlarm(schedule: StreamSchedule) {
-        viewModelScope.launch {
-            repository.updateSchedule(schedule.copy(isAlarmEnabled = !schedule.isAlarmEnabled))
-        }
     }
 }

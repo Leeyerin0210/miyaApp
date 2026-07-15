@@ -37,7 +37,6 @@ import com.nemuria.miya.ui.schedule.ScheduleScreen
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.ThemeManager
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -55,10 +54,6 @@ class MainActivity : ComponentActivity() {
             val currentFontType by themeManager.currentFontType.collectAsState()
             val colors = MiyaTheme.colors
 
-            LaunchedEffect(Unit) {
-                themeManager.observeStreamerTheme()
-            }
-
             MiyaTheme(
                 lightColors = currentLightColors,
                 darkColors = currentDarkColors,
@@ -67,10 +62,15 @@ class MainActivity : ComponentActivity() {
                 val colors = MiyaTheme.colors
                 val auth = com.google.firebase.auth.FirebaseAuth
                     .getInstance()
-                val startDestination = if (auth.currentUser != null) "auth_check" else "login"
+                val startDestination = if (auth.currentUser != null) "home" else "login"
                 var currentScreen by remember { mutableStateOf(startDestination) }
                 var isEditingAlarm by remember { mutableStateOf(false) }
                 var alarmBackTrigger by remember { mutableIntStateOf(0) }
+
+                // 홈 화면 진입(최초 로그인 상태 또는 로그인 성공 직후) 시 원격 적용 테마 동기화
+                LaunchedEffect(currentScreen) {
+                    if (currentScreen == "home") themeManager.syncAppliedThemeFromRemote()
+                }
 
                 // 최초 설치 시 권한 안내 다이얼로그 표시 여부
                 val prefs = remember { getSharedPreferences("miya_prefs", Context.MODE_PRIVATE) }
@@ -94,44 +94,9 @@ class MainActivity : ComponentActivity() {
                     ) { screen ->
                         Box(modifier = Modifier.fillMaxSize()) {
                             when (screen) {
-                                "auth_check" -> {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        androidx.compose.material3.CircularProgressIndicator(color = colors.primary)
-                                    }
-                                    val uid = auth.currentUser?.uid
-                                    LaunchedEffect(uid) {
-                                        if (uid != null) {
-                                            try {
-                                                val doc = com.google.firebase.firestore.FirebaseFirestore
-                                                    .getInstance()
-                                                    .collection("users")
-                                                    .document(uid)
-                                                    .get()
-                                                    .await()
-                                                val follows = doc.get("followedArtistIds") as? List<String>
-                                                if (follows.isNullOrEmpty()) {
-                                                    currentScreen = "onboarding"
-                                                } else {
-                                                    currentScreen = "home"
-                                                }
-                                            } catch (e: Exception) {
-                                                currentScreen = "onboarding"
-                                            }
-                                        } else {
-                                            currentScreen = "login"
-                                        }
-                                    }
-                                }
-
-                                "onboarding" -> {
-                                    com.nemuria.miya.ui.onboarding.OnboardingScreen(
-                                        onOnboardingComplete = { currentScreen = "home" },
-                                    )
-                                }
-
                                 "home" -> {
                                     HomeScreen(
-                                        onNavigateToSchedule = { currentScreen = "schedule" },
+                                        onNavigate = { currentScreen = it },
                                         themeManager = themeManager,
                                     )
                                 }
@@ -149,28 +114,26 @@ class MainActivity : ComponentActivity() {
                                 "alarm" -> {
                                     AlarmScreen(
                                         onEditingStateChange = { isEditingAlarm = it },
+                                        onNavigate = { currentScreen = it },
                                         backTrigger = alarmBackTrigger,
                                     )
                                 }
 
-                                "shop" -> {
-                                    com.nemuria.miya.ui.shop
-                                        .ShopScreen()
+                                "gallery" -> {
+                                    com.nemuria.miya.ui.shop.ShopScreen()
                                 }
 
                                 "profile" -> {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text(text = "Profile Screen (Coming Soon)", color = colors.secondary)
-                                    }
+                                    com.nemuria.miya.ui.profile.ProfileScreen(
+                                        onBack = { currentScreen = "alarm" },
+                                    )
                                 }
                             }
                         }
                     }
 
-                    // 2. 공중에 떠 있는 플로팅 바텀 바
-                    if (!isEditingAlarm && currentScreen != "schedule" && currentScreen != "login" && currentScreen != "auth_check" &&
-                        currentScreen != "onboarding"
-                    ) {
+                    // 2. 하단 고정 내비게이션 바
+                    if (!isEditingAlarm && currentScreen != "login") {
                         MiyaBottomNavigationBar(
                             currentScreen = currentScreen,
                             onNavigate = { currentScreen = it },
@@ -208,12 +171,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         // 화면이 보일 때 실시간 리스너 등록 (이미 등록됐으면 내부에서 중복 제거)
-        themeManager.observeStreamerTheme()
+        themeManager.observeAppliedTheme()
     }
 
     override fun onStop() {
         super.onStop()
         // 화면이 사라질 때 리스너 해제 (Firestore 연결 및 배터리 최적화)
-        themeManager.stopObserveStreamerTheme()
+        themeManager.stopObserveTheme()
     }
 }

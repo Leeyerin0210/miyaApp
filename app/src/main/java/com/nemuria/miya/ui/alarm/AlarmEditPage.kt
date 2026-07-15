@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -25,11 +26,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,8 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -54,26 +55,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import android.widget.Toast
+import coil.compose.AsyncImage
 import com.kizitonwose.calendar.compose.HorizontalCalendar
 import com.kizitonwose.calendar.compose.rememberCalendarState
 import com.kizitonwose.calendar.core.CalendarDay
 import com.kizitonwose.calendar.core.DayPosition
 import com.kizitonwose.calendar.core.firstDayOfWeekFromLocale
-import com.nemuria.miya.domain.model.Artist
+import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VoiceAsset
+import com.nemuria.miya.ui.components.SoftCard
+import com.nemuria.miya.ui.components.SoftPillButton
 import com.nemuria.miya.ui.theme.MiyaTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -376,13 +382,15 @@ fun MiyaTimePicker(
 @Composable
 fun AlarmEditPage(
     alarm: MiyaAlarm,
-    artistVoicesMap: Map<Artist, List<VoiceAsset>>,
+    themeVoicesMap: Map<Theme, List<VoiceAsset>>,
+    allThemeVoices: List<ThemeVoicesUi> = emptyList(),
     playingVoiceId: String?,
     isBuffering: Boolean,
     isPlaying: Boolean,
     onSave: (LocalTime, String, String?, Set<DayOfWeek>, LocalDate?) -> Unit,
     onDelete: (() -> Unit)? = null,
     onPlayToggle: (String, String) -> Unit,
+    onBack: () -> Unit = {},
 ) {
     var title by remember(alarm.id, alarm.title) { mutableStateOf(alarm.title.orEmpty()) }
     var time by remember(alarm.id, alarm.time) { mutableStateOf(alarm.time) }
@@ -441,50 +449,68 @@ fun AlarmEditPage(
         )
     }
 
+    val colors = MiyaTheme.colors
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 130.dp),
+            .background(colors.background),
     ) {
-        // 스크롤 가능한 콘텐츠 영역
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 88.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .statusBarsPadding(),
         ) {
-            MiyaTimePicker(
-                time = time,
-                onTimeChange = { newTime -> time = newTime },
-            )
+            AlarmEditHeader(onBack = onBack)
 
-            AlarmTitleSection(
-                title = title,
-                onTitleChange = { title = it },
-            )
+            // 스크롤 가능한 콘텐츠 영역
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                SoftCard {
+                    Text(text = "시간", fontWeight = FontWeight.Bold, color = colors.primary)
+                    MiyaTimePicker(
+                        time = time,
+                        onTimeChange = { newTime -> time = newTime },
+                    )
+                }
 
-            AlarmScheduleSection(
-                date = date,
-                repeatDays = repeatDays,
-                onOpenCalendar = { showCalendar = true },
-                onToggleRepeatDay = { day ->
-                    val isSelected = repeatDays.contains(day)
-                    repeatDays = if (isSelected) repeatDays - day else repeatDays + day
-                    date = null
-                },
-            )
+                AlarmScheduleSection(
+                    date = date,
+                    repeatDays = repeatDays,
+                    onOpenCalendar = { showCalendar = true },
+                    onToggleRepeatDay = { day ->
+                        val isSelected = repeatDays.contains(day)
+                        repeatDays = if (isSelected) repeatDays - day else repeatDays + day
+                        date = null
+                    },
+                )
 
-            AlarmVoiceSection(
-                artistVoicesMap = artistVoicesMap,
-                selectedVoiceId = voiceId,
-                onOpenSelection = { showVoiceSelection = true }
-            )
+                AlarmVoiceSection(
+                    themeVoicesMap = themeVoicesMap,
+                    allThemeVoices = allThemeVoices,
+                    selectedVoiceId = voiceId,
+                    playingVoiceId = playingVoiceId,
+                    isBuffering = isBuffering,
+                    isPlaying = isPlaying,
+                    onPlayToggle = onPlayToggle,
+                    onOpenSelection = { showVoiceSelection = true },
+                )
 
-            // 기존 알람에만 삭제 버튼 표시
-            if (onDelete != null && alarm.id != 0) {
-                DeleteAlarmButton(onClick = onDelete)
+                AlarmMemoSection(
+                    memo = title,
+                    onMemoChange = { title = it },
+                )
+
+                // 기존 알람에만 삭제 버튼 표시
+                if (onDelete != null && alarm.id != 0) {
+                    DeleteAlarmButton(onClick = onDelete)
+                }
             }
         }
 
@@ -515,10 +541,10 @@ fun AlarmEditPage(
             },
         )
 
-
         if (showVoiceSelection) {
             VoiceSelectionPage(
-                artistVoicesMap = artistVoicesMap,
+                themeVoicesMap = themeVoicesMap,
+                allThemeVoices = allThemeVoices,
                 selectedVoiceId = voiceId,
                 playingVoiceId = playingVoiceId,
                 isBuffering = isBuffering,
@@ -531,6 +557,42 @@ fun AlarmEditPage(
                 onClose = { showVoiceSelection = false }
             )
         }
+    }
+}
+
+@Composable
+private fun AlarmEditHeader(onBack: () -> Unit) {
+    val colors = MiyaTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "뒤로가기",
+                tint = colors.onSurfaceA,
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "알람 편집",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.primary,
+            )
+            Text(
+                text = "미야의 목소리로 특별한 하루를 시작해요",
+                fontSize = 12.sp,
+                color = colors.neutral,
+            )
+        }
+        Spacer(modifier = Modifier.size(48.dp))
     }
 }
 
@@ -549,51 +611,35 @@ private data class AlarmDayOption(
     val label: String,
 )
 
+private const val ALARM_MEMO_MAX_LENGTH = 50
+
 @Composable
-private fun AlarmEditSectionCard(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+private fun AlarmMemoSection(
+    memo: String,
+    onMemoChange: (String) -> Unit,
 ) {
     val colors = MiyaTheme.colors
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = 4.dp,
-                shape = RoundedCornerShape(20.dp),
-            ).background(
-                color = colors.surfaceA,
-                shape = RoundedCornerShape(20.dp),
-            ).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun AlarmTitleSection(
-    title: String,
-    onTitleChange: (String) -> Unit,
-) {
-    val colors = MiyaTheme.colors
-
-    AlarmEditSectionCard(modifier = Modifier.padding(top = 8.dp)) {
-        Text(
-            text = "title",
-            fontWeight = FontWeight.Bold,
-            color = colors.primary,
-        )
+    SoftCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(text = "메모 (선택)", fontWeight = FontWeight.Bold, color = colors.primary)
+            Text(
+                text = "${memo.length}/$ALARM_MEMO_MAX_LENGTH",
+                fontSize = 12.sp,
+                color = colors.neutral,
+            )
+        }
 
         TextField(
-            value = title,
-            onValueChange = onTitleChange,
-            maxLines = 1,
-            singleLine = true,
+            value = memo,
+            onValueChange = { if (it.length <= ALARM_MEMO_MAX_LENGTH) onMemoChange(it) },
+            maxLines = 2,
             placeholder = {
                 Text(
-                    text = "제목을 입력해 주세요",
+                    text = "오늘도 잘할 수 있어, 화이팅! - Miya",
                     color = colors.onSurfaceA.copy(alpha = 0.4f),
                 )
             },
@@ -617,21 +663,14 @@ private fun AlarmScheduleSection(
     onToggleRepeatDay: (DayOfWeek) -> Unit,
 ) {
     val colors = MiyaTheme.colors
-    val summaryText = remember(date, repeatDays) {
-        buildAlarmScheduleSummary(date = date, repeatDays = repeatDays)
-    }
 
-    AlarmEditSectionCard {
+    SoftCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = summaryText,
-                fontWeight = FontWeight.Bold,
-                color = colors.primary,
-            )
+            Text(text = "반복", fontWeight = FontWeight.Bold, color = colors.primary)
 
             IconButton(
                 onClick = onOpenCalendar,
@@ -639,14 +678,24 @@ private fun AlarmScheduleSection(
             ) {
                 Icon(
                     imageVector = Icons.Default.CalendarMonth,
-                    contentDescription = "Select Date",
+                    contentDescription = "특정 날짜 선택",
                     tint = colors.primary.copy(alpha = 0.7f),
                 )
             }
         }
 
+        if (date != null) {
+            Text(
+                text = "선택한 날짜: ${buildAlarmScheduleSummary(date = date, repeatDays = repeatDays)}",
+                fontSize = 13.sp,
+                color = colors.neutral,
+            )
+        }
+
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (date != null) Modifier.padding(top = 4.dp) else Modifier),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             AlarmDayOptions.forEach { option ->
@@ -688,35 +737,132 @@ private fun RepeatDayChip(
 
 @Composable
 private fun AlarmVoiceSection(
-    artistVoicesMap: Map<Artist, List<VoiceAsset>>,
+    themeVoicesMap: Map<Theme, List<VoiceAsset>>,
+    allThemeVoices: List<ThemeVoicesUi>,
     selectedVoiceId: String,
-    onOpenSelection: () -> Unit
+    playingVoiceId: String?,
+    isBuffering: Boolean,
+    isPlaying: Boolean,
+    onPlayToggle: (String, String) -> Unit,
+    onOpenSelection: () -> Unit,
 ) {
     val colors = MiyaTheme.colors
 
-    val selectedVoice = artistVoicesMap.values.flatten().find { it.id == selectedVoiceId }
-    val selectedName = selectedVoice?.name ?: "기본 알람음"
+    val selectedTheme = themeVoicesMap.entries.find { (_, voices) -> voices.any { it.id == selectedVoiceId } }?.key
+    val selectedVoice = themeVoicesMap.values.flatten().find { it.id == selectedVoiceId }
+        ?: allThemeVoices.flatMap { it.voices }.find { it.id == selectedVoiceId }
 
-    AlarmEditSectionCard(modifier = Modifier.clickable { onOpenSelection() }) {
+    SoftCard {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
-                Text(
-                    text = "Sound",
-                    fontWeight = FontWeight.Bold,
-                    color = colors.primary,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = selectedName,
-                    color = colors.onSurfaceA,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium
+            Text(text = "알람 음성", fontWeight = FontWeight.Bold, color = colors.primary)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { onOpenSelection() },
+            ) {
+                Text(text = "목록 보기", fontSize = 13.sp, color = colors.neutral)
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.neutral,
+                    modifier = Modifier.size(18.dp),
                 )
             }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.surfaceB)
+                .clickable { onOpenSelection() }
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            VoiceThumbnail(imageUrl = selectedTheme?.imageUrl, size = 48.dp)
+            Spacer(modifier = Modifier.size(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = selectedVoice?.name ?: "기본 목소리",
+                    color = colors.onSurfaceA,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = selectedTheme?.name ?: "미야 기본",
+                    color = colors.neutral,
+                    fontSize = 12.sp,
+                )
+            }
+            if (selectedVoice != null) {
+                VoicePlayButton(
+                    isBuffering = isBuffering && playingVoiceId == selectedVoice.id,
+                    isPlaying = isPlaying && playingVoiceId == selectedVoice.id,
+                    onClick = { onPlayToggle(selectedVoice.id, selectedVoice.audioUrl) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceThumbnail(imageUrl: String?, size: Dp) {
+    val colors = MiyaTheme.colors
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surfaceA),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (imageUrl != null) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Text(text = "🎙️", fontSize = 18.sp)
+        }
+    }
+}
+
+@Composable
+private fun VoicePlayButton(
+    isBuffering: Boolean,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MiyaTheme.colors
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(50))
+            .background(colors.surfaceA)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            isBuffering -> CircularProgressIndicator(
+                color = colors.primary,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(16.dp),
+            )
+            isPlaying -> Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .background(colors.primary, RoundedCornerShape(2.dp)),
+            )
+            else -> Icon(
+                imageVector = Icons.Default.PlayArrow,
+                contentDescription = "미리듣기",
+                tint = colors.primary,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -790,136 +936,266 @@ private fun buildAlarmScheduleSummary(
         }
     }
 
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private enum class VoiceSelectionTab(val label: String) {
+    OWNED("보유한 음성"),
+    BY_THEME("테마별 보기"),
+}
+
 @Composable
 fun VoiceSelectionPage(
-    artistVoicesMap: Map<Artist, List<VoiceAsset>>,
+    themeVoicesMap: Map<Theme, List<VoiceAsset>>,
+    allThemeVoices: List<ThemeVoicesUi>,
     selectedVoiceId: String,
     playingVoiceId: String?,
     isBuffering: Boolean,
     isPlaying: Boolean,
     onVoiceSelected: (String) -> Unit,
     onPlayToggle: (String, String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
 ) {
-    var searchQuery by remember { mutableStateOf("") }
     val colors = MiyaTheme.colors
+    var tab by remember { mutableStateOf(VoiceSelectionTab.OWNED) }
+    var previewVoiceId by remember { mutableStateOf(selectedVoiceId) }
+    val context = LocalContext.current
 
-    Dialog(
-        onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    val previewName = remember(previewVoiceId, themeVoicesMap, allThemeVoices) {
+        if (previewVoiceId == "default_voice") {
+            "기본 목소리"
+        } else {
+            (themeVoicesMap.values.flatten() + allThemeVoices.flatMap { it.voices })
+                .find { it.id == previewVoiceId }?.name ?: "기본 목소리"
+        }
+    }
+
+    // 별도 Dialog/Window를 쓰지 않고 같은 화면 내에서 전환한다.
+    // Dialog는 자체 상태바 처리를 갖고 있어 상단이 어둡게 보이는 문제가 있었음.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.background)
-                .statusBarsPadding()
-                .navigationBarsPadding()
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
-            // Header
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "닫기",
+                    tint = colors.onSurfaceA,
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                androidx.compose.material3.IconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.onSurfaceA)
-                }
-                Text("사운드 선택", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.primary, modifier = Modifier.padding(start = 4.dp))
+                Text(
+                    text = "알람 음성 선택",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primary,
+                )
+                Text(
+                    text = "미야의 목소리를 선택해보세요",
+                    fontSize = 12.sp,
+                    color = colors.neutral,
+                )
+            }
+            Spacer(modifier = Modifier.size(48.dp))
             }
 
-            // Search Bar
-            androidx.compose.material3.TextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                placeholder = { Text("노래 제목 검색...", color = colors.onSurfaceA.copy(alpha=0.5f)) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription=null, tint=colors.onSurfaceA.copy(alpha=0.5f)) },
-                colors = androidx.compose.material3.TextFieldDefaults.colors(
-                    focusedContainerColor = colors.surfaceA,
-                    unfocusedContainerColor = colors.surfaceA,
-                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    disabledIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                ),
-                shape = RoundedCornerShape(12.dp),
-                singleLine = true
-            )
-
-            // List
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                artistVoicesMap.forEach { (artist, voices) ->
-                    val filtered = voices.filter { it.name.contains(searchQuery, ignoreCase = true) }
-                    if (filtered.isNotEmpty()) {
+                VoiceSelectionTab.values().forEach { t ->
+                    val selected = t == tab
+                    Column(
+                        modifier = Modifier.clickable { tab = t },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = t.label,
+                            fontSize = 15.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (selected) colors.primary else colors.neutral,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .height(2.dp)
+                                .width(if (selected) 40.dp else 0.dp)
+                                .background(colors.primary),
+                        )
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (tab == VoiceSelectionTab.OWNED) {
+                    item {
+                        VoiceRow(
+                            imageUrl = null,
+                            name = "기본 목소리",
+                            subtitle = "시스템 기본음",
+                            locked = false,
+                            selected = previewVoiceId == "default_voice",
+                            isBuffering = false,
+                            isPlaying = false,
+                            onClick = { previewVoiceId = "default_voice" },
+                            onPlayClick = null,
+                        )
+                    }
+                    themeVoicesMap.forEach { (theme, voices) ->
                         item {
                             Text(
-                                text = artist.name,
+                                text = theme.name,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.primary,
-                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
                             )
                         }
-                        
-                        items(filtered) { voice ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onVoiceSelected(voice.id) },
-                            ) {
-                                androidx.compose.material3.RadioButton(
-                                    selected = selectedVoiceId == voice.id,
-                                    onClick = { onVoiceSelected(voice.id) },
-                                    colors = androidx.compose.material3.RadioButtonDefaults.colors(
-                                        selectedColor = colors.primary,
-                                        unselectedColor = colors.neutral,
-                                    ),
+                        items(voices) { voice ->
+                            VoiceRow(
+                                imageUrl = theme.imageUrl,
+                                name = voice.name,
+                                subtitle = theme.name,
+                                locked = false,
+                                selected = previewVoiceId == voice.id,
+                                isBuffering = isBuffering && playingVoiceId == voice.id,
+                                isPlaying = isPlaying && playingVoiceId == voice.id,
+                                onClick = { previewVoiceId = voice.id },
+                                onPlayClick = { onPlayToggle(voice.id, voice.audioUrl) },
+                            )
+                        }
+                    }
+                } else {
+                    allThemeVoices.forEach { (theme, voices) ->
+                        item {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = theme.name,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.primary,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
                                 )
-                                Text(text = voice.name, color = colors.onSurfaceA)
-                                Spacer(modifier = Modifier.weight(1f))
-
-                                val isThisAssetBuffering = isBuffering && playingVoiceId == voice.id
-                                val isThisAssetPlaying = isPlaying && playingVoiceId == voice.id
-
-                                androidx.compose.material3.Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = colors.secondary.copy(alpha = 0.15f),
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable { onPlayToggle(voice.id, voice.audioUrl) }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        if (isThisAssetBuffering) {
-                                            CircularProgressIndicator(
-                                                color = colors.secondary,
-                                                strokeWidth = 2.dp,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        } else if (isThisAssetPlaying) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(12.dp)
-                                                    .background(colors.secondary, RoundedCornerShape(2.dp))
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Default.PlayArrow,
-                                                contentDescription = "Play",
-                                                tint = colors.secondary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
+                                if (!theme.isUnlocked) {
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = "미개방 테마",
+                                        tint = colors.neutral,
+                                        modifier = Modifier.size(14.dp),
+                                    )
                                 }
                             }
+                        }
+                        items(voices) { voice ->
+                            VoiceRow(
+                                imageUrl = theme.imageUrl,
+                                name = voice.name,
+                                subtitle = theme.name,
+                                locked = !theme.isUnlocked,
+                                selected = previewVoiceId == voice.id,
+                                isBuffering = isBuffering && playingVoiceId == voice.id,
+                                isPlaying = isPlaying && playingVoiceId == voice.id,
+                                onClick = {
+                                    if (theme.isUnlocked) {
+                                        previewVoiceId = voice.id
+                                    } else {
+                                        Toast.makeText(context, "테마를 먼저 개방해 주세요", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onPlayClick = if (theme.isUnlocked) {
+                                    { onPlayToggle(voice.id, voice.audioUrl) }
+                                } else {
+                                    null
+                                },
+                            )
                         }
                     }
                 }
             }
+
+            SoftCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = previewName, color = colors.onSurfaceA, fontWeight = FontWeight.SemiBold)
+                    }
+                    SoftPillButton(
+                        text = "선택하기",
+                        onClick = {
+                            onVoiceSelected(previewVoiceId)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+@Composable
+private fun VoiceRow(
+    imageUrl: String?,
+    name: String,
+    subtitle: String,
+    locked: Boolean,
+    selected: Boolean,
+    isBuffering: Boolean,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    onPlayClick: (() -> Unit)?,
+) {
+    val colors = MiyaTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) colors.surfaceB else colors.surfaceA)
+            .clickable(onClick = onClick)
+            .padding(10.dp)
+            .alpha(if (locked) 0.5f else 1f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        VoiceThumbnail(imageUrl = imageUrl, size = 44.dp)
+        Spacer(modifier = Modifier.size(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = name, color = colors.onSurfaceA, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(text = subtitle, color = colors.neutral, fontSize = 12.sp)
+        }
+        if (onPlayClick != null) {
+            VoicePlayButton(
+                isBuffering = isBuffering,
+                isPlaying = isPlaying,
+                onClick = onPlayClick,
+            )
+        }
+        if (locked) {
+            Spacer(modifier = Modifier.size(8.dp))
+            Icon(
+                imageVector = Icons.Default.Lock,
+                contentDescription = "잠김",
+                tint = colors.neutral,
+                modifier = Modifier.size(18.dp),
+            )
+        } else if (selected) {
+            Spacer(modifier = Modifier.size(8.dp))
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = "선택됨",
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
@@ -948,7 +1224,7 @@ fun AlarmEditPageDarkPreview() {
         Box(modifier = Modifier.background(MiyaTheme.colors.background)) {
             AlarmEditPage(
                 alarm = mockAlarm,
-                artistVoicesMap = emptyMap(),
+                themeVoicesMap = emptyMap(),
                 playingVoiceId = null,
                 isBuffering = false,
                 isPlaying = false,

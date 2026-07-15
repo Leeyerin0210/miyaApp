@@ -4,9 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import com.google.firebase.firestore.FirebaseFirestore
 import com.nemuria.miya.data.local.AlarmDao
-import com.nemuria.miya.data.local.ArtistDao
 import com.nemuria.miya.data.local.MiyaDatabase
-import com.nemuria.miya.data.local.VoiceAssetDao
+import com.nemuria.miya.data.local.SettingsDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -44,8 +43,5 @@ object DatabaseModule {
         database.streamScheduleDao()
 
     @Provides
-    fun provideArtistDao(database: MiyaDatabase): ArtistDao = database.artistDao()
-
-    @Provides
-    fun provideVoiceAssetDao(database: MiyaDatabase): VoiceAssetDao = database.voiceAssetDao()
+    fun provideSettingsDao(database: MiyaDatabase): SettingsDao = database.settingsDao()
 }

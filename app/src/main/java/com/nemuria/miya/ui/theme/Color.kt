@@ -2,20 +2,24 @@ package com.nemuria.miya.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val GoldLight = Color(0xFFFFD700)
-val GoldMedium = Color(0xFFC5A059)
-val GoldDark = Color(0xFF8B7500)
+// 파스텔 라벤더 기본 팔레트 (테마 미적용 시 fallback)
+val LavenderBackground = Color(0xFFF7F5FB)
+val LavenderSurface = Color(0xFFFFFFFF)
+val LavenderInk = Color(0xFF3A3444)
+val LavenderTint = Color(0xFFEFEAF8)
+val LavenderDeep = Color(0xFF6B5FA8)
+val LavenderPrimary = Color(0xFF8E7CC3)
+val LavenderSecondary = Color(0xFFB9A8E8)
+val LavenderNeutral = Color(0xFFA79FB5)
 
-val GothicBlack = Color(0xFF0D0D0D)
-
-val GothicRed = Color(0xFF800101)
-val GothicGrey = Color(0xFF1A1A1A)
-
-val EmptyGrey = Color(0xFF9A9A9A)
-
-val VintageWhite = Color(0xFFF5F5DC)
-
-val AccentRed = Color(0xFF8B0000) // 고딕풍의 딥 레드
+val LavenderDarkBackground = Color(0xFF17141F)
+val LavenderDarkSurface = Color(0xFF221E2E)
+val LavenderDarkInk = Color(0xFFEDE9F5)
+val LavenderDarkTint = Color(0xFF2C2740)
+val LavenderDarkDeep = Color(0xFFC5B8EE)
+val LavenderDarkPrimary = Color(0xFFA995DE)
+val LavenderDarkSecondary = Color(0xFF8E7CC3)
+val LavenderDarkNeutral = Color(0xFF7A7390)
 
 /**
  * Converts a hex color string (e.g., "#FFD700" or "#AAFFD700") to a Compose [Color].

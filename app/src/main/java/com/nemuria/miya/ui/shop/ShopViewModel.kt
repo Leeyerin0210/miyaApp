@@ -3,10 +3,10 @@ package com.nemuria.miya.ui.shop
 import android.media.MediaPlayer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nemuria.miya.domain.model.Artist
+import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.VoiceAsset
-import com.nemuria.miya.domain.repository.ArtistRepository
-import com.nemuria.miya.domain.repository.VoiceRepository
+import com.nemuria.miya.domain.repository.ThemeRepository
+import com.nemuria.miya.ui.theme.ThemeManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,25 +16,31 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class ShopUiState(
-    val artists: List<Artist> = emptyList(),
-    val filteredArtists: List<Artist> = emptyList(),
+data class GalleryUiState(
+    val themes: List<Theme> = emptyList(),
+    val filteredThemes: List<Theme> = emptyList(),
     val searchQuery: String = "",
-    val selectedArtist: Artist? = null,
-    val artistVoiceAssets: List<VoiceAsset> = emptyList(),
+    val selectedTheme: Theme? = null,
+    val themeVoices: List<VoiceAsset> = emptyList(),
     val currentlyPlayingAssetId: String? = null,
     val isPlaying: Boolean = false,
-    val isBuffering: Boolean = false
+    val isBuffering: Boolean = false,
+    val appliedThemeId: String = ThemeManager.DEFAULT_THEME_ID,
+    val showCodeDialog: Boolean = false,
+    val codeInput: String = "",
+    val codeError: String? = null,
+    val codeRedeeming: Boolean = false,
+    val codeSuccessThemeName: String? = null,
 )
 
 @HiltViewModel
 class ShopViewModel @Inject constructor(
-    private val artistRepository: ArtistRepository,
-    private val voiceRepository: VoiceRepository
+    private val themeRepository: ThemeRepository,
+    private val themeManager: ThemeManager,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ShopUiState())
-    val uiState: StateFlow<ShopUiState> = _uiState
+    private val _uiState = MutableStateFlow(GalleryUiState())
+    val uiState: StateFlow<GalleryUiState> = _uiState
 
     private var mediaPlayer: MediaPlayer? = null
     private var voiceJob: Job? = null
@@ -42,126 +48,112 @@ class ShopViewModel @Inject constructor(
     init {
         mediaPlayer = MediaPlayer().apply {
             setOnPreparedListener {
-                _uiState.update { state -> state.copy(isBuffering = false, isPlaying = true) }
+                _uiState.update { it.copy(isBuffering = false, isPlaying = true) }
                 start()
             }
             setOnCompletionListener {
-                _uiState.update { state -> state.copy(currentlyPlayingAssetId = null, isPlaying = false, isBuffering = false) }
+                _uiState.update { it.copy(currentlyPlayingAssetId = null, isPlaying = false, isBuffering = false) }
             }
             setOnErrorListener { _, _, _ ->
-                _uiState.update { state -> state.copy(currentlyPlayingAssetId = null, isPlaying = false, isBuffering = false) }
+                _uiState.update { it.copy(currentlyPlayingAssetId = null, isPlaying = false, isBuffering = false) }
                 true
             }
         }
 
         viewModelScope.launch {
-            artistRepository.getAllArtistsWithFollowState().collectLatest { allStreamers ->
+            themeRepository.getVisibleThemesWithState().collectLatest { themes ->
                 _uiState.update { state ->
-                    val updatedSelected = state.selectedArtist?.let { currentSelected ->
-                        allStreamers.find { it.id == currentSelected.id }
-                    }
+                    val updatedSelected = state.selectedTheme?.let { sel -> themes.find { it.id == sel.id } }
                     state.copy(
-                        artists = allStreamers,
-                        filteredArtists = filterArtists(allStreamers, state.searchQuery),
-                        selectedArtist = updatedSelected ?: state.selectedArtist
+                        themes = themes,
+                        filteredThemes = filter(themes, state.searchQuery),
+                        selectedTheme = updatedSelected ?: state.selectedTheme,
                     )
                 }
+            }
+        }
+        viewModelScope.launch {
+            themeManager.appliedThemeId.collectLatest { id ->
+                _uiState.update { it.copy(appliedThemeId = id) }
             }
         }
     }
 
     fun onSearchQueryChange(query: String) {
-        _uiState.update { state ->
-            state.copy(
-                searchQuery = query,
-                filteredArtists = filterArtists(state.artists, query)
-            )
-        }
+        _uiState.update { it.copy(searchQuery = query, filteredThemes = filter(it.themes, query)) }
     }
 
-    private fun filterArtists(artists: List<Artist>, query: String): List<Artist> {
-        if (query.isBlank()) return artists
-        return artists.filter { it.name.contains(query, ignoreCase = true) }
+    private fun filter(themes: List<Theme>, query: String): List<Theme> {
+        if (query.isBlank()) return themes
+        return themes.filter { it.name.contains(query, ignoreCase = true) }
     }
 
-    fun selectArtist(artist: Artist?) {
-        // Stop any running media first
+    fun selectTheme(theme: Theme?) {
         stopVoice()
-        
-        if (artist == null) {
+        if (theme == null) {
             voiceJob?.cancel()
-            _uiState.update { it.copy(selectedArtist = null, artistVoiceAssets = emptyList()) }
+            _uiState.update { it.copy(selectedTheme = null, themeVoices = emptyList()) }
             return
         }
-
-        _uiState.update { it.copy(selectedArtist = artist) }
-
-        // Start listening to real DB snapshots for this artist
+        _uiState.update { it.copy(selectedTheme = theme) }
         voiceJob?.cancel()
         voiceJob = viewModelScope.launch {
-            voiceRepository.getVoicesByArtist(artist.id).collectLatest { voices ->
-                _uiState.update { it.copy(artistVoiceAssets = voices) }
+            themeRepository.getThemeVoices(theme.id).collectLatest { voices ->
+                _uiState.update { it.copy(themeVoices = voices) }
             }
         }
     }
 
-    // --- Audio Player Handlers ---
-    
+    fun unlockTheme(themeId: String) {
+        viewModelScope.launch { themeRepository.unlockTheme(themeId) }
+    }
+
+    fun applyTheme(themeId: String) {
+        viewModelScope.launch { themeManager.setAppliedTheme(themeId) }
+    }
+
     fun playVoice(assetId: String, audioUrl: String) {
         val st = _uiState.value
-        // If clicking the same playing track -> Stop
         if (st.currentlyPlayingAssetId == assetId && (st.isPlaying || st.isBuffering)) {
-            stopVoice()
-            return
+            stopVoice(); return
         }
-
-        // Otherwise reset and play new one
         stopVoice()
-        
         if (audioUrl.isBlank()) return
-        
         _uiState.update { it.copy(currentlyPlayingAssetId = assetId, isBuffering = true, isPlaying = false) }
         try {
-            mediaPlayer?.apply {
-                reset()
-                setDataSource(audioUrl)
-                prepareAsync() // Network stream buffering
-            }
+            mediaPlayer?.apply { reset(); setDataSource(audioUrl); prepareAsync() }
         } catch (e: Exception) {
             _uiState.update { it.copy(currentlyPlayingAssetId = null, isBuffering = false, isPlaying = false) }
         }
     }
 
     fun stopVoice() {
-        if (mediaPlayer?.isPlaying == true) {
-            mediaPlayer?.pause()
-        }
+        if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
         mediaPlayer?.reset()
         _uiState.update { it.copy(currentlyPlayingAssetId = null, isPlaying = false, isBuffering = false) }
+    }
+
+    fun openCodeDialog() { _uiState.update { it.copy(showCodeDialog = true, codeInput = "", codeError = null, codeSuccessThemeName = null, codeRedeeming = false) } }
+    fun closeCodeDialog() { _uiState.update { it.copy(showCodeDialog = false) } }
+    fun onCodeInputChange(v: String) { _uiState.update { it.copy(codeInput = v, codeError = null) } }
+
+    fun submitCode() {
+        val code = _uiState.value.codeInput.trim()
+        if (code.isBlank()) { _uiState.update { it.copy(codeError = "코드를 입력해 주세요.") }; return }
+        _uiState.update { it.copy(codeRedeeming = true, codeError = null) }
+        viewModelScope.launch {
+            val result = themeRepository.redeemCode(code)
+            result.onSuccess { theme ->
+                _uiState.update { it.copy(codeRedeeming = false, codeSuccessThemeName = theme.name) }
+            }.onFailure { e ->
+                _uiState.update { it.copy(codeRedeeming = false, codeError = e.message ?: "개방에 실패했습니다.") }
+            }
+        }
     }
 
     override fun onCleared() {
         super.onCleared()
         mediaPlayer?.release()
         mediaPlayer = null
-    }
-
-    fun toggleFollow(artistId: String, currentFollowStatus: Boolean) {
-        viewModelScope.launch {
-            artistRepository.setFollowed(artistId, !currentFollowStatus)
-        }
-    }
-
-    fun purchaseVoice(voiceId: String) {
-        viewModelScope.launch {
-            voiceRepository.setPurchased(voiceId, true)
-            // 구매 시 즉각 다운로드 & 암호화 저장 트리거
-            val voice = _uiState.value.artistVoiceAssets.find { it.id == voiceId }
-            if (voice != null) {
-                kotlin.runCatching {
-                    voiceRepository.downloadAndStoreVoice(voice)
-                }
-            }
-        }
     }
 }

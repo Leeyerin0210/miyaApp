@@ -4,6 +4,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -42,14 +44,25 @@ fun ThemeModeColors.toMiyaColors(primary: Color, secondary: Color) =
     )
 
 val MiyaDefaultColors = MiyaColors(
-    background = Color.White,
-    surfaceA = Color(0xFFF5F5F5),
-    onSurfaceA = Color.Black,
-    surfaceB = Color(0xFFE0E0E0),
-    onSurfaceB = Color.Black,
-    primary = Color(0xFFC5A059),
-    secondary = Color(0xFF800101),
-    neutral = Color(0xFF9A9A9A),
+    background = LavenderBackground,
+    surfaceA = LavenderSurface,
+    onSurfaceA = LavenderInk,
+    surfaceB = LavenderTint,
+    onSurfaceB = LavenderDeep,
+    primary = LavenderPrimary,
+    secondary = LavenderSecondary,
+    neutral = LavenderNeutral,
+)
+
+val MiyaDefaultDarkColors = MiyaColors(
+    background = LavenderDarkBackground,
+    surfaceA = LavenderDarkSurface,
+    onSurfaceA = LavenderDarkInk,
+    surfaceB = LavenderDarkTint,
+    onSurfaceB = LavenderDarkDeep,
+    primary = LavenderDarkPrimary,
+    secondary = LavenderDarkSecondary,
+    neutral = LavenderDarkNeutral,
 )
 
 val LocalMiyaColors = staticCompositionLocalOf { MiyaDefaultColors }
@@ -57,8 +70,8 @@ val LocalMiyaColors = staticCompositionLocalOf { MiyaDefaultColors }
 @Composable
 fun MiyaTheme(
     lightColors: MiyaColors = MiyaDefaultColors,
-    darkColors: MiyaColors = MiyaDefaultColors,
-    fontType: MiyaFontType = MiyaFontType.GOTHIC,
+    darkColors: MiyaColors = MiyaDefaultDarkColors,
+    fontType: MiyaFontType = MiyaFontType.DEFAULT,
     content: @Composable () -> Unit,
 ) {
     val isDark = isSystemInDarkTheme()
@@ -112,4 +125,12 @@ object MiyaTheme {
     val colors: MiyaColors
         @Composable
         get() = LocalMiyaColors.current
+
+    /** 앱 전역 Switch 배색. 트랙(켜짐)은 primary, 동그라미는 항상 surfaceA로 대비를 준다. */
+    val switchColors: SwitchColors
+        @Composable
+        get() = SwitchDefaults.colors(
+            checkedThumbColor = colors.surfaceA,
+            checkedTrackColor = colors.primary,
+        )
 }

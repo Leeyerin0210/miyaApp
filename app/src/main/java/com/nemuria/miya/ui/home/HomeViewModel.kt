@@ -2,103 +2,142 @@ package com.nemuria.miya.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nemuria.miya.domain.model.Artist
-import com.nemuria.miya.domain.repository.ArtistRepository
+import com.nemuria.miya.domain.model.StreamSchedule
+import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
+import com.nemuria.miya.domain.repository.ScheduleRepository
 import com.nemuria.miya.ui.theme.ThemeManager
+import com.nemuria.miya.util.BroadcastAlarmScheduler
 import com.nemuria.miya.util.DDayCalculator
 import com.nemuria.miya.util.DateTimeProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 import javax.inject.Inject
 
+data class NextBroadcastUi(
+    val dayText: String, // "오늘" / "내일" / "7.21 (화)"
+    val timeText: String, // "오후 8:00"
+    val title: String,
+)
+
+data class HomeDDayUi(
+    val emoji: String,
+    val title: String,
+    val dateText: String, // "2025.08.15 (금)"
+    val daysLeft: Long,
+    val imageRes: Int,
+)
+
 data class HomeUiState(
-    val followedArtists: List<Artist> = emptyList(),
-    val currentIndex: Int = 0,
+    val mainImageUrl: String? = null,
     val daysSinceMeeting: Long = 0,
-    val upcomingAnniversary: String = "",
-    val daysToAnniversary: Long = 0,
-    val vtuberName: String = "로드 중...",
-    val isStreamOnline: Boolean = false,
+    val meetingStartText: String = "",
+    val nextBroadcast: NextBroadcastUi? = null,
+    val broadcastAlarmEnabled: Boolean = false,
+    val ddays: List<HomeDDayUi> = emptyList(),
 )
 
 @HiltViewModel
-class HomeViewModel
-    @Inject
-    constructor(
-        private val dateTimeProvider: DateTimeProvider,
-        private val artistRepository: ArtistRepository,
-        private val themeManager: ThemeManager,
-    ) : ViewModel() {
-        private val _uiState = MutableStateFlow(HomeUiState())
-        val uiState: StateFlow<HomeUiState> = _uiState
+class HomeViewModel @Inject constructor(
+    private val dateTimeProvider: DateTimeProvider,
+    private val themeManager: ThemeManager,
+    private val scheduleRepository: ScheduleRepository,
+    private val broadcastSettingsRepository: BroadcastSettingsRepository,
+    private val broadcastAlarmScheduler: BroadcastAlarmScheduler,
+) : ViewModel() {
 
-        init {
-            observeFollowedArtists()
+    private val _uiState = MutableStateFlow(HomeUiState())
+    val uiState: StateFlow<HomeUiState> = _uiState
+
+    init {
+        // 적용 테마의 메인 이미지 반영
+        viewModelScope.launch {
+            themeManager.currentMainImageUrl.collectLatest { url ->
+                _uiState.update { it.copy(mainImageUrl = url) }
+            }
         }
 
-        private fun observeFollowedArtists() {
-            viewModelScope.launch {
-                // 로그인된 유저의 팔로우 아티스트들만 표시
-                artistRepository.getFollowedArtists().collectLatest { artists ->
-                    if (artists.isNotEmpty()) {
-                        _uiState.update { it.copy(followedArtists = artists) }
-                        // 초기 로드 시 첫 번째 아티스트 테마 관찰 시작
-                        val currentArtist = artists[_uiState.value.currentIndex.coerceIn(artists.indices)]
-                        updateArtistContent(currentArtist)
-                    } else {
-                        // 팔로우한 아티스트가 전무할 때 빈 화면 안내
-                        _uiState.update { 
-                            it.copy(
-                                followedArtists = emptyList(),
-                                vtuberName = "팔로우한 아티스트가 없습니다."
-                            ) 
-                        }
-                    }
+        // 함께한 날 / D-DAY (로컬 고정값, 추후 서버 연동)
+        val today: LocalDate = dateTimeProvider.nowLocalDate()
+        _uiState.update {
+            it.copy(
+                daysSinceMeeting = DDayCalculator.getDaysSince(HomeDefaults.MEETING_START_DATE, today),
+                meetingStartText = HomeDefaults.MEETING_START_DATE.format(DateTimeFormatter.ofPattern("yyyy.MM.dd")),
+                ddays = HomeDefaults.DDAYS.mapNotNull { dday -> dday.toUi(today) },
+            )
+        }
+
+        // 다음 방송 + 방송 알림 전역 설정
+        viewModelScope.launch {
+            combine(
+                scheduleRepository.getAllSchedules(),
+                broadcastSettingsRepository.getSettings(),
+            ) { schedules, settings ->
+                val next = HomeDefaults.selectNextBroadcast(schedules, dateTimeProvider.nowLDT())
+                Pair(next, settings.enabled)
+            }.collectLatest { (next, enabled) ->
+                _uiState.update {
+                    it.copy(
+                        nextBroadcast = next?.toUi(dateTimeProvider.nowLocalDate()),
+                        broadcastAlarmEnabled = enabled,
+                    )
                 }
             }
         }
 
-        fun onPageChanged(index: Int) {
-            val currentArtists = _uiState.value.followedArtists
-            if (index in currentArtists.indices && index != _uiState.value.currentIndex) {
-                val selectedArtist = currentArtists[index]
-                
-                // 1. 즉시 인덱스 업데이트 (UI 동기화)
-                _uiState.update { it.copy(currentIndex = index) }
-                
-                // 2. 비동기 테마 및 콘텐츠 업데이트
-                updateArtistContent(selectedArtist)
-            }
-        }
-
-        private fun updateArtistContent(artist: Artist) {
-            // Firestore 리스너 교체 (기존 리스너는 ThemeManager 내부에서 처리됨)
-            themeManager.observeStreamerTheme(artist.id)
-
-            val today = dateTimeProvider.nowLocalDate()
-
-            // 스트리머 ID별 더미 데이터 (프로토타입용)
-            val meetingDate = when (artist.id) {
-                "nemuria_miya" -> LocalDate.of(2024, 1, 1)
-                "chzzk_streamer_1" -> LocalDate.of(2023, 5, 20)
-                else -> LocalDate.of(2024, 1, 1)
-            }
-            
-            val daysSince = DDayCalculator.getDaysSince(meetingDate, today)
-
-            _uiState.update {
-                it.copy(
-                    vtuberName = artist.name,
-                    daysSinceMeeting = daysSince,
-                    upcomingAnniversary = "생일",
-                    daysToAnniversary = DDayCalculator.getDaysUntil(LocalDate.of(today.year, 10, 15), today),
-                    isStreamOnline = artist.id == "nemuria_miya"
-                )
-            }
+        // 편성표 최신화 (실패해도 로컬 캐시로 표시)
+        viewModelScope.launch {
+            runCatching { scheduleRepository.refreshSchedules() }
         }
     }
+
+    /** 다음 방송 카드의 알림 버튼 = 방송 알림 전역 토글. */
+    fun toggleBroadcastAlarm() {
+        viewModelScope.launch {
+            broadcastSettingsRepository.setEnabled(!_uiState.value.broadcastAlarmEnabled)
+            broadcastAlarmScheduler.sync()
+        }
+    }
+
+    private fun HomeDDay.toUi(today: LocalDate): HomeDDayUi? {
+        val daysLeft = if (repeatsYearly) {
+            DDayCalculator.getDaysUntil(date, today)
+        } else {
+            java.time.temporal.ChronoUnit.DAYS.between(today, date)
+        }
+        if (daysLeft < 0) return null // 지난 일회성 이벤트는 숨김
+        return HomeDDayUi(
+            emoji = emoji,
+            title = title,
+            dateText = "${date.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} (${date.dayOfWeek.koreanShort()})",
+            daysLeft = daysLeft,
+            imageRes = imageRes,
+        )
+    }
+
+    private fun StreamSchedule.toUi(today: LocalDate): NextBroadcastUi {
+        val dayText = when (date) {
+            today -> "오늘"
+            today.plusDays(1) -> "내일"
+            else -> "${date.monthValue}.${date.dayOfMonth} (${date.dayOfWeek.koreanShort()})"
+        }
+        val hour12 = if (startTime.hour % 12 == 0) 12 else startTime.hour % 12
+        val ampm = if (startTime.hour < 12) "오전" else "오후"
+        return NextBroadcastUi(
+            dayText = dayText,
+            timeText = "$ampm $hour12:${"%02d".format(startTime.minute)}",
+            title = title,
+        )
+    }
+
+    private fun java.time.DayOfWeek.koreanShort(): String =
+        getDisplayName(TextStyle.SHORT, Locale.KOREAN)
+}
