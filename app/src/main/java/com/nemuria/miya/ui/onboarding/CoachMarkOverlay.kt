@@ -33,6 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nemuria.miya.ui.theme.MiyaTheme
 
+/** 말풍선(헤드라인 + 서브카피 + 버튼 로우)이 렌더링되기 위해 화면에서 최소한으로 확보해야 하는 세로 공간. */
+private val MIN_BUBBLE_SPACE = 160.dp
+
 /**
  * 실제 화면 위 타겟 요소를 하이라이트 테두리로 가리키고, 그 위/아래에 말풍선을 띄우는 코치마크.
  * targetBounds가 null이면(타겟이 아직 레이아웃되지 않은 첫 프레임) 아무것도 그리지 않는다 —
@@ -67,11 +70,12 @@ fun CoachMarkOverlay(
         }
 
         val bubbleAlignment = if (bubbleBelowTarget) Alignment.TopStart else Alignment.BottomStart
+        val maxPadding = (maxHeight - MIN_BUBBLE_SPACE).coerceAtLeast(0.dp)
         val bubblePadding = with(density) {
             if (bubbleBelowTarget) {
-                PaddingValues(top = (targetBounds.bottom + 16f).toDp())
+                PaddingValues(top = (targetBounds.bottom + 16f).toDp().coerceIn(0.dp, maxPadding))
             } else {
-                PaddingValues(bottom = (screenHeightPx - targetBounds.top + 16f).toDp())
+                PaddingValues(bottom = (screenHeightPx - targetBounds.top + 16f).toDp().coerceIn(0.dp, maxPadding))
             }
         }
 
