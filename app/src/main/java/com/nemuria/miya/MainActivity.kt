@@ -101,6 +101,14 @@ class MainActivity : ComponentActivity() {
                 var coachMarkTargetBounds by remember { mutableStateOf<Rect?>(null) }
                 LaunchedEffect(onboardingStep) { coachMarkTargetBounds = null }
 
+                // 구글/이메일 로그인 성공 시 공통으로 실행 — 홈 이동 + (최초라면) 온보딩 투어 시작
+                fun handleLoginSuccess() {
+                    currentScreen = "home"
+                    if (!onboardingAlreadyDone) {
+                        onboardingStep = OnboardingStep.HomeIntro
+                    }
+                }
+
                 // 4단계: 권한 안내 (기존 AlarmPermissionDialog 재사용)
                 var showPermissionDialog by remember { mutableStateOf(false) }
 
@@ -138,12 +146,16 @@ class MainActivity : ComponentActivity() {
 
                                 "login" -> {
                                     com.nemuria.miya.ui.login.LoginScreen(
-                                        onLoginSuccess = {
-                                            currentScreen = "home"
-                                            if (!onboardingAlreadyDone) {
-                                                onboardingStep = OnboardingStep.HomeIntro
-                                            }
-                                        },
+                                        themeManager = themeManager,
+                                        onLoginSuccess = { handleLoginSuccess() },
+                                        onNavigateToEmailAuth = { currentScreen = "email_auth" },
+                                    )
+                                }
+
+                                "email_auth" -> {
+                                    com.nemuria.miya.ui.login.EmailAuthScreen(
+                                        onBack = { currentScreen = "login" },
+                                        onLoginSuccess = { handleLoginSuccess() },
                                     )
                                 }
 
@@ -172,7 +184,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // 2. 하단 고정 내비게이션 바
-                    if (!isEditingAlarm && currentScreen != "login") {
+                    if (!isEditingAlarm && currentScreen != "login" && currentScreen != "email_auth") {
                         MiyaBottomNavigationBar(
                             currentScreen = currentScreen,
                             onNavigate = { currentScreen = it },
