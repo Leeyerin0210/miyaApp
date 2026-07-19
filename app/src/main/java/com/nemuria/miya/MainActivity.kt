@@ -29,9 +29,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import com.nemuria.miya.ui.alarm.AlarmScreen
 import com.nemuria.miya.ui.components.MiyaBottomNavigationBar
 import com.nemuria.miya.ui.home.HomeScreen
+import com.nemuria.miya.ui.onboarding.CoachMarkOverlay
+import com.nemuria.miya.ui.onboarding.FirstAlarmCtaScreen
+import com.nemuria.miya.ui.onboarding.OnboardingStep
+import com.nemuria.miya.ui.onboarding.next
 import com.nemuria.miya.ui.permission.AlarmPermissionDialog
 import com.nemuria.miya.ui.schedule.ScheduleScreen
 import com.nemuria.miya.ui.theme.MiyaTheme
@@ -66,17 +71,41 @@ class MainActivity : ComponentActivity() {
                 var currentScreen by remember { mutableStateOf(startDestination) }
                 var isEditingAlarm by remember { mutableStateOf(false) }
                 var alarmBackTrigger by remember { mutableIntStateOf(0) }
+                var alarmStartEditingTrigger by remember { mutableIntStateOf(0) }
 
                 // 홈 화면 진입(최초 로그인 상태 또는 로그인 성공 직후) 시 원격 적용 테마 동기화
                 LaunchedEffect(currentScreen) {
                     if (currentScreen == "home") themeManager.syncAppliedThemeFromRemote()
                 }
 
-                // 최초 설치 시 권한 안내 다이얼로그 표시 여부
                 val prefs = remember { getSharedPreferences("miya_prefs", Context.MODE_PRIVATE) }
-                var showPermissionDialog by remember {
-                    mutableStateOf(!prefs.getBoolean("permission_dialog_shown", false))
+                // 기존 permission_dialog_shown 플래그를 쓰던 유저는 온보딩을 다시 보지 않는다.
+                val onboardingAlreadyDone = remember {
+                    prefs.getBoolean("onboarding_completed", false) ||
+                        prefs.getBoolean("permission_dialog_shown", false)
                 }
+                fun completeOnboarding() {
+                    prefs.edit().putBoolean("onboarding_completed", true).apply()
+                }
+
+                // 1~3단계: 홈/알람 탭에 붙는 코치마크 가이드 투어
+                var onboardingStep by remember {
+                    mutableStateOf(
+                        if (startDestination == "home" && !onboardingAlreadyDone) {
+                            OnboardingStep.HomeIntro
+                        } else {
+                            null
+                        },
+                    )
+                }
+                var coachMarkTargetBounds by remember { mutableStateOf<Rect?>(null) }
+                LaunchedEffect(onboardingStep) { coachMarkTargetBounds = null }
+
+                // 4단계: 권한 안내 (기존 AlarmPermissionDialog 재사용)
+                var showPermissionDialog by remember { mutableStateOf(false) }
+
+                // 5단계: 첫 알람 만들기 CTA
+                var showFirstAlarmCta by remember { mutableStateOf(false) }
 
                 Box(
                     modifier = Modifier
@@ -98,6 +127,8 @@ class MainActivity : ComponentActivity() {
                                     HomeScreen(
                                         onNavigate = { currentScreen = it },
                                         themeManager = themeManager,
+                                        onboardingStep = onboardingStep,
+                                        onOnboardingTargetPositioned = { coachMarkTargetBounds = it },
                                     )
                                 }
 
@@ -107,7 +138,12 @@ class MainActivity : ComponentActivity() {
 
                                 "login" -> {
                                     com.nemuria.miya.ui.login.LoginScreen(
-                                        onLoginSuccess = { currentScreen = "home" },
+                                        onLoginSuccess = {
+                                            currentScreen = "home"
+                                            if (!onboardingAlreadyDone) {
+                                                onboardingStep = OnboardingStep.HomeIntro
+                                            }
+                                        },
                                     )
                                 }
 
@@ -116,6 +152,9 @@ class MainActivity : ComponentActivity() {
                                         onEditingStateChange = { isEditingAlarm = it },
                                         onNavigate = { currentScreen = it },
                                         backTrigger = alarmBackTrigger,
+                                        startEditingTrigger = alarmStartEditingTrigger,
+                                        onboardingStep = onboardingStep,
+                                        onOnboardingTargetPositioned = { coachMarkTargetBounds = it },
                                     )
                                 }
 
@@ -141,15 +180,38 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // 3. 최초 실행 시 권한 안내 다이얼로그 (레이어 최상단)
-                    // 시스템 설정에서 돌아오면(onResume) 다이얼로그 자동 닫기
+                    // 3. 온보딩 1~3단계: 코치마크 가이드 투어 (레이어 최상단)
+                    val activeOnboardingStep = onboardingStep
+                    if (activeOnboardingStep != null) {
+                        CoachMarkOverlay(
+                            targetBounds = coachMarkTargetBounds,
+                            headline = activeOnboardingStep.headline,
+                            subcopy = activeOnboardingStep.subcopy,
+                            primaryButtonText = activeOnboardingStep.primaryButtonText,
+                            onPrimaryClick = {
+                                val next = activeOnboardingStep.next()
+                                if (activeOnboardingStep == OnboardingStep.HomeBroadcast) {
+                                    currentScreen = "alarm"
+                                }
+                                onboardingStep = next
+                                if (next == null) showPermissionDialog = true
+                            },
+                            onSkip = {
+                                onboardingStep = null
+                                showPermissionDialog = true
+                            },
+                        )
+                    }
+
+                    // 4. 온보딩 4단계: 권한 안내 다이얼로그
+                    // 시스템 설정에서 돌아오면(onResume) 다이얼로그 자동 닫고 5단계로 진행
                     if (showPermissionDialog) {
                         val lifecycleOwner = LocalLifecycleOwner.current
                         DisposableEffect(lifecycleOwner) {
                             val observer = LifecycleEventObserver { _, event ->
                                 if (event == Lifecycle.Event.ON_RESUME) {
                                     showPermissionDialog = false
-                                    prefs.edit().putBoolean("permission_dialog_shown", true).apply()
+                                    showFirstAlarmCta = true
                                 }
                             }
                             lifecycleOwner.lifecycle.addObserver(observer)
@@ -159,7 +221,23 @@ class MainActivity : ComponentActivity() {
                         AlarmPermissionDialog(
                             onDismiss = {
                                 showPermissionDialog = false
-                                prefs.edit().putBoolean("permission_dialog_shown", true).apply()
+                                showFirstAlarmCta = true
+                            },
+                        )
+                    }
+
+                    // 5. 온보딩 5단계: 첫 알람 만들기 CTA
+                    if (showFirstAlarmCta) {
+                        FirstAlarmCtaScreen(
+                            onCreateFirstAlarm = {
+                                showFirstAlarmCta = false
+                                completeOnboarding()
+                                currentScreen = "alarm"
+                                alarmStartEditingTrigger += 1
+                            },
+                            onSkip = {
+                                showFirstAlarmCta = false
+                                completeOnboarding()
                             },
                         )
                     }
