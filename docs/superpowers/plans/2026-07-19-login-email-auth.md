@@ -28,7 +28,7 @@
 - Consumes: 없음
 - Produces: `AuthRepository.signInWithEmail(email: String, password: String): Result<FirebaseUser>`, `AuthRepository.signUpWithEmail(email: String, password: String): Result<FirebaseUser>`, `AuthRepository.sendPasswordResetEmail(email: String): Result<Unit>` — Task 3(`EmailAuthViewModel`)이 그대로 호출한다.
 
-- [ ] **Step 1: `AuthRepository.kt` 인터페이스에 메서드 3개 추가**
+- [x] **Step 1: `AuthRepository.kt` 인터페이스에 메서드 3개 추가**
 
 `app/src/main/java/com/nemuria/miya/domain/repository/AuthRepository.kt`를 아래로 교체:
 
@@ -49,7 +49,7 @@ interface AuthRepository {
 }
 ```
 
-- [ ] **Step 2: `AuthRepositoryImpl.kt`에 구현 추가**
+- [x] **Step 2: `AuthRepositoryImpl.kt`에 구현 추가**
 
 `AuthRepositoryImpl.kt`의 `override suspend fun signOut() { firebaseAuth.signOut() }` 바로 앞에 아래 3개 메서드를 추가:
 
@@ -100,12 +100,12 @@ interface AuthRepository {
 
 (이 파일은 이미 `FirebaseAuth`, `SetOptions`, `await` 등을 import하고 있으므로 추가 import는 필요 없다 — `signInWithGoogle`이 이미 같은 심볼들을 쓰고 있음을 확인할 것.)
 
-- [ ] **Step 3: 컴파일 검증**
+- [x] **Step 3: 컴파일 검증**
 
 Run: `./gradlew :app:compileDebugKotlin`
 Expected: BUILD SUCCESSFUL
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add app/src/main/java/com/nemuria/miya/domain/repository/AuthRepository.kt app/src/main/java/com/nemuria/miya/data/repository/AuthRepositoryImpl.kt
@@ -123,7 +123,7 @@ git commit -m "feat: AuthRepository에 이메일/비밀번호 로그인·회원�
 - Consumes: 없음
 - Produces: `R.string.login_button_email`, `R.string.email_auth_login_title`, `R.string.email_auth_signup_title`, `R.string.email_auth_reset_title`, `R.string.email_hint`, `R.string.password_hint`, `R.string.email_auth_login_button`, `R.string.email_auth_signup_button`, `R.string.email_auth_reset_button`, `R.string.email_auth_forgot_password`, `R.string.email_auth_go_to_signup`, `R.string.email_auth_go_to_login`, `R.string.email_auth_back_to_login`, `R.string.email_auth_reset_sent` — Task 4(`EmailAuthScreen`)와 Task 5(`LoginScreen`)가 그대로 참조한다.
 
-- [ ] **Step 1: 문자열 추가**
+- [x] **Step 1: 문자열 추가**
 
 `app/src/main/res/values/strings.xml`을 아래로 교체:
 
@@ -152,12 +152,12 @@ git commit -m "feat: AuthRepository에 이메일/비밀번호 로그인·회원�
 </resources>
 ```
 
-- [ ] **Step 2: 컴파일 검증**
+- [x] **Step 2: 컴파일 검증**
 
 Run: `./gradlew :app:compileDebugKotlin`
 Expected: BUILD SUCCESSFUL
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add app/src/main/res/values/strings.xml
@@ -175,7 +175,7 @@ git commit -m "feat: 이메일 로그인/회원가입/비밀번호 재설정 문
 - Consumes: `AuthRepository.signInWithEmail/signUpWithEmail/sendPasswordResetEmail` (Task 1)
 - Produces: `sealed interface EmailAuthState { Idle, Loading, Success, PasswordResetSent, Error(message: String) }`, `class EmailAuthViewModel { val uiState: StateFlow<EmailAuthState>; fun signIn(email, password); fun signUp(email, password); fun sendPasswordReset(email); fun resetState() }` — Task 4(`EmailAuthScreen`)가 그대로 사용한다.
 
-- [ ] **Step 1: 파일 작성**
+- [x] **Step 1: 파일 작성**
 
 `app/src/main/java/com/nemuria/miya/ui/login/EmailAuthViewModel.kt` (신규 파일):
 
@@ -242,12 +242,12 @@ class EmailAuthViewModel @Inject constructor(
 }
 ```
 
-- [ ] **Step 2: 컴파일 검증**
+- [x] **Step 2: 컴파일 검증**
 
 Run: `./gradlew :app:compileDebugKotlin`
 Expected: BUILD SUCCESSFUL
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add app/src/main/java/com/nemuria/miya/ui/login/EmailAuthViewModel.kt
@@ -265,7 +265,7 @@ git commit -m "feat: EmailAuthViewModel 추가"
 - Consumes: `EmailAuthViewModel`/`EmailAuthState` (Task 3), 문자열 리소스 (Task 2)
 - Produces: `@Composable fun EmailAuthScreen(viewModel: EmailAuthViewModel = hiltViewModel(), onBack: () -> Unit, onLoginSuccess: () -> Unit)` — Task 6(`MainActivity`)이 그대로 호출한다.
 
-- [ ] **Step 1: 파일 작성**
+- [x] **Step 1: 파일 작성**
 
 `app/src/main/java/com/nemuria/miya/ui/login/EmailAuthScreen.kt` (신규 파일):
 
@@ -562,12 +562,12 @@ fun EmailAuthScreenPreview() {
 }
 ```
 
-- [ ] **Step 2: 컴파일 검증**
+- [x] **Step 2: 컴파일 검증**
 
 Run: `./gradlew :app:compileDebugKotlin`
 Expected: BUILD SUCCESSFUL
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add app/src/main/java/com/nemuria/miya/ui/login/EmailAuthScreen.kt
@@ -585,7 +585,7 @@ git commit -m "feat: EmailAuthScreen 추가 (로그인/회원가입/비밀번호
 - Consumes: `ThemeManager.currentMainImageUrl: StateFlow<String?>` (기존, `ThemeManager.kt`), 문자열 리소스 (Task 2)
 - Produces: `LoginScreen(viewModel, themeManager: ThemeManager, onLoginSuccess: () -> Unit, onNavigateToEmailAuth: () -> Unit)` — Task 6(`MainActivity`)이 그대로 호출한다.
 
-- [ ] **Step 1: import 추가**
+- [x] **Step 1: import 추가**
 
 `LoginScreen.kt` 상단 import 블록에 추가:
 
@@ -596,7 +596,7 @@ import coil.compose.AsyncImage
 import com.nemuria.miya.ui.theme.ThemeManager
 ```
 
-- [ ] **Step 2: `LoginScreen` 시그니처 및 본문 교체**
+- [x] **Step 2: `LoginScreen` 시그니처 및 본문 교체**
 
 ```kotlin
 @Composable
@@ -625,7 +625,7 @@ fun LoginScreen(
 }
 ```
 
-- [ ] **Step 3: `LoginScreenContent` 시그니처 및 이미지 영역 교체**
+- [x] **Step 3: `LoginScreenContent` 시그니처 및 이미지 영역 교체**
 
 `LoginScreenContent` 함수 시그니처를 아래로 교체:
 
@@ -669,7 +669,7 @@ fun LoginScreenContent(
             }
 ```
 
-- [ ] **Step 4: 버튼 영역에 "이메일로 로그인" 버튼 추가**
+- [x] **Step 4: 버튼 영역에 "이메일로 로그인" 버튼 추가**
 
 `else -> { ... }` 분기(구글 로그인 버튼이 있는 부분)를 아래로 교체:
 
@@ -726,7 +726,7 @@ fun LoginScreenContent(
                 }
 ```
 
-- [ ] **Step 5: `@Preview` 함수 업데이트**
+- [x] **Step 5: `@Preview` 함수 업데이트**
 
 `LoginScreenPreview` 함수를 아래로 교체 (새 필수 파라미터 없이 컴파일되도록 `mainImageUrl`/`onEmailSignInClick`만 명시):
 
@@ -745,12 +745,12 @@ fun LoginScreenPreview() {
 }
 ```
 
-- [ ] **Step 6: 컴파일 검증**
+- [x] **Step 6: 컴파일 검증**
 
 Run: `./gradlew :app:compileDebugKotlin`
 Expected: BUILD SUCCESSFUL
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add app/src/main/java/com/nemuria/miya/ui/login/LoginScreen.kt
@@ -768,7 +768,7 @@ git commit -m "feat: LoginScreen에 테마 캐릭터 이미지 + 이메일 로�
 - Consumes: `LoginScreen(themeManager, onLoginSuccess, onNavigateToEmailAuth)` (Task 5), `EmailAuthScreen(onBack, onLoginSuccess)` (Task 4)
 - Produces: 없음 (최상위 조립 지점)
 
-- [ ] **Step 1: `completeOnboarding()` 바로 다음에 `handleLoginSuccess()` 로컬 함수 추가**
+- [x] **Step 1: `completeOnboarding()` 바로 다음에 `handleLoginSuccess()` 로컬 함수 추가**
 
 아래 기존 블록을:
 
@@ -794,7 +794,7 @@ git commit -m "feat: LoginScreen에 테마 캐릭터 이미지 + 이메일 로�
                 }
 ```
 
-- [ ] **Step 2: `"login"` 분기 교체**
+- [x] **Step 2: `"login"` 분기 교체**
 
 아래 블록을:
 
@@ -830,7 +830,7 @@ git commit -m "feat: LoginScreen에 테마 캐릭터 이미지 + 이메일 로�
                                 }
 ```
 
-- [ ] **Step 3: 하단 내비게이션 바 숨김 조건에 `email_auth` 추가**
+- [x] **Step 3: 하단 내비게이션 바 숨김 조건에 `email_auth` 추가**
 
 아래 블록을:
 
@@ -846,7 +846,7 @@ git commit -m "feat: LoginScreen에 테마 캐릭터 이미지 + 이메일 로�
                     if (!isEditingAlarm && currentScreen != "login" && currentScreen != "email_auth") {
 ```
 
-- [ ] **Step 4: 컴파일 검증**
+- [x] **Step 4: 컴파일 검증**
 
 Run: `./gradlew :app:compileDebugKotlin`
 Expected: BUILD SUCCESSFUL
@@ -867,7 +867,7 @@ Firebase 콘솔에서 이메일/비밀번호 제공자를 켠 뒤, 에뮬레이�
 
 Expected: 표의 모든 행이 설명대로 동작
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add app/src/main/java/com/nemuria/miya/MainActivity.kt
