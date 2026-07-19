@@ -54,7 +54,15 @@ fun CoachMarkOverlay(
     val colors = MiyaTheme.colors
     val density = LocalDensity.current
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            ),
+    ) {
         val screenHeightPx = with(density) { maxHeight.toPx() }
         val bubbleBelowTarget = targetBounds.center.y < screenHeightPx / 2f
 
