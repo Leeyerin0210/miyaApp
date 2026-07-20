@@ -42,14 +42,14 @@ class BroadcastAlarmScheduler
             val horizon = now.plusDays(14)
 
             val schedules = scheduleRepository.getAllSchedules().first()
-            val upcoming = schedules.filter { schedule ->
-                val dt = LocalDateTime.of(schedule.date, schedule.startTime)
-                dt.isAfter(now) && dt.isBefore(horizon)
+            val upcoming = schedules.mapNotNull { schedule ->
+                val startTime = schedule.startTime ?: return@mapNotNull null
+                val dt = LocalDateTime.of(schedule.date, startTime)
+                if (dt.isAfter(now) && dt.isBefore(horizon)) schedule to dt else null
             }
 
             val nextIds = mutableSetOf<String>()
-            upcoming.forEach { schedule ->
-                val dt = LocalDateTime.of(schedule.date, schedule.startTime)
+            upcoming.forEach { (schedule, dt) ->
                 if (DndChecker.isBlocked(dt, windows)) return@forEach
 
                 val triggerAtMillis = dt.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
