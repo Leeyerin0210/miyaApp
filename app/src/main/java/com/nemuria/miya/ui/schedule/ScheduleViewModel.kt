@@ -82,6 +82,14 @@ class ScheduleViewModel @Inject constructor(
                 title = "다음 주말 대청소 방송",
                 category = "Planning",
                 description = "시청자들과 함께하는 방 청소"
+            ),
+            StreamSchedule(
+                id = "sample_5",
+                date = today.plusDays(1),
+                startTime = null,
+                title = "오늘은 개인 일정 날이에요",
+                category = "휴방",
+                description = "다음 방송에서 만나요!"
             )
         )
         samples.forEach { repository.insertSchedule(it) }

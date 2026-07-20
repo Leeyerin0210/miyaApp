@@ -70,7 +70,7 @@ interface SettingsDao {
         BroadcastSettingsEntity::class,
         DndWindowEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 @TypeConverters(MiyaTypeConverters::class)

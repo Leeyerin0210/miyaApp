@@ -32,7 +32,7 @@ data class DDayEntity(
 data class StreamScheduleEntity(
     @PrimaryKey val id: String,
     val date: LocalDate,
-    val startTime: LocalTime,
+    val startTime: LocalTime?,
     val title: String,
     val description: String?,
     val category: String?,
