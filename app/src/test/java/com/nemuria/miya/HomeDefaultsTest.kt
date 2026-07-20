@@ -41,4 +41,15 @@ class HomeDefaultsTest {
     fun `selectNextBroadcast는 방송이 없으면 null`() {
         assertNull(HomeDefaults.selectNextBroadcast(emptyList(), LocalDateTime.of(2026, 7, 14, 12, 0)))
     }
+
+    @Test
+    fun `selectNextBroadcast는 시간 미정 일정을 다음 방송 후보에서 제외한다`() {
+        val now = LocalDateTime.of(2026, 7, 14, 12, 0)
+        val schedules = listOf(
+            schedule("untimed", LocalDate.of(2026, 7, 14), LocalTime.of(20, 0)).copy(startTime = null),
+            schedule("timed", LocalDate.of(2026, 7, 15), LocalTime.of(20, 0)),
+        )
+
+        assertEquals("timed", HomeDefaults.selectNextBroadcast(schedules, now)?.id)
+    }
 }
