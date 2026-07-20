@@ -37,8 +37,13 @@ object HomeDefaults {
         now: LocalDateTime,
     ): StreamSchedule? =
         schedules
-            .filter { LocalDateTime.of(it.date, it.startTime).isAfter(now) }
-            .minByOrNull { LocalDateTime.of(it.date, it.startTime) }
+            .mapNotNull { schedule ->
+                val startTime = schedule.startTime ?: return@mapNotNull null
+                schedule to LocalDateTime.of(schedule.date, startTime)
+            }
+            .filter { (_, dateTime) -> dateTime.isAfter(now) }
+            .minByOrNull { (_, dateTime) -> dateTime }
+            ?.first
 }
 
 data class HomeDDay(
