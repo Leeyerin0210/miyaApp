@@ -45,7 +45,7 @@ TypeScript, react-router-dom, firebase(JS SDK), 순수 CSS(디자인 시스템 �
 - Produces: `DDay(id, emoji, title, date: LocalDate, repeatsYearly, imageUrl: String?, order: Int)`,
   `DDayRepository.getDDays(): Flow<List<DDay>>` — Task 2가 소비한다.
 
-- [ ] **Step 1: `Models.kt`에 `DDay` 추가**
+- [x] **Step 1: `Models.kt`에 `DDay` 추가**
 
 `app/src/main/java/com/nemuria/miya/domain/model/Models.kt` 파일 끝(98행, `VoiceAsset` 뒤)에 추가:
 
@@ -62,7 +62,7 @@ data class DDay(
 )
 ```
 
-- [ ] **Step 2: `DDayRepository` 인터페이스 생성**
+- [x] **Step 2: `DDayRepository` 인터페이스 생성**
 
 `app/src/main/java/com/nemuria/miya/domain/repository/DDayRepository.kt`:
 
@@ -77,7 +77,7 @@ interface DDayRepository {
 }
 ```
 
-- [ ] **Step 3: `DDayRepositoryImpl` 생성**
+- [x] **Step 3: `DDayRepositoryImpl` 생성**
 
 `app/src/main/java/com/nemuria/miya/data/repository/DDayRepositoryImpl.kt`:
 
@@ -118,7 +118,7 @@ class DDayRepositoryImpl @Inject constructor(
 }
 ```
 
-- [ ] **Step 4: DI 바인딩 추가**
+- [x] **Step 4: DI 바인딩 추가**
 
 `app/src/main/java/com/nemuria/miya/di/AppModule.kt`의 import 목록(3-10행)에 추가:
 
@@ -138,12 +138,12 @@ import com.nemuria.miya.domain.repository.DDayRepository
     ): DDayRepository
 ```
 
-- [ ] **Step 5: 컴파일 확인**
+- [x] **Step 5: 컴파일 확인**
 
 Run: `./gradlew :app:compileDebugKotlin`
 Expected: `BUILD SUCCESSFUL` (아직 아무도 `DDayRepository`를 쓰지 않으므로 unused-but-compiles 상태)
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 git add app/src/main/java/com/nemuria/miya/domain/model/Models.kt \
@@ -168,7 +168,7 @@ git commit -m "feat: DDay 도메인 모델과 Firestore 기반 DDayRepository �
 - Produces: `HomeDDayUi(emoji, title, dateText, daysLeft, imageUrl: String?)` — 필드명이
   `imageRes: Int` → `imageUrl: String?`로 바뀜(기존 시그니처 변경, 이 태스크 안에서 전부 맞춰야 컴파일됨)
 
-- [ ] **Step 1: `HomeViewModel.kt` 수정**
+- [x] **Step 1: `HomeViewModel.kt` 수정**
 
 생성자에 `DDayRepository` 추가. 현재:
 
@@ -301,14 +301,14 @@ import com.nemuria.miya.domain.model.DDay
 import com.nemuria.miya.domain.repository.DDayRepository
 ```
 
-- [ ] **Step 2: `HomeDefaults.kt`에서 D-Day 관련 코드 삭제**
+- [x] **Step 2: `HomeDefaults.kt`에서 D-Day 관련 코드 삭제**
 
 `app/src/main/java/com/nemuria/miya/ui/home/HomeDefaults.kt`에서 `DDAYS` 프로퍼티(현재 파일의
 "D-DAY 카드 목록" 부분)와 파일 하단의 `data class HomeDDay(...)` 전체를 삭제한다. `MEETING_START_DATE`와
 `selectNextBroadcast()`는 그대로 둔다. import 목록에서 `androidx.annotation.DrawableRes`,
 `com.nemuria.miya.R`도 더 이상 안 쓰이면 같이 지운다(파일 안에 다른 `R.` 참조가 없는지 확인 후 제거).
 
-- [ ] **Step 3: `HomeScreen.kt`의 `DDayCard`를 `AsyncImage`로 교체**
+- [x] **Step 3: `HomeScreen.kt`의 `DDayCard`를 `AsyncImage`로 교체**
 
 `app/src/main/java/com/nemuria/miya/ui/home/HomeScreen.kt:355-359`의 현재 코드:
 
@@ -330,7 +330,7 @@ import com.nemuria.miya.domain.repository.DDayRepository
             )
 ```
 
-- [ ] **Step 4: 프리뷰 데이터 수정**
+- [x] **Step 4: 프리뷰 데이터 수정**
 
 `HomeScreen.kt:374-377`의 현재 코드:
 
@@ -350,24 +350,24 @@ import com.nemuria.miya.domain.repository.DDayRepository
                 ),
 ```
 
-- [ ] **Step 5: 이제 안 쓰는 import 정리**
+- [x] **Step 5: 이제 안 쓰는 import 정리**
 
 `HomeScreen.kt`에서 `androidx.compose.foundation.Image`, `androidx.compose.ui.res.painterResource`,
 `com.nemuria.miya.R` import를 지운다(파일 전체에 다른 용도로 남아있는 참조가 없는지
 `grep -n "R\.\|painterResource\|Image("`로 재확인 후 제거).
 
-- [ ] **Step 6: 안 쓰는 drawable 삭제**
+- [x] **Step 6: 안 쓰는 drawable 삭제**
 
 ```bash
 git rm app/src/main/res/drawable/img_dday_birthday.xml app/src/main/res/drawable/img_dday_live.xml
 ```
 
-- [ ] **Step 7: 컴파일 + 테스트 확인**
+- [x] **Step 7: 컴파일 + 테스트 확인**
 
 Run: `./gradlew :app:compileDebugKotlin :app:testDebugUnitTest`
 Expected: `BUILD SUCCESSFUL`
 
-- [ ] **Step 8: 커밋**
+- [x] **Step 8: 커밋**
 
 ```bash
 git add app/src/main/java/com/nemuria/miya/ui/home/HomeViewModel.kt \
@@ -389,7 +389,7 @@ git commit -m "feat: 홈 화면 D-Day 카드를 Firestore ddays 컬렉션으로 
 
 **Interfaces:** 없음(설정 파일). Phase C의 웹 admin이 이 규칙을 전제로 쓰기 요청을 보낸다.
 
-- [ ] **Step 1: `firestore.rules` 작성**
+- [x] **Step 1: `firestore.rules` 작성**
 
 레포 루트에 `firestore.rules`:
 
@@ -433,7 +433,7 @@ service cloud.firestore {
 }
 ```
 
-- [ ] **Step 2: `storage.rules` 작성**
+- [x] **Step 2: `storage.rules` 작성**
 
 레포 루트에 `storage.rules`:
 
@@ -460,7 +460,7 @@ service firebase.storage {
 }
 ```
 
-- [ ] **Step 3: `firebase.json` 작성**
+- [x] **Step 3: `firebase.json` 작성**
 
 레포 루트에 `firebase.json`:
 
@@ -483,7 +483,7 @@ service firebase.storage {
 }
 ```
 
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
 
 ```bash
 git add firebase.json firestore.rules storage.rules
@@ -509,7 +509,7 @@ git commit -m "feat: Firestore/Storage 보안 규칙 및 Firebase Hosting 설정
 - Produces: `admin/src/firebase.ts`가 export하는 `auth`, `db`, `storage` (Firebase Auth/Firestore/Storage
   인스턴스) — Task 5 이후 모든 화면이 이 세 값을 import해서 쓴다.
 
-- [ ] **Step 1: Vite 프로젝트 생성**
+- [x] **Step 1: Vite 프로젝트 생성**
 
 레포 루트에서:
 
@@ -520,7 +520,7 @@ npm install
 npm install firebase react-router-dom
 ```
 
-- [ ] **Step 2: `admin/src/firebase.ts` 작성**
+- [x] **Step 2: `admin/src/firebase.ts` 작성**
 
 ```typescript
 import { initializeApp } from 'firebase/app'
@@ -544,7 +544,7 @@ export const db = getFirestore(app)
 export const storage = getStorage(app)
 ```
 
-- [ ] **Step 3: `admin/.env.example` 작성**
+- [x] **Step 3: `admin/.env.example` 작성**
 
 ```
 VITE_FIREBASE_API_KEY=
@@ -559,19 +559,19 @@ VITE_FIREBASE_APP_ID=
 미리 채워둠 — `apiKey`/`authDomain`/`appId`는 Firebase Console에서 Web 앱을 등록해야만 나오는 값이라
 비워둠. Task 12에서 사용자가 직접 채운다.)
 
-- [ ] **Step 4: `admin/.gitignore` 확인**
+- [x] **Step 4: `admin/.gitignore` 확인**
 
 Vite 템플릿이 기본 생성하는 `.gitignore`에 `*.local`, `node_modules`, `dist`가 포함돼 있는지 확인한다
 (포함돼 있으면 별도 수정 불필요 — `.env.local` 같은 실제 키 파일이 커밋되지 않도록 하는 게 목적).
 
-- [ ] **Step 5: 빌드 확인**
+- [x] **Step 5: 빌드 확인**
 
 Run: `cd admin && npm run build`
 Expected: 성공 (이 시점엔 `firebaseConfig` 값이 비어 있어도 `import.meta.env.*`는 빌드 타임에 정적
 치환되는 문자열이라 `tsc`/`vite build` 자체는 통과한다 — 런타임에 실제 Firebase 프로젝트로 접속하는
 것과는 별개).
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 git add admin/
@@ -594,7 +594,7 @@ git commit -m "feat: 관리자 웹 앱(Vite+React+TS) 스캐폴드 및 Firebase 
 - Produces: `App.tsx`가 로그인 상태에 따라 라우팅 트리를 렌더링 — Task 6~8의 각 페이지 컴포넌트가
   이 라우팅에 등록된다.
 
-- [ ] **Step 1: `admin/src/auth/LoginPage.tsx` 작성**
+- [x] **Step 1: `admin/src/auth/LoginPage.tsx` 작성**
 
 ```tsx
 import { useState, FormEvent } from 'react'
@@ -648,7 +648,7 @@ export function LoginPage() {
 }
 ```
 
-- [ ] **Step 2: `admin/src/components/NavBar.tsx` 작성**
+- [x] **Step 2: `admin/src/components/NavBar.tsx` 작성**
 
 ```tsx
 import { NavLink } from 'react-router-dom'
@@ -667,7 +667,7 @@ export function NavBar() {
 }
 ```
 
-- [ ] **Step 3: `admin/src/App.tsx` 작성**
+- [x] **Step 3: `admin/src/App.tsx` 작성**
 
 Vite가 생성한 기본 `App.tsx` 내용을 전부 지우고 다음으로 교체:
 
@@ -715,7 +715,7 @@ export default function App() {
 }
 ```
 
-- [ ] **Step 4: 최소 레이아웃 스타일**
+- [x] **Step 4: 최소 레이아웃 스타일**
 
 Vite react-ts 템플릿은 기본적으로 `src/App.css`, `src/index.css`를 생성한다. `src/App.css`의 기존
 내용을 전부 지우고 다음으로 교체(장식보다 가독성 우선의 최소 스타일):
@@ -798,7 +798,7 @@ Vite react-ts 템플릿은 기본적으로 `src/App.css`, `src/index.css`를 생
 `src/main.tsx`(Vite 기본 생성 파일)가 `./index.css`와 `./App.css`를 모두 import하고 있는지 확인하고,
 없다면 `import './App.css'`를 추가한다.
 
-- [ ] **Step 5: 임시 스텁 페이지로 빌드만 먼저 확인**
+- [x] **Step 5: 임시 스텁 페이지로 빌드만 먼저 확인**
 
 Task 6~8의 실제 페이지 컴포넌트가 아직 없으므로, 이 스텝에서만 임시로 `admin/src/themes/ThemeListPage.tsx`,
 `admin/src/themes/ThemeEditPage.tsx`, `admin/src/schedules/SchedulesPage.tsx`,
@@ -814,7 +814,7 @@ export function ThemeListPage() { return <div>TODO</div> }
 Run: `cd admin && npm run build`
 Expected: 성공
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 git add admin/
@@ -836,7 +836,7 @@ git commit -m "feat: 관리자 웹 로그인 게이트 + 라우팅 뼈대 추가
   `ColorPickerField({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void })`
   — Task 7~9가 이 두 컴포넌트를 import해서 쓴다.
 
-- [ ] **Step 1: `ImageUploader.tsx` 작성**
+- [x] **Step 1: `ImageUploader.tsx` 작성**
 
 ```tsx
 import { useState, ChangeEvent } from 'react'
@@ -878,7 +878,7 @@ export function ImageUploader({ storagePath, currentUrl, onUploaded, accept = 'i
 }
 ```
 
-- [ ] **Step 2: `ColorPickerField.tsx` 작성**
+- [x] **Step 2: `ColorPickerField.tsx` 작성**
 
 ```tsx
 interface ColorPickerFieldProps {
@@ -900,12 +900,12 @@ export function ColorPickerField({ label, value, onChange }: ColorPickerFieldPro
 }
 ```
 
-- [ ] **Step 3: 빌드 확인**
+- [x] **Step 3: 빌드 확인**
 
 Run: `cd admin && npm run build`
 Expected: 성공
 
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
 
 ```bash
 git add admin/src/components/
@@ -925,7 +925,7 @@ git commit -m "feat: 관리자 웹 공용 이미지 업로더/색상 선택 컴�
 - Consumes: Task 4의 `db`, `storage`; Task 6의 `ImageUploader`, `ColorPickerField`
 - Produces: 없음(리프 화면)
 
-- [ ] **Step 1: `admin/src/themes/types.ts` 작성**
+- [x] **Step 1: `admin/src/themes/types.ts` 작성**
 
 ```typescript
 export interface ThemeModeColors {
@@ -970,7 +970,7 @@ export const EMPTY_THEME: Omit<ThemeDoc, 'id'> = {
 }
 ```
 
-- [ ] **Step 2: `admin/src/themes/ThemeListPage.tsx` 작성**
+- [x] **Step 2: `admin/src/themes/ThemeListPage.tsx` 작성**
 
 ```tsx
 import { useEffect, useState } from 'react'
@@ -1008,7 +1008,7 @@ export function ThemeListPage() {
 }
 ```
 
-- [ ] **Step 3: `admin/src/themes/ThemeEditPage.tsx` 작성**
+- [x] **Step 3: `admin/src/themes/ThemeEditPage.tsx` 작성**
 
 ```tsx
 import { useEffect, useState } from 'react'
@@ -1217,7 +1217,7 @@ export function ThemeEditPage() {
 }
 ```
 
-- [ ] **Step 4: 코드 발급 UI 추가 (`unlockMethod === 'code'`인 테마 전용)**
+- [x] **Step 4: 코드 발급 UI 추가 (`unlockMethod === 'code'`인 테마 전용)**
 
 `ThemeEditPage.tsx`에 코드 발급 상태/핸들러 추가. `import`에 `where` 대신(이미 있음) `setDoc`은 이미
 import돼 있으므로 그대로 쓰고, 컴포넌트 최상단 상태 선언부(`const [newVoiceName, setNewVoiceName] = useState('')` 아래)에 추가:
@@ -1292,12 +1292,12 @@ import돼 있으므로 그대로 쓰고, 컴포넌트 최상단 상태 선언부
 (이 블록이 Step 3에서 작성한 `{!isNew && ( <section>...목소리...</section> )}` 전체를 대체한다 —
 `<section>`을 `<>...</>`로 감싸고 그 안에 목소리 섹션과 코드 발급 섹션을 나란히 둔다.)
 
-- [ ] **Step 5: 빌드 확인**
+- [x] **Step 5: 빌드 확인**
 
 Run: `cd admin && npm run build`
 Expected: 성공
 
-- [ ] **Step 6: 커밋**
+- [x] **Step 6: 커밋**
 
 ```bash
 git add admin/src/themes/ admin/src/components/ImageUploader.tsx
@@ -1314,7 +1314,7 @@ git commit -m "feat: 관리자 웹 테마/목소리 관리 화면 구현"
 **Interfaces:**
 - Consumes: Task 4의 `db`
 
-- [ ] **Step 1: `admin/src/schedules/SchedulesPage.tsx` 작성**
+- [x] **Step 1: `admin/src/schedules/SchedulesPage.tsx` 작성**
 
 ```tsx
 import { FormEvent, useEffect, useState } from 'react'
@@ -1421,12 +1421,12 @@ export function SchedulesPage() {
 }
 ```
 
-- [ ] **Step 2: 빌드 확인**
+- [x] **Step 2: 빌드 확인**
 
 Run: `cd admin && npm run build`
 Expected: 성공
 
-- [ ] **Step 3: 커밋**
+- [x] **Step 3: 커밋**
 
 ```bash
 git add admin/src/schedules/
@@ -1443,7 +1443,7 @@ git commit -m "feat: 관리자 웹 방송 스케줄 관리 화면 구현"
 **Interfaces:**
 - Consumes: Task 4의 `db`; Task 6의 `ImageUploader`
 
-- [ ] **Step 1: `admin/src/ddays/DDaysPage.tsx` 작성**
+- [x] **Step 1: `admin/src/ddays/DDaysPage.tsx` 작성**
 
 ```tsx
 import { FormEvent, useEffect, useState } from 'react'
@@ -1568,12 +1568,12 @@ export function DDaysPage() {
 }
 ```
 
-- [ ] **Step 2: 빌드 확인**
+- [x] **Step 2: 빌드 확인**
 
 Run: `cd admin && npm run build`
 Expected: 성공
 
-- [ ] **Step 3: 커밋**
+- [x] **Step 3: 커밋**
 
 ```bash
 git add admin/src/ddays/
@@ -1591,17 +1591,17 @@ git commit -m "feat: 관리자 웹 D-Day 관리 화면 구현"
 
 **Interfaces:** 없음(마무리 태스크)
 
-- [ ] **Step 1: Android 전체 재확인**
+- [x] **Step 1: Android 전체 재확인**
 
 Run: `./gradlew :app:compileDebugKotlin :app:testDebugUnitTest`
 Expected: `BUILD SUCCESSFUL`
 
-- [ ] **Step 2: 웹 admin 전체 재확인**
+- [x] **Step 2: 웹 admin 전체 재확인**
 
 Run: `cd admin && npm run build`
 Expected: 성공
 
-- [ ] **Step 3: `admin/README.md` 작성 (사용자가 직접 해야 하는 수동 설정 단계 안내)**
+- [x] **Step 3: `admin/README.md` 작성 (사용자가 직접 해야 하는 수동 설정 단계 안내)**
 
 ```markdown
 # 미야 관리자 웹
@@ -1634,14 +1634,14 @@ npm run dev
 ```
 ```
 
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
 
 ```bash
 git add admin/README.md
 git commit -m "docs: 관리자 웹 최초 설정 가이드 추가"
 ```
 
-- [ ] **Step 5: 사용자에게 알리기**
+- [x] **Step 5: 사용자에게 알리기**
 
 구현 완료 후, 다음을 사용자에게 명확히 전달한다(에이전트가 대신 할 수 없는 일):
 - Firebase Console에서 Web 앱 등록 → `admin/.env.local` 채우기
