@@ -880,7 +880,7 @@ private fun ScheduleContentPreview() {
         ),
         StreamSchedule(
             id = "3",
-            date = LocalDate.now(),
+            date = LocalDate.now().plusDays(1),
             startTime = null,
             category = "휴방",
             title = "오늘은 개인 일정 날이에요",
