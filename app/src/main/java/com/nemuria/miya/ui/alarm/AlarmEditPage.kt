@@ -119,7 +119,7 @@ fun MiyaCalendarDialog(
                 .padding(16.dp),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MiyaTheme.colors.surfaceA,
+                containerColor = MiyaTheme.colors.surface,
             ),
             elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
         ) {
@@ -162,7 +162,7 @@ fun MiyaCalendarDialog(
                         modifier = Modifier
                             .clickable { onDismissRequest() }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
-                        color = MiyaTheme.colors.onSurfaceA.copy(alpha = 0.5f),
+                        color = MiyaTheme.colors.ink.copy(alpha = 0.5f),
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
@@ -200,8 +200,8 @@ fun Day(
             text = day.date.dayOfMonth.toString(),
             color = when {
                 isSelected -> MiyaTheme.colors.background
-                day.position == DayPosition.MonthDate -> MiyaTheme.colors.onSurfaceA
-                else -> MiyaTheme.colors.onSurfaceA.copy(alpha = 0.3f)
+                day.position == DayPosition.MonthDate -> MiyaTheme.colors.ink
+                else -> MiyaTheme.colors.ink.copy(alpha = 0.3f)
             },
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
         )
@@ -285,7 +285,7 @@ fun CustomWheelPicker(
                         color = if (isSelected) {
                             MiyaTheme.colors.primary
                         } else {
-                            MiyaTheme.colors.neutral.copy(
+                            MiyaTheme.colors.inkMuted.copy(
                                 alpha = 0.3f,
                             )
                         },
@@ -573,7 +573,7 @@ private fun AlarmEditHeader(onBack: () -> Unit) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "뒤로가기",
-                tint = colors.onSurfaceA,
+                tint = colors.ink,
             )
         }
         Column(
@@ -589,7 +589,7 @@ private fun AlarmEditHeader(onBack: () -> Unit) {
             Text(
                 text = "미야의 목소리로 특별한 하루를 시작해요",
                 fontSize = 12.sp,
-                color = colors.neutral,
+                color = colors.inkMuted,
             )
         }
         Spacer(modifier = Modifier.size(48.dp))
@@ -629,7 +629,7 @@ private fun AlarmMemoSection(
             Text(
                 text = "${memo.length}/$ALARM_MEMO_MAX_LENGTH",
                 fontSize = 12.sp,
-                color = colors.neutral,
+                color = colors.inkMuted,
             )
         }
 
@@ -640,7 +640,7 @@ private fun AlarmMemoSection(
             placeholder = {
                 Text(
                     text = "오늘도 잘할 수 있어, 화이팅! - Miya",
-                    color = colors.onSurfaceA.copy(alpha = 0.4f),
+                    color = colors.ink.copy(alpha = 0.4f),
                 )
             },
             colors = TextFieldDefaults.colors(
@@ -688,7 +688,7 @@ private fun AlarmScheduleSection(
             Text(
                 text = "선택한 날짜: ${buildAlarmScheduleSummary(date = date, repeatDays = repeatDays)}",
                 fontSize = 13.sp,
-                color = colors.neutral,
+                color = colors.inkMuted,
             )
         }
 
@@ -721,14 +721,14 @@ private fun RepeatDayChip(
         modifier = Modifier
             .size(40.dp)
             .background(
-                color = if (selected) colors.primary else colors.neutral.copy(alpha = 0.2f),
+                color = if (selected) colors.primary else colors.inkMuted.copy(alpha = 0.2f),
                 shape = RoundedCornerShape(12.dp),
             ).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            color = if (selected) colors.background else colors.onSurfaceA,
+            color = if (selected) colors.background else colors.ink,
             fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         )
@@ -763,11 +763,11 @@ private fun AlarmVoiceSection(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.clickable { onOpenSelection() },
             ) {
-                Text(text = "목록 보기", fontSize = 13.sp, color = colors.neutral)
+                Text(text = "목록 보기", fontSize = 13.sp, color = colors.inkMuted)
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = colors.neutral,
+                    tint = colors.inkMuted,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -777,7 +777,7 @@ private fun AlarmVoiceSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceB)
+                .background(colors.surfaceMuted)
                 .clickable { onOpenSelection() }
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -787,13 +787,13 @@ private fun AlarmVoiceSection(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = selectedVoice?.name ?: "기본 목소리",
-                    color = colors.onSurfaceA,
+                    color = colors.ink,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = selectedTheme?.name ?: "미야 기본",
-                    color = colors.neutral,
+                    color = colors.inkMuted,
                     fontSize = 12.sp,
                 )
             }
@@ -815,7 +815,7 @@ private fun VoiceThumbnail(imageUrl: String?, size: Dp) {
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(12.dp))
-            .background(colors.surfaceA),
+            .background(colors.surface),
         contentAlignment = Alignment.Center,
     ) {
         if (imageUrl != null) {
@@ -842,7 +842,7 @@ private fun VoicePlayButton(
         modifier = Modifier
             .size(36.dp)
             .clip(RoundedCornerShape(50))
-            .background(colors.surfaceA)
+            .background(colors.surface)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -897,9 +897,9 @@ private fun DeleteAlarmButton(onClick: () -> Unit) {
             .fillMaxWidth()
             .height(52.dp),
         colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = colors.neutral,
+            contentColor = colors.inkMuted,
         ),
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.neutral.copy(alpha = 0.5f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.inkMuted.copy(alpha = 0.5f)),
         shape = MaterialTheme.shapes.medium,
     ) {
         Icon(
@@ -984,7 +984,7 @@ fun VoiceSelectionPage(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "닫기",
-                    tint = colors.onSurfaceA,
+                    tint = colors.ink,
                 )
             }
             Column(
@@ -1000,7 +1000,7 @@ fun VoiceSelectionPage(
                 Text(
                     text = "미야의 목소리를 선택해보세요",
                     fontSize = 12.sp,
-                    color = colors.neutral,
+                    color = colors.inkMuted,
                 )
             }
             Spacer(modifier = Modifier.size(48.dp))
@@ -1022,7 +1022,7 @@ fun VoiceSelectionPage(
                             text = t.label,
                             fontSize = 15.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (selected) colors.primary else colors.neutral,
+                            color = if (selected) colors.primary else colors.inkMuted,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Box(
@@ -1092,7 +1092,7 @@ fun VoiceSelectionPage(
                                     Icon(
                                         imageVector = Icons.Default.Lock,
                                         contentDescription = "미개방 테마",
-                                        tint = colors.neutral,
+                                        tint = colors.inkMuted,
                                         modifier = Modifier.size(14.dp),
                                     )
                                 }
@@ -1131,7 +1131,7 @@ fun VoiceSelectionPage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = previewName, color = colors.onSurfaceA, fontWeight = FontWeight.SemiBold)
+                        Text(text = previewName, color = colors.ink, fontWeight = FontWeight.SemiBold)
                     }
                     SoftPillButton(
                         text = "선택하기",
@@ -1161,7 +1161,7 @@ private fun VoiceRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) colors.surfaceB else colors.surfaceA)
+            .background(if (selected) colors.surfaceMuted else colors.surface)
             .clickable(onClick = onClick)
             .padding(10.dp)
             .alpha(if (locked) 0.5f else 1f),
@@ -1170,8 +1170,8 @@ private fun VoiceRow(
         VoiceThumbnail(imageUrl = imageUrl, size = 44.dp)
         Spacer(modifier = Modifier.size(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = name, color = colors.onSurfaceA, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text(text = subtitle, color = colors.neutral, fontSize = 12.sp)
+            Text(text = name, color = colors.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(text = subtitle, color = colors.inkMuted, fontSize = 12.sp)
         }
         if (onPlayClick != null) {
             VoicePlayButton(
@@ -1185,7 +1185,7 @@ private fun VoiceRow(
             Icon(
                 imageVector = Icons.Default.Lock,
                 contentDescription = "잠김",
-                tint = colors.neutral,
+                tint = colors.inkMuted,
                 modifier = Modifier.size(18.dp),
             )
         } else if (selected) {

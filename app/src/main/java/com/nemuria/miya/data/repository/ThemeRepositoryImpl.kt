@@ -1,5 +1,6 @@
 package com.nemuria.miya.data.repository
 
+import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -51,13 +52,23 @@ class ThemeRepositoryImpl @Inject constructor(
 
     private val unlockedIdsShared: Flow<Set<String>> by lazy {
         val uid = firebaseAuth.currentUser?.uid
-            ?: return@lazy flowOf(emptySet())
+        Log.d(TAG, "unlockedIdsShared 최초 초기화 — 캡처된 uid=$uid")
+        if (uid == null) {
+            Log.w(TAG, "uid가 null이라 언락 목록이 영구히 빈 값으로 고정됨")
+            return@lazy flowOf(emptySet())
+        }
 
         firestore.collection("users").document(uid)
             .snapshots()
             .map { doc ->
                 @Suppress("UNCHECKED_CAST")
-                ((doc.get("unlockedThemeIds") as? List<String>) ?: emptyList()).toSet()
+                val ids = ((doc.get("unlockedThemeIds") as? List<String>) ?: emptyList()).toSet()
+                Log.d(
+                    TAG,
+                    "users/$uid 스냅샷 — exists=${doc.exists()} " +
+                        "fromCache=${doc.metadata.isFromCache} unlockedThemeIds=$ids",
+                )
+                ids
             }
             .shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
     }
@@ -68,8 +79,13 @@ class ThemeRepositoryImpl @Inject constructor(
 
     override fun getVisibleThemesWithState(): Flow<List<Theme>> =
         allThemesShared.combine(unlockedIdsShared) { themes, unlockedIds ->
-            themes
-                .map { it.copy(isUnlocked = isUnlocked(it, unlockedIds)) }
+            val resolved = themes.map { it.copy(isUnlocked = isUnlocked(it, unlockedIds)) }
+            Log.d(
+                TAG,
+                "갤러리 재계산 — unlockedIds=$unlockedIds " +
+                    "상태=${resolved.map { "${it.id}:unlocked=${it.isUnlocked}:${it.unlockMethod}" }}",
+            )
+            resolved
                 // code 테마는 개방 전엔 숨김
                 .filter { it.unlockMethod == ThemeUnlockMethod.FREE || it.isUnlocked }
         }
@@ -98,13 +114,20 @@ class ThemeRepositoryImpl @Inject constructor(
             }
 
     override suspend fun unlockTheme(themeId: String) {
-        val uid = firebaseAuth.currentUser?.uid ?: return
+        val uid = firebaseAuth.currentUser?.uid
+        Log.d(TAG, "unlockTheme 호출 — themeId=$themeId, 현재 uid=$uid")
+        if (uid == null) {
+            Log.w(TAG, "로그인 상태가 아니라 언락 쓰기를 건너뜀")
+            return
+        }
         try {
             firestore.collection("users").document(uid).set(
                 hashMapOf("unlockedThemeIds" to FieldValue.arrayUnion(themeId)),
                 SetOptions.merge(),
             ).await()
+            Log.d(TAG, "언락 쓰기 성공 — users/$uid += $themeId")
         } catch (e: Exception) {
+            Log.e(TAG, "언락 쓰기 실패 — users/$uid += $themeId", e)
             // 상위(ViewModel)에서 재시도/알림 처리
         }
     }
@@ -139,5 +162,9 @@ class ThemeRepositoryImpl @Inject constructor(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private companion object {
+        const val TAG = "MiyaThemeDebug"
     }
 }

@@ -34,7 +34,6 @@ import com.nemuria.miya.ui.alarm.AlarmScreen
 import com.nemuria.miya.ui.components.MiyaBottomNavigationBar
 import com.nemuria.miya.ui.home.HomeScreen
 import com.nemuria.miya.ui.onboarding.CoachMarkOverlay
-import com.nemuria.miya.ui.onboarding.FirstAlarmCtaScreen
 import com.nemuria.miya.ui.onboarding.OnboardingStep
 import com.nemuria.miya.ui.onboarding.next
 import com.nemuria.miya.ui.permission.AlarmPermissionDialog
@@ -109,11 +108,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // 4단계: 권한 안내 (기존 AlarmPermissionDialog 재사용)
+                // 4단계: 권한 안내 (기존 AlarmPermissionDialog 재사용) — 온보딩 마지막 단계
                 var showPermissionDialog by remember { mutableStateOf(false) }
-
-                // 5단계: 첫 알람 만들기 CTA
-                var showFirstAlarmCta by remember { mutableStateOf(false) }
 
                 Box(
                     modifier = Modifier
@@ -215,15 +211,15 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // 4. 온보딩 4단계: 권한 안내 다이얼로그
-                    // 시스템 설정에서 돌아오면(onResume) 다이얼로그 자동 닫고 5단계로 진행
+                    // 4. 온보딩 4단계: 권한 안내 다이얼로그 (온보딩 마지막 단계)
+                    // 시스템 설정에서 돌아오면(onResume) 다이얼로그 자동 닫고 온보딩 종료
                     if (showPermissionDialog) {
                         val lifecycleOwner = LocalLifecycleOwner.current
                         DisposableEffect(lifecycleOwner) {
                             val observer = LifecycleEventObserver { _, event ->
                                 if (event == Lifecycle.Event.ON_RESUME) {
                                     showPermissionDialog = false
-                                    showFirstAlarmCta = true
+                                    completeOnboarding()
                                 }
                             }
                             lifecycleOwner.lifecycle.addObserver(observer)
@@ -233,22 +229,6 @@ class MainActivity : ComponentActivity() {
                         AlarmPermissionDialog(
                             onDismiss = {
                                 showPermissionDialog = false
-                                showFirstAlarmCta = true
-                            },
-                        )
-                    }
-
-                    // 5. 온보딩 5단계: 첫 알람 만들기 CTA
-                    if (showFirstAlarmCta) {
-                        FirstAlarmCtaScreen(
-                            onCreateFirstAlarm = {
-                                showFirstAlarmCta = false
-                                completeOnboarding()
-                                currentScreen = "alarm"
-                                alarmStartEditingTrigger += 1
-                            },
-                            onSkip = {
-                                showFirstAlarmCta = false
                                 completeOnboarding()
                             },
                         )

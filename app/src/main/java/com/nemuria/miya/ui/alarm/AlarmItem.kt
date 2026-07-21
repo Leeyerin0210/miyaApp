@@ -64,13 +64,13 @@ fun AlarmItem(
                     text = String.format("%02d:%02d", alarm.time.hour, alarm.time.minute),
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colors.onSurfaceA.copy(alpha = contentAlpha),
+                    color = colors.ink.copy(alpha = contentAlpha),
                 )
                 if (!alarm.title.isNullOrEmpty()) {
                     Text(
                         text = alarm.title,
                         fontSize = 14.sp,
-                        color = colors.onSurfaceA.copy(alpha = contentAlpha),
+                        color = colors.ink.copy(alpha = contentAlpha),
                     )
                 }
                 Row(
@@ -96,7 +96,7 @@ fun AlarmItem(
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 contentDescription = "더보기",
-                                tint = colors.neutral,
+                                tint = colors.inkMuted,
                             )
                         }
                         DropdownMenu(
@@ -125,7 +125,7 @@ fun AlarmItem(
                 Text(
                     text = dayLabel(next.toLocalDate(), now.toLocalDate()),
                     fontSize = 12.sp,
-                    color = colors.neutral.copy(alpha = contentAlpha),
+                    color = colors.inkMuted.copy(alpha = contentAlpha),
                 )
             }
         }
@@ -137,7 +137,7 @@ private fun AlarmTag(text: String, alpha: Float) {
     val colors = MiyaTheme.colors
     Surface(
         shape = RoundedCornerShape(50),
-        color = colors.surfaceB.copy(alpha = alpha),
+        color = colors.surfaceMuted.copy(alpha = alpha),
     ) {
         Text(
             text = text,

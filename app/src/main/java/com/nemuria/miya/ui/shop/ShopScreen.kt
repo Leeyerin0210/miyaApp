@@ -112,7 +112,7 @@ fun ShopScreen(
             ModalBottomSheet(
                 onDismissRequest = { viewModel.selectTheme(null) },
                 sheetState = sheetState,
-                containerColor = colors.surfaceA,
+                containerColor = colors.surface,
                 dragHandle = { BottomSheetDefaults.DragHandle() },
             ) {
                 ThemeDetailSheetContent(
@@ -154,7 +154,7 @@ fun ShopThemeCard(
             .fillMaxWidth()
             .aspectRatio(0.85f)
             .clip(RoundedCornerShape(20.dp))
-            .background(colors.surfaceB)
+            .background(colors.surfaceMuted)
             .clickable { onClick() }
     ) {
         if (theme.imageUrl != null) {
@@ -246,7 +246,7 @@ fun ThemeDetailSheetContent(
         Text(
             text = theme.name,
             style = MaterialTheme.typography.titleLarge,
-            color = colors.onSurfaceA,
+            color = colors.ink,
             fontWeight = FontWeight.Bold
         )
 
@@ -298,7 +298,7 @@ fun ThemeDetailSheetContent(
             Text(
                 text = "Voice Assets",
                 style = MaterialTheme.typography.titleMedium,
-                color = colors.onSurfaceA,
+                color = colors.ink,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -375,13 +375,13 @@ fun VoiceAssetRow(
             Text(
                 text = asset.name,
                 style = MaterialTheme.typography.bodyLarge,
-                color = colors.onSurfaceA,
+                color = colors.ink,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = "Preview",
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceA.copy(alpha = 0.6f)
+                color = colors.ink.copy(alpha = 0.6f)
             )
         }
     }

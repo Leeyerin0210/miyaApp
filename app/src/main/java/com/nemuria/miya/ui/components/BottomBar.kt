@@ -56,7 +56,7 @@ fun MiyaBottomNavigationBar(
     val colors = MiyaTheme.colors
 
     Surface(
-        color = colors.surfaceA,
+        color = colors.surface,
         shadowElevation = 12.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -90,7 +90,7 @@ private fun MiyaBottomNavItem(
 ) {
     val colors = MiyaTheme.colors
     val contentColor by animateColorAsState(
-        targetValue = if (isSelected) colors.primary else colors.neutral,
+        targetValue = if (isSelected) colors.primary else colors.inkMuted,
         label = "navColor",
     )
 

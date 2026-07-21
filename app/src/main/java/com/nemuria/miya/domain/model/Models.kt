@@ -46,11 +46,11 @@ enum class MiyaFontType {
 
 data class ThemeModeColors(
     val backgroundHex: String,
-    val surfaceAHex: String,
-    val onSurfaceAHex: String,
-    val surfaceBHex: String,
+    val surfaceHex: String,
+    val inkHex: String,
+    val surfaceMutedHex: String,
     val onSurfaceBHex: String,
-    val neutralHex: String = "#9A9A9A",
+    val inkMutedHex: String = "#9A9A9A",
 )
 
 data class StreamerTheme(

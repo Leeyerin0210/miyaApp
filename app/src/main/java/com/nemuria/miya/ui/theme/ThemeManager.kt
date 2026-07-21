@@ -2,6 +2,7 @@ package com.nemuria.miya.ui.theme
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -56,13 +57,28 @@ class ThemeManager
                 .collection("themes")
                 .document(_appliedThemeId.value)
                 .addSnapshotListener { doc, error ->
-                    if (error != null || doc == null || !doc.exists()) return@addSnapshotListener
+                    if (error != null || doc == null || !doc.exists()) {
+                        Log.w(
+                            TAG,
+                            "themes/${_appliedThemeId.value} 관찰 실패 — " +
+                                "error=$error, exists=${doc?.exists()}",
+                        )
+                        return@addSnapshotListener
+                    }
                     val fontTypeStr = doc.getString("fontType")
                     val mainImage = doc.getString("mainImage")
                     val primary = doc.getString("primary") ?: "#C5A059"
                     val secondary = doc.getString("secondary") ?: "#800101"
                     val lightMap = doc.get("lightTheme") as? Map<*, *>
                     val darkMap = doc.get("darkTheme") as? Map<*, *>
+                    Log.d(
+                        TAG,
+                        "themes/${doc.id} 수신 — primary=$primary lightTheme=${lightMap != null} " +
+                            "darkTheme=${darkMap != null} 필드=${doc.data?.keys}",
+                    )
+                    if (lightMap == null || darkMap == null) {
+                        Log.w(TAG, "lightTheme/darkTheme 맵이 없어 색상 적용을 건너뜀 — 이전 테마 색 유지됨")
+                    }
                     if (lightMap != null && darkMap != null) {
                         updateTheme(
                             StreamerTheme(
@@ -80,6 +96,7 @@ class ThemeManager
 
         /** 갤러리에서 테마 "적용" 시 호출. 로컬 prefs + user 문서에 저장 후 재관찰. */
         suspend fun setAppliedTheme(themeId: String) {
+            Log.d(TAG, "setAppliedTheme — $themeId (이전=${_appliedThemeId.value})")
             _appliedThemeId.value = themeId
             prefs.edit().putString(KEY_APPLIED_THEME, themeId).apply()
             observeAppliedTheme()
@@ -122,13 +139,13 @@ class ThemeManager
 
             return ThemeModeColors(
                 backgroundHex = bg,
-                surfaceAHex = surfaceA,
-                onSurfaceAHex = onSurfaceA,
+                surfaceHex = surfaceA,
+                inkHex = onSurfaceA,
                 // 강조 카드가 없으면 일반 카드색(surfaceA)을 따라감
-                surfaceBHex = this["surfaceB"] as? String ?: surfaceA,
+                surfaceMutedHex = this["surfaceB"] as? String ?: surfaceA,
                 // 강조 텍스트가 없으면 일반 텍스트색(onSurfaceA)을 따라감
                 onSurfaceBHex = this["onSurfaceB"] as? String ?: onSurfaceA,
-                neutralHex = this["neutral"] as? String ?: "#9A9A9A",
+                inkMutedHex = this["neutral"] as? String ?: "#9A9A9A",
             )
         }
 
@@ -164,5 +181,6 @@ class ThemeManager
             private const val KEY_FONT_TYPE = "fontType"
             private const val KEY_MAIN_IMAGE = "mainImage"
             private const val KEY_APPLIED_THEME = "appliedThemeId"
+            private const val TAG = "MiyaThemeDebug"
         }
     }

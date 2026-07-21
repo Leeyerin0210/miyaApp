@@ -19,13 +19,13 @@ import com.nemuria.miya.domain.model.ThemeModeColors
 @Immutable
 data class MiyaColors(
     val background: Color,
-    val surfaceA: Color,
-    val onSurfaceA: Color,
-    val surfaceB: Color,
+    val surface: Color,
+    val ink: Color,
+    val surfaceMuted: Color,
     val onSurfaceB: Color,
     val primary: Color,
     val secondary: Color,
-    val neutral: Color,
+    val inkMuted: Color,
 )
 
 /**
@@ -36,33 +36,33 @@ fun ThemeModeColors.toMiyaColors(primary: Color, secondary: Color) =
         primary = primary,
         secondary = secondary,
         background = backgroundHex.toColor(),
-        surfaceA = surfaceAHex.toColor(),
-        onSurfaceA = onSurfaceAHex.toColor(),
-        surfaceB = surfaceBHex.toColor(),
+        surface = surfaceHex.toColor(),
+        ink = inkHex.toColor(),
+        surfaceMuted = surfaceMutedHex.toColor(),
         onSurfaceB = onSurfaceBHex.toColor(),
-        neutral = neutralHex.toColor(),
+        inkMuted = inkMutedHex.toColor(),
     )
 
 val MiyaDefaultColors = MiyaColors(
     background = LavenderBackground,
-    surfaceA = LavenderSurface,
-    onSurfaceA = LavenderInk,
-    surfaceB = LavenderTint,
+    surface = LavenderSurface,
+    ink = LavenderInk,
+    surfaceMuted = LavenderTint,
     onSurfaceB = LavenderDeep,
     primary = LavenderPrimary,
     secondary = LavenderSecondary,
-    neutral = LavenderNeutral,
+    inkMuted = LavenderNeutral,
 )
 
 val MiyaDefaultDarkColors = MiyaColors(
     background = LavenderDarkBackground,
-    surfaceA = LavenderDarkSurface,
-    onSurfaceA = LavenderDarkInk,
-    surfaceB = LavenderDarkTint,
+    surface = LavenderDarkSurface,
+    ink = LavenderDarkInk,
+    surfaceMuted = LavenderDarkTint,
     onSurfaceB = LavenderDarkDeep,
     primary = LavenderDarkPrimary,
     secondary = LavenderDarkSecondary,
-    neutral = LavenderDarkNeutral,
+    inkMuted = LavenderDarkNeutral,
 )
 
 val LocalMiyaColors = staticCompositionLocalOf { MiyaDefaultColors }
@@ -80,13 +80,13 @@ fun MiyaTheme(
     // 스트리머가 커스텀한 색상을 사용하면서 애니메이션 적용
     val animatedColors = MiyaColors(
         background = animateColorAsState(targetColors.background, tween(600), label = "bg").value,
-        surfaceA = animateColorAsState(targetColors.surfaceA, tween(600), label = "surfaceA").value,
-        onSurfaceA = animateColorAsState(targetColors.onSurfaceA, tween(600), label = "onSurfaceA").value,
-        surfaceB = animateColorAsState(targetColors.surfaceB, tween(600), label = "surfaceB").value,
+        surface = animateColorAsState(targetColors.surface, tween(600), label = "surface").value,
+        ink = animateColorAsState(targetColors.ink, tween(600), label = "ink").value,
+        surfaceMuted = animateColorAsState(targetColors.surfaceMuted, tween(600), label = "surfaceMuted").value,
         onSurfaceB = animateColorAsState(targetColors.onSurfaceB, tween(600), label = "onSurfaceB").value,
         primary = animateColorAsState(targetColors.primary, tween(600), label = "primary").value,
         secondary = animateColorAsState(targetColors.secondary, tween(600), label = "secondary").value,
-        neutral = animateColorAsState(targetColors.neutral, tween(600), label = "neutral").value,
+        inkMuted = animateColorAsState(targetColors.inkMuted, tween(600), label = "inkMuted").value,
     )
 
     val typography = when (fontType) {
@@ -99,16 +99,16 @@ fun MiyaTheme(
             primary = animatedColors.primary,
             secondary = animatedColors.secondary,
             background = animatedColors.background,
-            surface = animatedColors.surfaceA,
-            onSurface = animatedColors.onSurfaceA,
+            surface = animatedColors.surface,
+            onSurface = animatedColors.ink,
         )
     } else {
         lightColorScheme(
             primary = animatedColors.primary,
             secondary = animatedColors.secondary,
             background = animatedColors.background,
-            surface = animatedColors.surfaceA,
-            onSurface = animatedColors.onSurfaceA,
+            surface = animatedColors.surface,
+            onSurface = animatedColors.ink,
         )
     }
 
@@ -130,7 +130,7 @@ object MiyaTheme {
     val switchColors: SwitchColors
         @Composable
         get() = SwitchDefaults.colors(
-            checkedThumbColor = colors.surfaceA,
+            checkedThumbColor = colors.surface,
             checkedTrackColor = colors.primary,
         )
 }

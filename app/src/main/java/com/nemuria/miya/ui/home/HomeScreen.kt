@@ -198,7 +198,7 @@ private fun HomeTopBar(
         Icon(
             imageVector = Icons.Outlined.Notifications,
             contentDescription = "알림",
-            tint = colors.onSurfaceA,
+            tint = colors.ink,
             modifier = Modifier
                 .size(26.dp)
                 .clickable(
@@ -211,7 +211,7 @@ private fun HomeTopBar(
         Icon(
             imageVector = Icons.Outlined.Settings,
             contentDescription = "설정",
-            tint = colors.onSurfaceA,
+            tint = colors.ink,
             modifier = Modifier
                 .size(26.dp)
                 .clickable(
@@ -234,7 +234,7 @@ private fun DaysCounter(
         Text(
             text = "미야와 함께한",
             fontSize = 18.sp,
-            color = colors.onSurfaceA,
+            color = colors.ink,
         )
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
@@ -247,7 +247,7 @@ private fun DaysCounter(
             Text(
                 text = "일째",
                 fontSize = 24.sp,
-                color = colors.onSurfaceA,
+                color = colors.ink,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
         }
@@ -255,7 +255,7 @@ private fun DaysCounter(
             Text(
                 text = "${meetingStartText}부터 함께했어요 📅",
                 fontSize = 13.sp,
-                color = colors.neutral,
+                color = colors.inkMuted,
             )
         }
     }
@@ -281,7 +281,7 @@ private fun NextBroadcastCard(
                     Text(
                         text = "다음 방송 예정",
                         fontSize = 13.sp,
-                        color = colors.neutral,
+                        color = colors.inkMuted,
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -290,7 +290,7 @@ private fun NextBroadcastCard(
                         text = "${nextBroadcast.dayText} ${nextBroadcast.timeText}",
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = colors.onSurfaceA,
+                        color = colors.ink,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -303,7 +303,7 @@ private fun NextBroadcastCard(
                         text = "예정된 방송이 없어요",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.neutral,
+                        color = colors.inkMuted,
                     )
                 }
             }
@@ -331,14 +331,14 @@ private fun DDayCard(
                 text = dday.title,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.onSurfaceA,
+                color = colors.ink,
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = dday.dateText,
             fontSize = 12.sp,
-            color = colors.neutral,
+            color = colors.inkMuted,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.Bottom) {

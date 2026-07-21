@@ -132,19 +132,19 @@ private fun ScheduleSkeleton() {
                 modifier = Modifier
                     .width(180.dp)
                     .height(28.dp)
-                    .background(colors.neutral.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
+                    .background(colors.inkMuted.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
             )
             Spacer(Modifier.height(8.dp))
             Box(
                 modifier = Modifier
                     .width(120.dp)
                     .height(20.dp)
-                    .background(colors.neutral.copy(alpha = 0.2f), RoundedCornerShape(4.dp)),
+                    .background(colors.inkMuted.copy(alpha = 0.2f), RoundedCornerShape(4.dp)),
             )
 
             Spacer(Modifier.height(16.dp))
             GradientDivider(
-                gradientColors = listOf(Color.Transparent, colors.neutral.copy(alpha = 0.3f), Color.Transparent),
+                gradientColors = listOf(Color.Transparent, colors.inkMuted.copy(alpha = 0.3f), Color.Transparent),
                 thickness = 2.dp,
             )
             Spacer(Modifier.height(16.dp))
@@ -164,13 +164,13 @@ private fun ScheduleSkeleton() {
                                 modifier = Modifier
                                     .width(32.dp)
                                     .height(16.dp)
-                                    .background(colors.neutral.copy(alpha = 0.2f), RoundedCornerShape(2.dp)),
+                                    .background(colors.inkMuted.copy(alpha = 0.2f), RoundedCornerShape(2.dp)),
                             )
                             Spacer(Modifier.height(4.dp))
                             Box(
                                 modifier = Modifier
                                     .size(28.dp)
-                                    .background(colors.neutral.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
+                                    .background(colors.inkMuted.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
                             )
                         }
                         Spacer(Modifier.width(16.dp))
@@ -179,14 +179,14 @@ private fun ScheduleSkeleton() {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(56.dp)
-                                .background(colors.neutral.copy(alpha = 0.15f), RoundedCornerShape(8.dp)),
+                                .background(colors.inkMuted.copy(alpha = 0.15f), RoundedCornerShape(8.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(0.4f)
                                     .height(12.dp)
-                                    .background(colors.neutral.copy(alpha = 0.2f), RoundedCornerShape(2.dp)),
+                                    .background(colors.inkMuted.copy(alpha = 0.2f), RoundedCornerShape(2.dp)),
                             )
                         }
                     }
@@ -301,7 +301,7 @@ fun ScheduleContent(
                 if (upcoming.isNotEmpty()) {
                     item {
                         Spacer(Modifier.height(8.dp))
-                        HorizontalDivider(color = colors.surfaceB)
+                        HorizontalDivider(color = colors.surfaceMuted)
                         Spacer(Modifier.height(16.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -316,7 +316,7 @@ fun ScheduleContent(
                             Text(
                                 text = "다가오는 일정",
                                 fontSize = 13.sp,
-                                color = colors.onSurfaceA,
+                                color = colors.ink,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
@@ -460,7 +460,7 @@ private fun CalendarArea(
             Icon(
                 imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                 contentDescription = "달력 확장/축소",
-                tint = colors.neutral,
+                tint = colors.inkMuted,
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -485,7 +485,7 @@ private fun WeekStrip(
             Icon(
                 imageVector = Icons.Default.ChevronLeft,
                 contentDescription = "이전 주",
-                tint = colors.neutral,
+                tint = colors.inkMuted,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -514,7 +514,7 @@ private fun WeekStrip(
                     Text(
                         text = WeekDayLabels[index],
                         fontSize = 10.sp,
-                        color = if (isSelected) colors.background else colors.neutral,
+                        color = if (isSelected) colors.background else colors.inkMuted,
                         fontWeight = FontWeight.Medium,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -525,7 +525,7 @@ private fun WeekStrip(
                         color = when {
                             isSelected -> colors.background
                             isToday -> colors.primary
-                            else -> colors.onSurfaceA
+                            else -> colors.ink
                         },
                     )
                     Spacer(modifier = Modifier.height(3.dp))
@@ -548,7 +548,7 @@ private fun WeekStrip(
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = "다음 주",
-                tint = colors.neutral,
+                tint = colors.inkMuted,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -578,7 +578,7 @@ private fun MonthCalendar(
                 Icon(
                     imageVector = Icons.Default.ChevronLeft,
                     contentDescription = "이전 달",
-                    tint = colors.neutral,
+                    tint = colors.inkMuted,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -586,13 +586,13 @@ private fun MonthCalendar(
                 text = "${currentMonth.year}년 ${currentMonth.monthValue}월",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = colors.onSurfaceA,
+                color = colors.ink,
             )
             IconButton(onClick = onNextMonth, modifier = Modifier.size(36.dp)) {
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = "다음 달",
-                    tint = colors.neutral,
+                    tint = colors.inkMuted,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -603,7 +603,7 @@ private fun MonthCalendar(
                 Text(
                     text = label,
                     fontSize = 10.sp,
-                    color = colors.neutral,
+                    color = colors.inkMuted,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
@@ -644,8 +644,8 @@ private fun MonthCalendar(
                             color = when {
                                 isSelected -> colors.background
                                 isToday -> colors.primary
-                                isCurrentMonth -> colors.onSurfaceA
-                                else -> colors.neutral.copy(alpha = 0.5f)
+                                isCurrentMonth -> colors.ink
+                                else -> colors.inkMuted.copy(alpha = 0.5f)
                             },
                         )
                         Spacer(modifier = Modifier.height(3.dp))
@@ -681,7 +681,7 @@ private fun SelectedDateHeader(selectedDate: LocalDate, scheduleCount: Int) {
             text = selectedDate.format(SelectedDateFormatter),
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
-            color = colors.onSurfaceA,
+            color = colors.ink,
         )
         if (scheduleCount > 0) {
             Box(
@@ -717,7 +717,7 @@ private fun HiatusLine(schedule: StreamSchedule?) {
     ) {
         Text(
             text = text,
-            color = colors.neutral,
+            color = colors.inkMuted,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
         )
@@ -752,7 +752,7 @@ private fun ScheduleItem(
             text = schedule.title,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
-            color = colors.onSurfaceA,
+            color = colors.ink,
         )
 
         schedule.description?.let {
@@ -775,7 +775,7 @@ private fun UpcomingItem(schedule: StreamSchedule) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(colors.surfaceA)
+            .background(colors.surface)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -799,14 +799,14 @@ private fun UpcomingItem(schedule: StreamSchedule) {
                 text = schedule.title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.onSurfaceA,
+                color = colors.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "$dateText · $timeText",
                 fontSize = 11.sp,
-                color = colors.neutral,
+                color = colors.inkMuted,
             )
         }
     }
