@@ -759,7 +759,7 @@ private fun ScheduleItem(
             Text(
                 text = it,
                 fontSize = 13.sp,
-                color = colors.onSurfaceB,
+                color = colors.ink,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }

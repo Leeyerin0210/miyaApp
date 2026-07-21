@@ -2,13 +2,11 @@ package com.nemuria.miya.ui.theme
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.nemuria.miya.domain.model.MiyaFontType
 import com.nemuria.miya.domain.model.StreamerTheme
-import com.nemuria.miya.domain.model.ThemeModeColors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,12 +34,17 @@ class ThemeManager
         )
         val appliedThemeId: StateFlow<String> = _appliedThemeId.asStateFlow()
 
-        // 라이트/다크 모드 각각의 커스텀 색상을 관리
-        private val _currentLightColors = MutableStateFlow(MiyaDefaultColors)
-        val currentLightColors: StateFlow<MiyaColors> = _currentLightColors.asStateFlow()
+        // 테마가 정하는 것은 강조색 두 개(라이트/다크)뿐이다.
+        // 나머지 색은 MiyaTheme이 buildMiyaColors로 조립한다.
+        private val _currentPrimaryLightHex = MutableStateFlow(
+            prefs.getString(KEY_PRIMARY_LIGHT, DefaultPrimaryLightHex) ?: DefaultPrimaryLightHex,
+        )
+        val currentPrimaryLightHex: StateFlow<String> = _currentPrimaryLightHex.asStateFlow()
 
-        private val _currentDarkColors = MutableStateFlow(MiyaDefaultDarkColors)
-        val currentDarkColors: StateFlow<MiyaColors> = _currentDarkColors.asStateFlow()
+        private val _currentPrimaryDarkHex = MutableStateFlow(
+            prefs.getString(KEY_PRIMARY_DARK, DefaultPrimaryDarkHex) ?: DefaultPrimaryDarkHex,
+        )
+        val currentPrimaryDarkHex: StateFlow<String> = _currentPrimaryDarkHex.asStateFlow()
 
         private val _currentFontType = MutableStateFlow(MiyaFontType.DEFAULT)
         val currentFontType: StateFlow<MiyaFontType> = _currentFontType.asStateFlow()
@@ -57,46 +60,25 @@ class ThemeManager
                 .collection("themes")
                 .document(_appliedThemeId.value)
                 .addSnapshotListener { doc, error ->
-                    if (error != null || doc == null || !doc.exists()) {
-                        Log.w(
-                            TAG,
-                            "themes/${_appliedThemeId.value} 관찰 실패 — " +
-                                "error=$error, exists=${doc?.exists()}",
-                        )
-                        return@addSnapshotListener
-                    }
-                    val fontTypeStr = doc.getString("fontType")
-                    val mainImage = doc.getString("mainImage")
-                    val primary = doc.getString("primary") ?: "#C5A059"
-                    val secondary = doc.getString("secondary") ?: "#800101"
-                    val lightMap = doc.get("lightTheme") as? Map<*, *>
-                    val darkMap = doc.get("darkTheme") as? Map<*, *>
-                    Log.d(
-                        TAG,
-                        "themes/${doc.id} 수신 — primary=$primary lightTheme=${lightMap != null} " +
-                            "darkTheme=${darkMap != null} 필드=${doc.data?.keys}",
+                    if (error != null || doc == null || !doc.exists()) return@addSnapshotListener
+                    // 구 스키마(primary 단일 필드) 문서도 그대로 읽힌다.
+                    val light = doc.getString("primaryLight")
+                        ?: doc.getString("primary")
+                        ?: DefaultPrimaryLightHex
+                    val dark = doc.getString("primaryDark") ?: light
+                    updateTheme(
+                        StreamerTheme(
+                            primaryLightHex = light,
+                            primaryDarkHex = dark,
+                            fontType = doc.getString("fontType").toMiyaFontType(),
+                            mainImageUrl = doc.getString("mainImage"),
+                        ),
                     )
-                    if (lightMap == null || darkMap == null) {
-                        Log.w(TAG, "lightTheme/darkTheme 맵이 없어 색상 적용을 건너뜀 — 이전 테마 색 유지됨")
-                    }
-                    if (lightMap != null && darkMap != null) {
-                        updateTheme(
-                            StreamerTheme(
-                                primaryHex = primary,
-                                secondaryHex = secondary,
-                                light = lightMap.toThemeModeColors(),
-                                dark = darkMap.toThemeModeColors(),
-                                fontType = fontTypeStr.toMiyaFontType(),
-                                mainImageUrl = mainImage,
-                            ),
-                        )
-                    }
                 }
         }
 
         /** 갤러리에서 테마 "적용" 시 호출. 로컬 prefs + user 문서에 저장 후 재관찰. */
         suspend fun setAppliedTheme(themeId: String) {
-            Log.d(TAG, "setAppliedTheme — $themeId (이전=${_appliedThemeId.value})")
             _appliedThemeId.value = themeId
             prefs.edit().putString(KEY_APPLIED_THEME, themeId).apply()
             observeAppliedTheme()
@@ -132,29 +114,9 @@ class ThemeManager
             listenerRegistration?.remove()
         }
 
-        private fun Map<*, *>.toThemeModeColors(): ThemeModeColors {
-            val bg = this["background"] as? String ?: "#FFFFFF"
-            val surfaceA = this["surfaceA"] as? String ?: bg
-            val onSurfaceA = this["onSurfaceA"] as? String ?: "#1A1A1A"
-
-            return ThemeModeColors(
-                backgroundHex = bg,
-                surfaceHex = surfaceA,
-                inkHex = onSurfaceA,
-                // 강조 카드가 없으면 일반 카드색(surfaceA)을 따라감
-                surfaceMutedHex = this["surfaceB"] as? String ?: surfaceA,
-                // 강조 텍스트가 없으면 일반 텍스트색(onSurfaceA)을 따라감
-                onSurfaceBHex = this["onSurfaceB"] as? String ?: onSurfaceA,
-                inkMutedHex = this["neutral"] as? String ?: "#9A9A9A",
-            )
-        }
-
         fun updateTheme(theme: StreamerTheme) {
-            val primary = theme.primaryHex.toColor()
-            val secondary = theme.secondaryHex.toColor()
-
-            _currentLightColors.value = theme.light.toMiyaColors(primary, secondary)
-            _currentDarkColors.value = theme.dark.toMiyaColors(primary, secondary)
+            _currentPrimaryLightHex.value = theme.primaryLightHex
+            _currentPrimaryDarkHex.value = theme.primaryDarkHex
             _currentFontType.value = theme.fontType
             _currentMainImageUrl.value = theme.mainImageUrl
             saveThemeToCache(theme)
@@ -162,6 +124,8 @@ class ThemeManager
 
         private fun saveThemeToCache(theme: StreamerTheme) {
             prefs.edit().apply {
+                putString(KEY_PRIMARY_LIGHT, theme.primaryLightHex)
+                putString(KEY_PRIMARY_DARK, theme.primaryDarkHex)
                 putString(KEY_FONT_TYPE, theme.fontType.name)
                 putString(KEY_MAIN_IMAGE, theme.mainImageUrl)
                 apply()
@@ -178,9 +142,10 @@ class ThemeManager
         companion object {
             const val DEFAULT_THEME_ID = "nemuria_miya"
             private const val PREFS_NAME = "miya_theme_cache"
+            private const val KEY_PRIMARY_LIGHT = "primaryLight"
+            private const val KEY_PRIMARY_DARK = "primaryDark"
             private const val KEY_FONT_TYPE = "fontType"
             private const val KEY_MAIN_IMAGE = "mainImage"
             private const val KEY_APPLIED_THEME = "appliedThemeId"
-            private const val TAG = "MiyaThemeDebug"
         }
     }

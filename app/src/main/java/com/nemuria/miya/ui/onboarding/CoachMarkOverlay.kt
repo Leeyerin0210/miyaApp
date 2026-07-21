@@ -99,7 +99,7 @@ fun CoachMarkOverlay(
         ) {
             Text(text = headline, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = colors.ink)
             Spacer(modifier = Modifier.height(6.dp))
-            Text(text = subcopy, fontSize = 13.sp, color = colors.onSurfaceB, lineHeight = 18.sp)
+            Text(text = subcopy, fontSize = 13.sp, color = colors.ink, lineHeight = 18.sp)
             Spacer(modifier = Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -120,7 +120,7 @@ fun CoachMarkOverlay(
                     onClick = onPrimaryClick,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primary,
-                        contentColor = colors.background,
+                        contentColor = colors.onPrimary,
                     ),
                     shape = RoundedCornerShape(50),
                 ) {

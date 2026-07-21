@@ -2,24 +2,28 @@ package com.nemuria.miya.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// 그레이 + 연갈색 기본 팔레트 (테마 미적용 시 fallback)
-val LavenderBackground = Color(0xFFF5F5F5)
-val LavenderSurface = Color(0xFFFFFFFF)
-val LavenderInk = Color(0xFF3A3632)
-val LavenderTint = Color(0xFFEDEBE8)
-val LavenderDeep = Color(0xFF6B5A3F)
-val LavenderPrimary = Color(0xFFC5A059) // 연갈색 (이전 테마 메인 컬러)
-val LavenderSecondary = Color(0xFFD9BE84)
-val LavenderNeutral = Color(0xFF9C9892)
+// =================================================================
+// 고정 중성 팔레트
+//
+// 테마가 바꾸는 것은 강조색(primary) 하나뿐이다. 바탕과 글자색은
+// 모든 테마가 공유한다. 값은 기존 기본 팔레트를 그대로 승계한 것이다.
+// =================================================================
 
-val LavenderDarkBackground = Color(0xFF1A1A1A)
-val LavenderDarkSurface = Color(0xFF242424)
-val LavenderDarkInk = Color(0xFFEDEBE8)
-val LavenderDarkTint = Color(0xFF2E2C29)
-val LavenderDarkDeep = Color(0xFFD9C9A8)
-val LavenderDarkPrimary = Color(0xFFD9B978) // 연갈색의 다크 모드용 밝은 톤
-val LavenderDarkSecondary = Color(0xFFC9A66B)
-val LavenderDarkNeutral = Color(0xFF8A8680)
+val MiyaLightBackground = Color(0xFFF5F5F5)
+val MiyaLightSurface = Color(0xFFFFFFFF)
+val MiyaLightSurfaceMuted = Color(0xFFEDEBE8)
+val MiyaLightInk = Color(0xFF3A3632)
+val MiyaLightInkMuted = Color(0xFF9C9892)
+
+val MiyaDarkBackground = Color(0xFF1A1A1A)
+val MiyaDarkSurface = Color(0xFF242424)
+val MiyaDarkSurfaceMuted = Color(0xFF2E2C29)
+val MiyaDarkInk = Color(0xFFEDEBE8)
+val MiyaDarkInkMuted = Color(0xFF8A8680)
+
+/** 테마 문서에 primary가 없을 때 쓰는 기본 강조색 (연갈색). */
+const val DefaultPrimaryLightHex = "#C5A059"
+const val DefaultPrimaryDarkHex = "#D9B978"
 
 /**
  * hex 문자열("#FFD700" 또는 "#AAFFD700")을 Compose [Color]로 변환한다.

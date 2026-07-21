@@ -176,7 +176,7 @@ fun LoginScreenContent(
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MiyaTheme.colors.primary,
-                                contentColor = MiyaTheme.colors.background,
+                                contentColor = MiyaTheme.colors.onPrimary,
                             ),
                         ) {
                             Text(
@@ -196,7 +196,7 @@ fun LoginScreenContent(
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MiyaTheme.colors.surfaceMuted,
-                                contentColor = MiyaTheme.colors.onSurfaceB,
+                                contentColor = MiyaTheme.colors.ink,
                             ),
                         ) {
                             Text(

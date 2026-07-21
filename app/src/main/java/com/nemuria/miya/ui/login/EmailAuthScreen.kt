@@ -223,7 +223,7 @@ fun EmailAuthContent(
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.primary,
-                                contentColor = colors.background,
+                                contentColor = colors.onPrimary,
                             ),
                         ) {
                             Text(

@@ -296,7 +296,7 @@ private fun NextBroadcastCard(
                     Text(
                         text = nextBroadcast.title,
                         fontSize = 13.sp,
-                        color = colors.onSurfaceB,
+                        color = colors.ink,
                     )
                 } else {
                     Text(

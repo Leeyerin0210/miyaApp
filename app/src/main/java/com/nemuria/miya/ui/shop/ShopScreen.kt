@@ -262,7 +262,7 @@ fun ThemeDetailSheetContent(
                     modifier = Modifier.width(160.dp).height(40.dp).clickable { onUnlock(theme.id) },
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text("무료로 받기", color = colors.background, fontWeight = FontWeight.Bold)
+                        Text("무료로 받기", color = colors.onPrimary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -285,7 +285,7 @@ fun ThemeDetailSheetContent(
                     modifier = Modifier.width(160.dp).height(40.dp).clickable { onApply(theme.id) },
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text("적용", color = colors.background, fontWeight = FontWeight.Bold)
+                        Text("적용", color = colors.onPrimary, fontWeight = FontWeight.Bold)
                     }
                 }
             }

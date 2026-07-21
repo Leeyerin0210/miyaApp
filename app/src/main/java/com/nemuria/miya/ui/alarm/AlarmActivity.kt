@@ -103,7 +103,7 @@ class AlarmActivity : ComponentActivity() {
                             .height(64.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MiyaTheme.colors.primary,
-                            contentColor = MiyaTheme.colors.background,
+                            contentColor = MiyaTheme.colors.onPrimary,
                         ),
                         shape = MaterialTheme.shapes.large,
                     ) {

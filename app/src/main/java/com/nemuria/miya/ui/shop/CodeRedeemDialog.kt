@@ -38,7 +38,7 @@ fun CodeRedeemDialog(
                         modifier = Modifier.fillMaxWidth().height(44.dp),
                     ) {
                         Box(Modifier.fillMaxSize().clickable { onDismiss() }, contentAlignment = Alignment.Center) {
-                            Text("확인", color = colors.background, fontWeight = FontWeight.Bold)
+                            Text("확인", color = colors.onPrimary, fontWeight = FontWeight.Bold)
                         }
                     }
                 } else {
@@ -65,9 +65,9 @@ fun CodeRedeemDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             if (redeeming) {
-                                CircularProgressIndicator(color = colors.background, strokeWidth = 2.dp, modifier = Modifier.height(20.dp))
+                                CircularProgressIndicator(color = colors.onPrimary, strokeWidth = 2.dp, modifier = Modifier.height(20.dp))
                             } else {
-                                Text("개방하기", color = colors.background, fontWeight = FontWeight.Bold)
+                                Text("개방하기", color = colors.onPrimary, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

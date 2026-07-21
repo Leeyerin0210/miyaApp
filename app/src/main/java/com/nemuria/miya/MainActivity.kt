@@ -53,14 +53,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val currentLightColors by themeManager.currentLightColors.collectAsState()
-            val currentDarkColors by themeManager.currentDarkColors.collectAsState()
+            val primaryLightHex by themeManager.currentPrimaryLightHex.collectAsState()
+            val primaryDarkHex by themeManager.currentPrimaryDarkHex.collectAsState()
             val currentFontType by themeManager.currentFontType.collectAsState()
-            val colors = MiyaTheme.colors
 
             MiyaTheme(
-                lightColors = currentLightColors,
-                darkColors = currentDarkColors,
+                primaryLightHex = primaryLightHex,
+                primaryDarkHex = primaryDarkHex,
                 fontType = currentFontType,
             ) {
                 val colors = MiyaTheme.colors

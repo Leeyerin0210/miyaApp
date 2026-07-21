@@ -11,6 +11,7 @@ import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.ThemeUnlockMethod
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.domain.repository.ThemeRepository
+import com.nemuria.miya.ui.theme.DefaultPrimaryLightHex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,7 +38,10 @@ class ThemeRepositoryImpl @Inject constructor(
                         id = doc.id,
                         name = doc.getString("name") ?: "미야",
                         imageUrl = doc.getString("mainImage"),
-                        primaryHex = doc.getString("primary") ?: "#C5A059",
+                        // 구 스키마(primary 단일 필드) 문서도 그대로 읽힌다.
+                        primaryHex = doc.getString("primaryLight")
+                            ?: doc.getString("primary")
+                            ?: DefaultPrimaryLightHex,
                         isDefault = doc.getBoolean("isDefault") ?: false,
                         unlockMethod = if (doc.getString("unlockMethod") == "code") {
                             ThemeUnlockMethod.CODE
@@ -153,7 +157,9 @@ class ThemeRepositoryImpl @Inject constructor(
                     id = themeId,
                     name = themeDoc.getString("name") ?: "미야",
                     imageUrl = themeDoc.getString("mainImage"),
-                    primaryHex = themeDoc.getString("primary") ?: "#C5A059",
+                    primaryHex = themeDoc.getString("primaryLight")
+                        ?: themeDoc.getString("primary")
+                        ?: DefaultPrimaryLightHex,
                     isDefault = themeDoc.getBoolean("isDefault") ?: false,
                     unlockMethod = ThemeUnlockMethod.CODE,
                     isUnlocked = true,

@@ -124,7 +124,7 @@ fun AlarmPermissionDialog(onDismiss: () -> Unit) {
                     .height(48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primary,
-                    contentColor = colors.background,
+                    contentColor = colors.onPrimary,
                 ),
                 shape = RoundedCornerShape(12.dp),
             ) {
@@ -164,8 +164,8 @@ private fun PermissionInfoRow(
     ) {
         Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
         Column {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = colors.onSurfaceB)
-            Text(description, fontSize = 12.sp, color = colors.onSurfaceB.copy(alpha = 0.65f))
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = colors.ink)
+            Text(description, fontSize = 12.sp, color = colors.ink.copy(alpha = 0.65f))
         }
     }
 }

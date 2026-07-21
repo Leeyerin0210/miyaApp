@@ -879,7 +879,7 @@ private fun SaveAlarmButton(
         modifier = modifier.height(56.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.primary,
-            contentColor = colors.background,
+            contentColor = colors.onPrimary,
         ),
         shape = MaterialTheme.shapes.medium,
     ) {

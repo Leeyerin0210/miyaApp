@@ -217,7 +217,7 @@ fun MiyaTextField(
             disabledIndicatorColor = Color.Transparent,
             cursorColor = colors.primary,
             focusedLabelColor = colors.primary,
-            unfocusedLabelColor = colors.onSurfaceB.copy(alpha = 0.6f),
+            unfocusedLabelColor = colors.ink.copy(alpha = 0.6f),
             focusedTextColor = colors.ink,
             unfocusedTextColor = colors.ink,
         ),

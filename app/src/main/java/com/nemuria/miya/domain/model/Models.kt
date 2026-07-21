@@ -44,21 +44,14 @@ enum class MiyaFontType {
     DEFAULT,
 }
 
-data class ThemeModeColors(
-    val backgroundHex: String,
-    val surfaceHex: String,
-    val inkHex: String,
-    val surfaceMutedHex: String,
-    val onSurfaceBHex: String,
-    val inkMutedHex: String = "#9A9A9A",
-)
-
+/**
+ * 테마가 정하는 것은 강조색뿐이다. 바탕·글자색은 앱 고정 상수이고
+ * 나머지 슬롯은 강조색에서 파생된다 — ui/theme/MiyaColors.kt 참고.
+ */
 data class StreamerTheme(
-    val primaryHex: String,
-    val secondaryHex: String,
-    val light: ThemeModeColors,
-    val dark: ThemeModeColors,
-    val fontType: MiyaFontType = MiyaFontType.GOTHIC,
+    val primaryLightHex: String,
+    val primaryDarkHex: String,
+    val fontType: MiyaFontType = MiyaFontType.DEFAULT,
     val mainImageUrl: String? = null,
 )
 
