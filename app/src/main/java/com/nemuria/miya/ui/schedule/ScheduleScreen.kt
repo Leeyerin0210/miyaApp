@@ -43,12 +43,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,8 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nemuria.miya.domain.model.StreamSchedule
-import com.nemuria.miya.ui.components.GhanaText
 import com.nemuria.miya.ui.components.GradientDivider
+import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.PretendardTypography
 import java.time.LocalDate
@@ -337,26 +334,25 @@ fun ScheduleContent(
 @Composable
 private fun ScheduleHeader(onBack: () -> Unit) {
     val colors = MiyaTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.padding(end = 8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
-                tint = colors.primary,
-                modifier = Modifier.size(28.dp),
-            )
-        }
-
-        GhanaText(
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "뒤로가기",
+            tint = colors.primary,
+            modifier = Modifier
+                .size(28.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onBack,
+                ),
+        )
+        Text(
             text = "Weekly Schedule",
-            fontSize = 32.sp,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
             color = colors.primary,
+            modifier = Modifier.padding(start = 12.dp),
         )
     }
 }
@@ -683,7 +679,7 @@ private fun SelectedDateHeader(selectedDate: LocalDate, scheduleCount: Int) {
     ) {
         Text(
             text = selectedDate.format(SelectedDateFormatter),
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             color = colors.onSurfaceA,
         )
@@ -735,59 +731,37 @@ private fun ScheduleItem(
 ) {
     val colors = MiyaTheme.colors
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceA),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-        border = BorderStroke(
-            1.dp,
-            Brush.linearGradient(
-                colors = listOf(colors.primary.copy(alpha = 0.3f), Color.Transparent),
-            ),
-        ),
-    ) {
+    SoftCard(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val startTime = schedule.startTime
-                    if (startTime != null) {
-                        Text(
-                            text = startTime.format(TimeFormatter),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.primary,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        schedule.category?.let {
-                            Spacer(modifier = Modifier.width(10.dp))
-                            CategoryTag(it)
-                        }
-                    } else {
-                        schedule.category?.let { CategoryTag(it) }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                GhanaText(
-                    text = schedule.title,
-                    fontSize = 20.sp,
-                    color = colors.onSurfaceA,
+            schedule.startTime?.let { time ->
+                Text(
+                    text = time.format(TimeFormatter),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primary,
                 )
-
-                schedule.description?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceA,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
             }
+            schedule.category?.let { CategoryTag(it) }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = schedule.title,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.onSurfaceA,
+        )
+
+        schedule.description?.let {
+            Text(
+                text = it,
+                fontSize = 13.sp,
+                color = colors.onSurfaceB,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }
