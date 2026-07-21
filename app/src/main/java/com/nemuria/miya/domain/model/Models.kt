@@ -96,3 +96,13 @@ data class VoiceAsset(
     val audioUrl: String,
     val isDownloaded: Boolean = false,
 )
+
+data class DDay(
+    val id: String = "",
+    val emoji: String,
+    val title: String,
+    val date: java.time.LocalDate,
+    val repeatsYearly: Boolean,
+    val imageUrl: String? = null,
+    val order: Int = 0,
+)
