@@ -26,17 +26,19 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <NavBar />
-      <main className="page-content">
-        <Routes>
-          <Route path="/" element={<Navigate to="/themes" replace />} />
-          <Route path="/themes" element={<ThemeListPage />} />
-          <Route path="/themes/:themeId" element={<ThemeEditPage />} />
-          <Route path="/themes/new" element={<ThemeEditPage />} />
-          <Route path="/schedules" element={<SchedulesPage />} />
-          <Route path="/ddays" element={<DDaysPage />} />
-        </Routes>
-      </main>
+      <div className="app-shell">
+        <NavBar />
+        <main className="page-content">
+          <Routes>
+            <Route path="/" element={<Navigate to="/themes" replace />} />
+            <Route path="/themes" element={<ThemeListPage />} />
+            <Route path="/themes/:themeId" element={<ThemeEditPage />} />
+            <Route path="/themes/new" element={<ThemeEditPage />} />
+            <Route path="/schedules" element={<SchedulesPage />} />
+            <Route path="/ddays" element={<DDaysPage />} />
+          </Routes>
+        </main>
+      </div>
     </BrowserRouter>
   )
 }

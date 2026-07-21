@@ -1,111 +1,139 @@
+/*
+ * 미야 관리 콘솔 — 토큰
+ *
+ * 이 도구가 다루는 데이터(테마)는 그 자체가 색이다.
+ * 그래서 UI 크롬은 무채색으로 고정한다. 화면 위의 채도는
+ * (1) 테마 스와치 (2) 파괴적 동작, 이 둘만 갖는다.
+ * 크림/베이지 배경은 옆에 놓인 스와치의 지각을 왜곡시키므로 쓰지 않는다.
+ */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  --ink: #14161a;
+  --ink-2: #565d66;
+  --ink-3: #8b929b;
+  --paper: #eff1f3;
+  --surface: #ffffff;
+  --surface-2: #f7f8f9;
+  --line: #e2e5e9;
+  --line-2: #cdd2d8;
+  --danger: #b4322a;
+  --danger-wash: rgba(180, 50, 42, 0.08);
+  --on-ink: #ffffff;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
+  --r-lg: 12px;
+  --r-md: 8px;
+  --r-sm: 6px;
+
+  --lift: 0 1px 2px rgba(20, 22, 26, 0.05), 0 16px 40px -20px rgba(20, 22, 26, 0.28);
+
   color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background: var(--paper);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
+    --ink: #e8eaed;
+    --ink-2: #9aa1a9;
+    --ink-3: #6c737b;
+    --paper: #0f1113;
+    --surface: #17191c;
+    --surface-2: #1d2024;
+    --line: #292d32;
+    --line-2: #3a3f45;
+    --danger: #e5675c;
+    --danger-wash: rgba(229, 103, 92, 0.12);
+    --on-ink: #0f1113;
+    --lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px -20px rgba(0, 0, 0, 0.8);
   }
 }
 
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+* {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  min-height: 100vh;
 }
 
+/* ── 타입 2역할 체계 ─────────────────────────────
+ * Pretendard = 사람의 말 (제목, 라벨, 본문)
+ * JetBrains Mono = 기계의 값 (날짜, hex, 순서, D-N, ID)
+ * 둘 사이 대비를 크게 벌려서 어느 쪽이 사람 입력이고
+ * 어느 쪽이 시스템 값인지 읽는 순간 구분되게 한다.
+ */
 h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
+h2,
+h3 {
+  font-family: var(--font-sans);
+  color: var(--ink);
   margin: 0;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+h1 {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
 }
 
-code {
+h2 {
   font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* 기계 값 전용 유틸 */
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 한글 라벨은 Pretendard로.
+ * JetBrains Mono에는 한글 글리프가 없어 Pretendard로 폴백되는데,
+ * 넓은 자간만 남아 "미 리 보 기"처럼 벌어진다.
+ * 그래서 모노는 라틴·숫자 값에만 쓰고 한글은 전부 Pretendard로 고정한다. */
+.eyebrow {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+  margin: 0;
+}
+
+button {
+  font-family: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

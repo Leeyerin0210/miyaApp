@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   collection,
   deleteDoc,
@@ -14,6 +14,8 @@ import {
 import { db } from '../firebase'
 import { ImageUploader } from '../components/ImageUploader'
 import { ColorPickerField } from '../components/ColorPickerField'
+import { useToast } from '../components/Toast'
+import { ThemePreview } from './ThemePreview'
 import { EMPTY_THEME, type ThemeDoc } from './types'
 
 interface VoiceDoc {
@@ -27,10 +29,12 @@ export function ThemeEditPage() {
   const { themeId } = useParams()
   const isNew = !themeId
   const navigate = useNavigate()
+  const { toast, showToast } = useToast()
   const [theme, setTheme] = useState<Omit<ThemeDoc, 'id'>>(EMPTY_THEME)
   const [voices, setVoices] = useState<VoiceDoc[]>([])
   const [newVoiceName, setNewVoiceName] = useState('')
   const [newCode, setNewCode] = useState('')
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (!themeId) return
@@ -44,38 +48,44 @@ export function ThemeEditPage() {
   }, [themeId])
 
   async function handleSave() {
-    if (isNew) {
-      const created = await addDoc(collection(db, 'themes'), theme)
-      navigate(`/themes/${created.id}`)
-    } else {
-      await setDoc(doc(db, 'themes', themeId!), theme, { merge: true })
-      navigate('/themes')
+    setSaving(true)
+    try {
+      if (isNew) {
+        const created = await addDoc(collection(db, 'themes'), theme)
+        navigate(`/themes/${created.id}`)
+      } else {
+        await setDoc(doc(db, 'themes', themeId!), theme, { merge: true })
+        showToast('테마를 저장했습니다')
+      }
+    } finally {
+      setSaving(false)
     }
   }
 
   async function handleDelete() {
     if (!themeId) return
-    if (!confirm('이 테마를 삭제할까요?')) return
+    if (!confirm('이 테마를 삭제할까요? 되돌릴 수 없습니다.')) return
     await deleteDoc(doc(db, 'themes', themeId))
     navigate('/themes')
   }
 
+  async function refreshVoices() {
+    if (!themeId) return
+    const snap = await getDocs(query(collection(db, 'voices'), where('themeId', '==', themeId)))
+    setVoices(snap.docs.map((d) => ({ id: d.id, ...d.data() } as VoiceDoc)))
+  }
+
   async function handleAddVoice() {
     if (!themeId || !newVoiceName.trim()) return
-    await addDoc(collection(db, 'voices'), {
-      themeId,
-      name: newVoiceName.trim(),
-      audioUrl: '',
-    })
+    await addDoc(collection(db, 'voices'), { themeId, name: newVoiceName.trim(), audioUrl: '' })
     setNewVoiceName('')
-    const q = query(collection(db, 'voices'), where('themeId', '==', themeId))
-    const snap = await getDocs(q)
-    setVoices(snap.docs.map((d) => ({ id: d.id, ...d.data() } as VoiceDoc)))
+    await refreshVoices()
   }
 
   async function handleVoiceAudioUploaded(voiceId: string, url: string) {
     await setDoc(doc(db, 'voices', voiceId), { audioUrl: url }, { merge: true })
     setVoices((prev) => prev.map((v) => (v.id === voiceId ? { ...v, audioUrl: url } : v)))
+    showToast('오디오를 올렸습니다')
   }
 
   async function handleDeleteVoice(voiceId: string) {
@@ -86,143 +96,191 @@ export function ThemeEditPage() {
 
   async function handleIssueCode() {
     if (!themeId || !newCode.trim()) return
-    await setDoc(doc(db, 'codes', newCode.trim()), { active: true, themeId })
+    const code = newCode.trim()
+    await setDoc(doc(db, 'codes', code), { active: true, themeId })
     setNewCode('')
-    alert(`코드 "${newCode.trim()}" 발급 완료`)
+    showToast(`코드 ${code} 발급 완료`)
   }
 
   return (
     <div>
-      <h1>{isNew ? '새 테마' : theme.name || '테마 편집'}</h1>
-      <div className="form-grid">
-        <label>
-          이름
-          <input value={theme.name} onChange={(e) => setTheme({ ...theme, name: e.target.value })} />
-        </label>
-        <label>
-          정렬 순서
-          <input
-            type="number"
-            value={theme.order}
-            onChange={(e) => setTheme({ ...theme, order: Number(e.target.value) })}
-          />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={theme.isDefault}
-            onChange={(e) => setTheme({ ...theme, isDefault: e.target.checked })}
-          />
-          기본 테마
-        </label>
-        <label>
-          언락 방식
-          <select
-            value={theme.unlockMethod ?? 'free'}
-            onChange={(e) =>
-              setTheme({ ...theme, unlockMethod: e.target.value === 'code' ? 'code' : undefined })
-            }
-          >
-            <option value="free">무료</option>
-            <option value="code">코드 필요</option>
-          </select>
-        </label>
-        <label>
-          폰트
-          <select
-            value={theme.fontType}
-            onChange={(e) => setTheme({ ...theme, fontType: e.target.value as 'GOTHIC' | 'DEFAULT' })}
-          >
-            <option value="DEFAULT">Pretendard</option>
-            <option value="GOTHIC">고딕</option>
-          </select>
-        </label>
-        <ColorPickerField
-          label="Primary"
-          value={theme.primary}
-          onChange={(hex) => setTheme({ ...theme, primary: hex })}
-        />
-        <ColorPickerField
-          label="Secondary"
-          value={theme.secondary}
-          onChange={(hex) => setTheme({ ...theme, secondary: hex })}
-        />
-        {(['background', 'surfaceA', 'onSurfaceA', 'surfaceB', 'onSurfaceB'] as const).map((key) => (
-          <ColorPickerField
-            key={`light-${key}`}
-            label={`Light · ${key}`}
-            value={theme.lightTheme[key]}
-            onChange={(hex) => setTheme({ ...theme, lightTheme: { ...theme.lightTheme, [key]: hex } })}
-          />
-        ))}
-        {(['background', 'surfaceA', 'onSurfaceA', 'surfaceB', 'onSurfaceB'] as const).map((key) => (
-          <ColorPickerField
-            key={`dark-${key}`}
-            label={`Dark · ${key}`}
-            value={theme.darkTheme[key]}
-            onChange={(hex) => setTheme({ ...theme, darkTheme: { ...theme.darkTheme, [key]: hex } })}
-          />
-        ))}
-        <label>
-          메인 이미지
-          <ImageUploader
-            storagePath={`themes/${themeId ?? 'new'}/main`}
-            currentUrl={theme.mainImage}
-            onUploaded={(url) => setTheme({ ...theme, mainImage: url })}
-          />
-        </label>
+      <Link to="/themes" className="back-link">
+        ← 테마 목록
+      </Link>
+      <div className="page-header">
+        <div>
+          <p className="eyebrow">{isNew ? '새 테마' : '테마 편집'}</p>
+          <h1>{isNew ? '이름 없는 테마' : theme.name || '(이름 없음)'}</h1>
+        </div>
+        <div className="page-header-actions">
+          {!isNew && (
+            <button className="btn btn--danger" onClick={handleDelete}>
+              삭제
+            </button>
+          )}
+          <button className="btn btn--primary" onClick={handleSave} disabled={saving}>
+            {saving ? '저장 중' : isNew ? '만들기' : '저장'}
+          </button>
+        </div>
       </div>
-      <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
-        <button onClick={handleSave}>저장</button>
-        {!isNew && <button onClick={handleDelete}>삭제</button>}
+
+      <div className="editor-layout">
+        <div>
+          <div className="panel">
+            <p className="panel-title">기본</p>
+            <div className="field-grid">
+              <label className="field span-2">
+                <span>이름</span>
+                <input
+                  value={theme.name}
+                  placeholder="앱에서 보일 테마 이름"
+                  onChange={(e) => setTheme({ ...theme, name: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>정렬 순서</span>
+                <input
+                  type="number"
+                  value={theme.order}
+                  onChange={(e) => setTheme({ ...theme, order: Number(e.target.value) })}
+                />
+              </label>
+              <label className="field">
+                <span>언락 방식</span>
+                <select
+                  value={theme.unlockMethod ?? 'free'}
+                  onChange={(e) =>
+                    setTheme({ ...theme, unlockMethod: e.target.value === 'code' ? 'code' : undefined })
+                  }
+                >
+                  <option value="free">무료</option>
+                  <option value="code">코드 필요</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>폰트</span>
+                <select
+                  value={theme.fontType}
+                  onChange={(e) => setTheme({ ...theme, fontType: e.target.value as 'GOTHIC' | 'DEFAULT' })}
+                >
+                  <option value="DEFAULT">Pretendard</option>
+                  <option value="GOTHIC">고딕</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>메인 이미지</span>
+                <ImageUploader
+                  storagePath={`themes/${themeId ?? 'new'}/main`}
+                  currentUrl={theme.mainImage}
+                  onUploaded={(url) => setTheme({ ...theme, mainImage: url })}
+                />
+              </label>
+              <label className="field-check span-2">
+                <input
+                  type="checkbox"
+                  checked={theme.isDefault}
+                  onChange={(e) => setTheme({ ...theme, isDefault: e.target.checked })}
+                />
+                기본 테마로 설정
+              </label>
+            </div>
+          </div>
+
+          <div className="panel">
+            <p className="panel-title">강조 컬러</p>
+            <div className="swatch-grid">
+              <ColorPickerField
+                label="primaryLight (라이트 모드)"
+                value={theme.primaryLight}
+                onChange={(hex) => setTheme({ ...theme, primaryLight: hex })}
+              />
+              <ColorPickerField
+                label="primaryDark (다크 모드)"
+                value={theme.primaryDark}
+                onChange={(hex) => setTheme({ ...theme, primaryDark: hex })}
+              />
+            </div>
+            <p className="hint">
+              바탕과 글자색은 모든 테마가 공유합니다. 테마가 정하는 색은 이 둘뿐입니다.
+              어두운 바탕에서는 진한 색이 묻히니 다크 모드용은 조금 밝게 고르세요.
+            </p>
+          </div>
+        </div>
+
+        <div className="editor-aside">
+          <p className="panel-title">미리보기</p>
+          <ThemePreview theme={theme} />
+        </div>
       </div>
 
       {!isNew && (
         <>
-          <section style={{ marginTop: 32 }}>
-            <h2>목소리</h2>
-            <div className="item-list">
-              {voices.map((voice) => (
-                <div key={voice.id} className="item-row">
-                  <span>{voice.name}</span>
-                  {voice.audioUrl ? (
-                    <audio controls src={voice.audioUrl} style={{ height: 32 }} />
-                  ) : (
-                    <ImageUploader
-                      storagePath={`voices/${voice.id}/audio`}
-                      onUploaded={(url) => handleVoiceAudioUploaded(voice.id, url)}
-                      accept="audio/*"
-                    />
-                  )}
-                  <button onClick={() => handleDeleteVoice(voice.id)}>삭제</button>
-                </div>
-              ))}
+          <section style={{ marginTop: 36 }}>
+            <div className="section-head">
+              <h2>목소리</h2>
+              <span className="mono">{voices.length}</span>
             </div>
-            <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
+            {voices.length === 0 ? (
+              <div className="empty">
+                <strong>등록된 목소리가 없습니다</strong>
+                <span>이름을 먼저 만들고, 녹음 파일을 올리면 알람에서 쓸 수 있습니다.</span>
+              </div>
+            ) : (
+              <div className="log">
+                {voices.map((voice) => (
+                  <div key={voice.id} className="voice-row">
+                    <span className="voice-name">{voice.name}</span>
+                    {voice.audioUrl ? (
+                      <audio controls src={voice.audioUrl} />
+                    ) : (
+                      <ImageUploader
+                        storagePath={`voices/${voice.id}/audio`}
+                        onUploaded={(url) => handleVoiceAudioUploaded(voice.id, url)}
+                        accept="audio/*"
+                        label="오디오 올리기"
+                      />
+                    )}
+                    <button className="btn btn--danger btn--sm" onClick={() => handleDeleteVoice(voice.id)}>
+                      삭제
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="inline-form" style={{ marginTop: 12 }}>
               <input
+                className="input"
                 placeholder="새 목소리 이름"
                 value={newVoiceName}
                 onChange={(e) => setNewVoiceName(e.target.value)}
               />
-              <button onClick={handleAddVoice}>추가</button>
+              <button className="btn" onClick={handleAddVoice} disabled={!newVoiceName.trim()}>
+                목소리 추가
+              </button>
             </div>
           </section>
 
           {theme.unlockMethod === 'code' && (
-            <section style={{ marginTop: 32 }}>
-              <h2>언락 코드 발급</h2>
-              <div style={{ display: 'flex', gap: 8 }}>
+            <section style={{ marginTop: 36 }}>
+              <div className="section-head">
+                <h2>언락 코드</h2>
+              </div>
+              <div className="inline-form">
                 <input
-                  placeholder="새 코드 문자열"
+                  className="input"
+                  placeholder="발급할 코드 문자열"
                   value={newCode}
                   onChange={(e) => setNewCode(e.target.value)}
                 />
-                <button onClick={handleIssueCode}>발급</button>
+                <button className="btn" onClick={handleIssueCode} disabled={!newCode.trim()}>
+                  코드 발급
+                </button>
               </div>
             </section>
           )}
         </>
       )}
+      {toast}
     </div>
   )
 }

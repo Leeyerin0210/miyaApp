@@ -14,8 +14,8 @@ export function LoginPage() {
     setLoading(true)
     try {
       await signInWithEmailAndPassword(auth, email, password)
-    } catch (err) {
-      setError('로그인 실패: 이메일/비밀번호를 확인해주세요.')
+    } catch {
+      setError('이메일 또는 비밀번호가 맞지 않습니다.')
     } finally {
       setLoading(false)
     }
@@ -23,27 +23,35 @@ export function LoginPage() {
 
   return (
     <div className="login-page">
-      <form onSubmit={handleSubmit} className="login-form">
-        <h1>미야 관리자</h1>
-        <input
-          type="email"
-          placeholder="이메일"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <input
-          type="password"
-          placeholder="비밀번호"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        {error && <p className="error-text">{error}</p>}
-        <button type="submit" disabled={loading}>
-          {loading ? '로그인 중...' : '로그인'}
-        </button>
-      </form>
+      <div className="login-col">
+        <div className="login-mark">MIYA</div>
+        <h1>관리 콘솔</h1>
+        <p>테마와 목소리, 방송 스케줄, D-Day를 관리합니다.</p>
+        <form onSubmit={handleSubmit} className="login-form">
+          <input
+            className="input"
+            type="email"
+            placeholder="이메일"
+            autoComplete="username"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+          <input
+            className="input"
+            type="password"
+            placeholder="비밀번호"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+          {error && <p className="error-text" style={{ marginTop: 12 }}>{error}</p>}
+          <button className="btn btn--primary btn--block" type="submit" disabled={loading}>
+            {loading ? '확인 중' : '로그인'}
+          </button>
+        </form>
+      </div>
     </div>
   )
 }
