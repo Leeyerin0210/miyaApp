@@ -41,8 +41,12 @@ Firestore(`themes`/`voices`/`schedules`/`ddays`) 데이터를 관리하는 내�
    위, `firebase.json`이 있는 곳)에서 순서대로 실행:
 
    ```bash
-   firebase deploy --only firestore:rules,storage:rules
+   firebase deploy --only firestore:rules,storage
    ```
+
+   (Storage는 Firestore와 달리 `:rules` 접미사를 붙이면 안 된다 — 여러 버킷을 쓸 때 구분하는 "타겟
+   이름"으로 오해해서 `Could not find rules for the following storage targets: rules` 에러가 난다.
+   버킷이 하나뿐이면 그냥 `storage`라고만 쓰면 `storage.rules` 전체가 배포된다.)
 
    이 명령은 이 레포에 있는 `firestore.rules`, `storage.rules` 파일 내용을 실제 Firebase 프로젝트에
    적용(업로드)한다. 지금까지는 이 프로젝트에 규칙 파일 자체가 없었으니(콘솔에서 손대지 않았다면
