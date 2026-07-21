@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -225,16 +226,21 @@ fun ScheduleContent(
         (0 until weeks * 7).map { firstDayOfMonth.plusDays((it - startOffset).toLong()) }
     }
 
-    val scheduleDatesInWeek = weekDays.filter { day -> schedules.any { it.date == day } }.toSet()
-    val scheduleDatesInMonth = monthDays.filter { day -> schedules.any { it.date == day } }.toSet()
+    val scheduleDatesInWeek = weekDays
+        .filter { day -> schedules.any { it.date == day && it.startTime != null } }
+        .toSet()
+    val scheduleDatesInMonth = monthDays
+        .filter { day -> schedules.any { it.date == day && it.startTime != null } }
+        .toSet()
 
     val schedulesOnSelectedDate = schedules.filter { it.date == selectedDate }
-    val untimedSchedules = schedulesOnSelectedDate.filter { it.startTime == null }
     val timedSchedules = schedulesOnSelectedDate.filter { it.startTime != null }.sortedBy { it.startTime }
+    val isHiatusDay = timedSchedules.isEmpty()
+    val hiatusSchedule = schedulesOnSelectedDate.firstOrNull { it.startTime == null }
 
     val upcoming = schedules
-        .filter { it.date.isAfter(selectedDate) && it.date.isBefore(selectedDate.plusDays(8)) }
-        .sortedWith(compareBy({ it.date }, { it.startTime ?: LocalTime.MAX }))
+        .filter { it.startTime != null && it.date.isAfter(selectedDate) && it.date.isBefore(selectedDate.plusDays(8)) }
+        .sortedBy { it.startTime }
         .take(3)
 
     Box(
@@ -283,25 +289,16 @@ fun ScheduleContent(
                 item {
                     SelectedDateHeader(
                         selectedDate = selectedDate,
-                        scheduleCount = schedulesOnSelectedDate.size,
+                        scheduleCount = timedSchedules.size,
                     )
                 }
 
-                if (untimedSchedules.isNotEmpty()) {
-                    item { SectionLabel(text = "시간 미정") }
-                    items(untimedSchedules, key = { it.id }) { schedule ->
-                        ScheduleItem(schedule = schedule)
-                    }
-                }
-
-                if (timedSchedules.isNotEmpty()) {
+                if (isHiatusDay) {
+                    item { HiatusLine(schedule = hiatusSchedule) }
+                } else {
                     items(timedSchedules, key = { it.id }) { schedule ->
                         ScheduleItem(schedule = schedule)
                     }
-                }
-
-                if (schedulesOnSelectedDate.isEmpty()) {
-                    item { EmptyDayState() }
                 }
 
                 if (upcoming.isNotEmpty()) {
@@ -709,24 +706,24 @@ private fun SelectedDateHeader(selectedDate: LocalDate, scheduleCount: Int) {
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+private fun HiatusLine(schedule: StreamSchedule?) {
     val colors = MiyaTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.padding(vertical = 4.dp),
+    val text = if (schedule != null) {
+        "${schedule.category ?: "휴방"} · ${schedule.title}"
+    } else {
+        "휴방이에요"
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 40.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(5.dp)
-                .clip(CircleShape)
-                .background(colors.neutral),
-        )
         Text(
             text = text,
-            fontSize = 12.sp,
             color = colors.neutral,
-            fontWeight = FontWeight.Medium,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -791,35 +788,6 @@ private fun ScheduleItem(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun EmptyDayState(modifier: Modifier = Modifier) {
-    val colors = MiyaTheme.colors
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 40.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.CalendarToday,
-                contentDescription = null,
-                tint = colors.neutral.copy(alpha = 0.3f),
-                modifier = Modifier.size(36.dp),
-            )
-            Text(
-                text = "이 날은 예정된 소식이 없어요",
-                color = colors.neutral,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-            )
         }
     }
 }
