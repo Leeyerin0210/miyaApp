@@ -123,17 +123,18 @@ class HomeViewModel @Inject constructor(
         )
     }
 
-    private fun StreamSchedule.toUi(today: LocalDate): NextBroadcastUi {
+    private fun StreamSchedule.toUi(today: LocalDate): NextBroadcastUi? {
+        val time = startTime ?: return null
         val dayText = when (date) {
             today -> "오늘"
             today.plusDays(1) -> "내일"
             else -> "${date.monthValue}.${date.dayOfMonth} (${date.dayOfWeek.koreanShort()})"
         }
-        val hour12 = if (startTime.hour % 12 == 0) 12 else startTime.hour % 12
-        val ampm = if (startTime.hour < 12) "오전" else "오후"
+        val hour12 = if (time.hour % 12 == 0) 12 else time.hour % 12
+        val ampm = if (time.hour < 12) "오전" else "오후"
         return NextBroadcastUi(
             dayText = dayText,
-            timeText = "$ampm $hour12:${"%02d".format(startTime.minute)}",
+            timeText = "$ampm $hour12:${"%02d".format(time.minute)}",
             title = title,
         )
     }

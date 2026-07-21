@@ -86,6 +86,48 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun signInWithEmail(email: String, password: String): Result<FirebaseUser> {
+        return try {
+            val authResult = firebaseAuth.signInWithEmailAndPassword(email, password).await()
+            authResult.user?.let { Result.success(it) }
+                ?: Result.failure(Exception("Firebase Sign-In failed: Null user"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun signUpWithEmail(email: String, password: String): Result<FirebaseUser> {
+        return try {
+            val authResult = firebaseAuth.createUserWithEmailAndPassword(email, password).await()
+            val user = authResult.user
+                ?: return Result.failure(Exception("Firebase Sign-Up failed: Null user"))
+            try {
+                val userData = hashMapOf(
+                    "displayName" to (user.displayName ?: "User"),
+                    "email" to (user.email ?: ""),
+                    "photoUrl" to (user.photoUrl?.toString() ?: ""),
+                )
+                firestore.collection("users").document(user.uid)
+                    .set(userData, SetOptions.merge())
+                    .await()
+            } catch (e: Exception) {
+                // DB 저장에 예기치 않게 실패해도 계정 생성 자체는 성공한 것으로 간주합니다.
+            }
+            Result.success(user)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun sendPasswordResetEmail(email: String): Result<Unit> {
+        return try {
+            firebaseAuth.sendPasswordResetEmail(email).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun signOut() {
         firebaseAuth.signOut()
     }

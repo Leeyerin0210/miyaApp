@@ -27,9 +27,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -42,6 +45,7 @@ import com.nemuria.miya.ui.components.SoftBadge
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.SoftPillButton
 import com.nemuria.miya.ui.components.SoftSectionHeader
+import com.nemuria.miya.ui.onboarding.OnboardingStep
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.ThemeManager
 
@@ -50,6 +54,8 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     themeManager: ThemeManager,
     onNavigate: (String) -> Unit = {},
+    onboardingStep: OnboardingStep? = null,
+    onOnboardingTargetPositioned: (Rect) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
@@ -57,6 +63,8 @@ fun HomeScreen(
         uiState = uiState,
         onToggleBroadcastAlarm = viewModel::toggleBroadcastAlarm,
         onNavigate = onNavigate,
+        onboardingStep = onboardingStep,
+        onOnboardingTargetPositioned = onOnboardingTargetPositioned,
     )
 }
 
@@ -65,6 +73,8 @@ fun HomeContent(
     uiState: HomeUiState,
     onToggleBroadcastAlarm: () -> Unit = {},
     onNavigate: (String) -> Unit = {},
+    onboardingStep: OnboardingStep? = null,
+    onOnboardingTargetPositioned: (Rect) -> Unit = {},
 ) {
     val colors = MiyaTheme.colors
 
@@ -83,7 +93,12 @@ fun HomeContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .weight(1f)
+                .onGloballyPositioned { coordinates ->
+                    if (onboardingStep == OnboardingStep.HomeIntro) {
+                        onOnboardingTargetPositioned(coordinates.boundsInRoot())
+                    }
+                },
         ) {
             // 항상 존재하는 베이스 레이어: 사진이 있어야 할 자리는 보라색.
             // 실제 사진이 로드되면 이 위를 그대로 덮으므로, 사진 유무와 무관하게
@@ -140,7 +155,12 @@ fun HomeContent(
             onClick = { onNavigate("schedule") },
             modifier = Modifier
                 .padding(horizontal = 20.dp, vertical = 12.dp)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .onGloballyPositioned { coordinates ->
+                    if (onboardingStep == OnboardingStep.HomeBroadcast) {
+                        onOnboardingTargetPositioned(coordinates.boundsInRoot())
+                    }
+                },
         )
 
         // 3. D-DAY 섹션

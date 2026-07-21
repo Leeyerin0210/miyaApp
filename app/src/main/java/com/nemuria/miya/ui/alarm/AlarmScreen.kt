@@ -47,6 +47,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -59,6 +62,7 @@ import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.components.SoftBadge
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.SoftPillButton
+import com.nemuria.miya.ui.onboarding.OnboardingStep
 import com.nemuria.miya.ui.permission.hasAllAlarmPermissions
 import com.nemuria.miya.ui.theme.MiyaTheme
 import java.time.DayOfWeek
@@ -71,6 +75,9 @@ fun AlarmScreen(
     onEditingStateChange: (Boolean) -> Unit = {},
     onNavigate: (String) -> Unit = {},
     backTrigger: Int = 0,
+    startEditingTrigger: Int = 0,
+    onboardingStep: OnboardingStep? = null,
+    onOnboardingTargetPositioned: (Rect) -> Unit = {},
 ) {
     val alarms by viewModel.alarms.collectAsState()
     val editingAlarm by viewModel.editingAlarm.collectAsState()
@@ -108,6 +115,12 @@ fun AlarmScreen(
         }
     }
 
+    LaunchedEffect(startEditingTrigger) {
+        if (startEditingTrigger > 0) {
+            viewModel.startEditing(null)
+        }
+    }
+
     // 이전 시간 알람 → 다음 날 자동 조정 시 Toast 표시
     LaunchedEffect(Unit) {
         viewModel.pastTimeEvent.collect {
@@ -139,6 +152,8 @@ fun AlarmScreen(
         onToggleBroadcastAlarm = { viewModel.toggleBroadcastAlarm() },
         onNavigate = onNavigate,
         onCancelEditing = { viewModel.stopEditing() },
+        onboardingStep = onboardingStep,
+        onOnboardingTargetPositioned = onOnboardingTargetPositioned,
     )
 }
 
@@ -162,6 +177,8 @@ fun AlarmContent(
     onToggleBroadcastAlarm: () -> Unit = {},
     onNavigate: (String) -> Unit = {},
     onCancelEditing: () -> Unit = {},
+    onboardingStep: OnboardingStep? = null,
+    onOnboardingTargetPositioned: (Rect) -> Unit = {},
 ) {
     val colors = MiyaTheme.colors
     val context = LocalContext.current
@@ -207,6 +224,11 @@ fun AlarmContent(
                         isSearching = isSearching,
                         onSearchClick = { isSearching = !isSearching },
                         onAddClick = onAddAlarmClick,
+                        modifier = Modifier.onGloballyPositioned { coordinates ->
+                            if (onboardingStep == OnboardingStep.AlarmVoice) {
+                                onOnboardingTargetPositioned(coordinates.boundsInRoot())
+                            }
+                        },
                     )
                     if (isSearching) {
                         Spacer(modifier = Modifier.height(10.dp))
@@ -396,10 +418,11 @@ private fun AlarmListHeader(
     isSearching: Boolean,
     onSearchClick: () -> Unit,
     onAddClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MiyaTheme.colors
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {

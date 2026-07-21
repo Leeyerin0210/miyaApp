@@ -69,16 +69,17 @@ class AlarmViewModel @Inject constructor(
         .map { schedules ->
             val now = dateTimeProvider.nowLDT()
             val next = HomeDefaults.selectNextBroadcast(schedules, now) ?: return@map null
-            val target = LocalDateTime.of(next.date, next.startTime)
-            val hour12 = if (next.startTime.hour % 12 == 0) 12 else next.startTime.hour % 12
-            val ampm = if (next.startTime.hour < 12) "오전" else "오후"
+            val startTime = next.startTime ?: return@map null
+            val target = LocalDateTime.of(next.date, startTime)
+            val hour12 = if (startTime.hour % 12 == 0) 12 else startTime.hour % 12
+            val ampm = if (startTime.hour < 12) "오전" else "오후"
             NextBroadcastAlarmUi(
                 dayText = when (next.date) {
                     now.toLocalDate() -> "오늘"
                     now.toLocalDate().plusDays(1) -> "내일"
                     else -> "${next.date.monthValue}.${next.date.dayOfMonth} (${next.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.KOREAN)})"
                 },
-                timeText = "$ampm $hour12:${"%02d".format(next.startTime.minute)}",
+                timeText = "$ampm $hour12:${"%02d".format(startTime.minute)}",
                 countdownText = formatCountdown(target, now),
                 category = next.category,
             )

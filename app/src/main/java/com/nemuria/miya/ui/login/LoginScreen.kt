@@ -22,7 +22,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -31,15 +33,20 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
 import com.nemuria.miya.R
 import com.nemuria.miya.ui.theme.MiyaTheme
+import com.nemuria.miya.ui.theme.ThemeManager
 
 @Composable
 fun LoginScreen(
     viewModel: LoginViewModel = hiltViewModel(),
+    themeManager: ThemeManager,
     onLoginSuccess: () -> Unit,
+    onNavigateToEmailAuth: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val mainImageUrl by themeManager.currentMainImageUrl.collectAsState()
     val context = LocalContext.current
 
     LaunchedEffect(uiState) {
@@ -50,14 +57,18 @@ fun LoginScreen(
 
     LoginScreenContent(
         uiState = uiState,
+        mainImageUrl = mainImageUrl,
         onGoogleSignInClick = { viewModel.signInWithGoogle(context) },
+        onEmailSignInClick = onNavigateToEmailAuth,
     )
 }
 
 @Composable
 fun LoginScreenContent(
     uiState: LoginState,
+    mainImageUrl: String? = null,
     onGoogleSignInClick: () -> Unit,
+    onEmailSignInClick: () -> Unit = {},
 ) {
     Box(
         modifier = Modifier
@@ -71,19 +82,30 @@ fun LoginScreenContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // Placeholder for App Logo or Miya Image
-            Box(
-                modifier = Modifier
-                    .size(120.dp)
-                    .background(MiyaTheme.colors.surfaceA, shape = RoundedCornerShape(24.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "M",
-                    style = MaterialTheme.typography.displayLarge,
-                    fontSize = 64.sp,
-                    color = MiyaTheme.colors.primary,
+            if (mainImageUrl != null) {
+                AsyncImage(
+                    model = mainImageUrl,
+                    contentDescription = "Miya",
+                    modifier = Modifier
+                        .size(120.dp)
+                        .clip(RoundedCornerShape(24.dp)),
+                    contentScale = ContentScale.Crop,
                 )
+            } else {
+                // 캐릭터 이미지 URL이 아직 없을 때(최초 실행, 캐시 없음)의 자리 표시자
+                Box(
+                    modifier = Modifier
+                        .size(120.dp)
+                        .background(MiyaTheme.colors.surfaceA, shape = RoundedCornerShape(24.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "M",
+                        style = MaterialTheme.typography.displayLarge,
+                        fontSize = 64.sp,
+                        color = MiyaTheme.colors.primary,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -115,6 +137,26 @@ fun LoginScreenContent(
                 }
 
                 else -> {
+                    Button(
+                        onClick = onEmailSignInClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MiyaTheme.colors.primary,
+                            contentColor = MiyaTheme.colors.background,
+                        ),
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.login_button_email),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
                     Button(
                         onClick = onGoogleSignInClick,
                         modifier = Modifier
@@ -155,7 +197,9 @@ fun LoginScreenPreview() {
     MiyaTheme {
         LoginScreenContent(
             uiState = LoginState.Idle,
+            mainImageUrl = null,
             onGoogleSignInClick = {},
+            onEmailSignInClick = {},
         )
     }
 }
