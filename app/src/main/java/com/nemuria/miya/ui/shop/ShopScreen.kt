@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
@@ -122,6 +123,7 @@ fun ShopScreen(
                     isBuffering = uiState.isBuffering,
                     isPlaying = uiState.isPlaying,
                     appliedThemeId = uiState.appliedThemeId,
+                    unlockError = uiState.unlockError,
                     onUnlock = { viewModel.unlockTheme(it) },
                     onApply = { viewModel.applyTheme(it) },
                     onPlayVoice = { id, url -> viewModel.playVoice(id, url) }
@@ -211,6 +213,7 @@ fun ThemeDetailSheetContent(
     isBuffering: Boolean,
     isPlaying: Boolean,
     appliedThemeId: String,
+    unlockError: String?,
     onUnlock: (String) -> Unit,
     onApply: (String) -> Unit,
     onPlayVoice: (String, String) -> Unit
@@ -289,6 +292,18 @@ fun ThemeDetailSheetContent(
                     }
                 }
             }
+        }
+
+        // 개방 실패는 반드시 눈에 보여야 한다 — 예전엔 조용히 삼켜서
+        // 버튼을 눌러도 아무 일도 일어나지 않는 것처럼 보였다.
+        if (unlockError != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = unlockError,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+            )
         }
 
         Spacer(modifier = Modifier.height(40.dp))

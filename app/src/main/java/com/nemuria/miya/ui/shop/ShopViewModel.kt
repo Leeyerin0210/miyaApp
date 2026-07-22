@@ -26,6 +26,7 @@ data class GalleryUiState(
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val appliedThemeId: String = ThemeManager.DEFAULT_THEME_ID,
+    val unlockError: String? = null,
     val showCodeDialog: Boolean = false,
     val codeInput: String = "",
     val codeError: String? = null,
@@ -92,10 +93,10 @@ class ShopViewModel @Inject constructor(
         stopVoice()
         if (theme == null) {
             voiceJob?.cancel()
-            _uiState.update { it.copy(selectedTheme = null, themeVoices = emptyList()) }
+            _uiState.update { it.copy(selectedTheme = null, themeVoices = emptyList(), unlockError = null) }
             return
         }
-        _uiState.update { it.copy(selectedTheme = theme) }
+        _uiState.update { it.copy(selectedTheme = theme, unlockError = null) }
         voiceJob?.cancel()
         voiceJob = viewModelScope.launch {
             themeRepository.getThemeVoices(theme.id).collectLatest { voices ->
@@ -105,7 +106,14 @@ class ShopViewModel @Inject constructor(
     }
 
     fun unlockTheme(themeId: String) {
-        viewModelScope.launch { themeRepository.unlockTheme(themeId) }
+        _uiState.update { it.copy(unlockError = null) }
+        viewModelScope.launch {
+            themeRepository.unlockTheme(themeId).onFailure { e ->
+                _uiState.update {
+                    it.copy(unlockError = e.message ?: "테마를 받지 못했습니다. 잠시 후 다시 시도해 주세요.")
+                }
+            }
+        }
     }
 
     fun applyTheme(themeId: String) {

@@ -54,28 +54,15 @@ class ThemeRepositoryImpl @Inject constructor(
         }
         .shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
-    private val unlockedIdsShared: Flow<Set<String>> by lazy {
-        val uid = firebaseAuth.currentUser?.uid
-        Log.d(TAG, "unlockedIdsShared 최초 초기화 — 캡처된 uid=$uid")
-        if (uid == null) {
-            Log.w(TAG, "uid가 null이라 언락 목록이 영구히 빈 값으로 고정됨")
-            return@lazy flowOf(emptySet())
-        }
-
-        firestore.collection("users").document(uid)
-            .snapshots()
-            .map { doc ->
-                @Suppress("UNCHECKED_CAST")
-                val ids = ((doc.get("unlockedThemeIds") as? List<String>) ?: emptyList()).toSet()
-                Log.d(
-                    TAG,
-                    "users/$uid 스냅샷 — exists=${doc.exists()} " +
-                        "fromCache=${doc.metadata.isFromCache} unlockedThemeIds=$ids",
-                )
-                ids
-            }
-            .shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
-    }
+    private val unlockedIdsShared: Flow<Set<String>> =
+        unlockedIdsFlow(firebaseAuth.uidFlow()) { uid ->
+            firestore.collection("users").document(uid)
+                .snapshots()
+                .map { doc ->
+                    @Suppress("UNCHECKED_CAST")
+                    ((doc.get("unlockedThemeIds") as? List<String>) ?: emptyList()).toSet()
+                }
+        }.shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     /** 기본 테마는 항상 개방된 것으로 취급. */
     private fun isUnlocked(theme: Theme, unlockedIds: Set<String>): Boolean =
@@ -83,13 +70,8 @@ class ThemeRepositoryImpl @Inject constructor(
 
     override fun getVisibleThemesWithState(): Flow<List<Theme>> =
         allThemesShared.combine(unlockedIdsShared) { themes, unlockedIds ->
-            val resolved = themes.map { it.copy(isUnlocked = isUnlocked(it, unlockedIds)) }
-            Log.d(
-                TAG,
-                "갤러리 재계산 — unlockedIds=$unlockedIds " +
-                    "상태=${resolved.map { "${it.id}:unlocked=${it.isUnlocked}:${it.unlockMethod}" }}",
-            )
-            resolved
+            themes
+                .map { it.copy(isUnlocked = isUnlocked(it, unlockedIds)) }
                 // code 테마는 개방 전엔 숨김
                 .filter { it.unlockMethod == ThemeUnlockMethod.FREE || it.isUnlocked }
         }
@@ -117,22 +99,20 @@ class ThemeRepositoryImpl @Inject constructor(
                     }
             }
 
-    override suspend fun unlockTheme(themeId: String) {
+    override suspend fun unlockTheme(themeId: String): Result<Unit> {
         val uid = firebaseAuth.currentUser?.uid
-        Log.d(TAG, "unlockTheme 호출 — themeId=$themeId, 현재 uid=$uid")
-        if (uid == null) {
-            Log.w(TAG, "로그인 상태가 아니라 언락 쓰기를 건너뜀")
-            return
-        }
-        try {
+            ?: return Result.failure(IllegalStateException("로그인이 필요합니다."))
+        return try {
             firestore.collection("users").document(uid).set(
                 hashMapOf("unlockedThemeIds" to FieldValue.arrayUnion(themeId)),
                 SetOptions.merge(),
             ).await()
-            Log.d(TAG, "언락 쓰기 성공 — users/$uid += $themeId")
+            Result.success(Unit)
         } catch (e: Exception) {
+            // 예전에는 여기서 조용히 삼켜서, 개방이 실패해도 화면이 아무 반응 없이
+            // 그대로 있었다. 원인 추적도 불가능했다. 이제는 위로 올려 보여준다.
             Log.e(TAG, "언락 쓰기 실패 — users/$uid += $themeId", e)
-            // 상위(ViewModel)에서 재시도/알림 처리
+            Result.failure(e)
         }
     }
 
@@ -171,6 +151,6 @@ class ThemeRepositoryImpl @Inject constructor(
     }
 
     private companion object {
-        const val TAG = "MiyaThemeDebug"
+        const val TAG = "ThemeRepository"
     }
 }
