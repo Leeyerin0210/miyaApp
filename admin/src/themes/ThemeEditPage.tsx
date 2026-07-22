@@ -322,17 +322,17 @@ export function ThemeEditPage() {
                 {videos.map((video) => (
                   <div key={video.id} className="voice-row">
                     <span className="voice-name">{video.name}</span>
-                    {video.videoUrl ? (
+                    {video.videoUrl && (
                       <>
-                        <video controls src={video.videoUrl} style={{ maxHeight: 120 }} />
+                        <video controls src={video.videoUrl} />
                         <span className="mono">{video.durationSec}초</span>
                       </>
-                    ) : (
-                      <VideoUploader
-                        storagePath={`videos/${video.id}/source`}
-                        onUploaded={(url, dur) => handleVideoUploaded(video.id, url, dur)}
-                      />
                     )}
+                    <VideoUploader
+                      storagePath={`videos/${video.id}/source`}
+                      currentUrl={video.videoUrl}
+                      onUploaded={(url, dur) => handleVideoUploaded(video.id, url, dur)}
+                    />
                     <button className="btn btn--danger btn--sm" onClick={() => handleDeleteVideo(video.id)}>
                       삭제
                     </button>
