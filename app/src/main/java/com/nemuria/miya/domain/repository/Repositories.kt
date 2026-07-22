@@ -5,6 +5,7 @@ import com.nemuria.miya.domain.model.DndWindow
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.StreamSchedule
 import com.nemuria.miya.domain.model.Theme
+import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VoiceAsset
 import kotlinx.coroutines.flow.Flow
 
@@ -68,4 +69,24 @@ interface BroadcastSettingsRepository {
     suspend fun setEnabled(enabled: Boolean)
     suspend fun setVoiceId(voiceId: String)
     suspend fun setDndWindow(window: DndWindow)
+}
+
+/**
+ * 알람 영상 관리. 목소리와 같은 암호화 파이프라인을 쓴다.
+ */
+interface VideoRepository {
+    /** 전체 영상 목록. */
+    fun getAllVideos(): Flow<List<VideoAsset>>
+
+    /** 특정 테마의 영상 목록. */
+    fun getThemeVideos(themeId: String): Flow<List<VideoAsset>>
+
+    /** 암호화 파일이 기기에 있는지. */
+    fun isDownloaded(videoId: String): Boolean
+
+    /** 영상을 받아 암호화 저장. 알람 저장 시점에 호출한다. */
+    suspend fun downloadAndStoreVideo(video: VideoAsset): Result<Unit>
+
+    /** 재생용 복호화 바이트. 없거나 상한 초과면 null. */
+    suspend fun getVideoBytes(videoId: String): ByteArray?
 }

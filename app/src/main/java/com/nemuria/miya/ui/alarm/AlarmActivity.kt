@@ -24,10 +24,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import com.nemuria.miya.domain.repository.VideoRepository
 import com.nemuria.miya.service.AlarmService
 import com.nemuria.miya.ui.theme.MiyaTheme
+import com.nemuria.miya.util.RootCheckUtil
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
+@AndroidEntryPoint
 class AlarmActivity : ComponentActivity() {
+
+    @Inject lateinit var videoRepository: VideoRepository
+    @Inject lateinit var rootCheckUtil: RootCheckUtil
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -61,9 +77,66 @@ class AlarmActivity : ComponentActivity() {
         }
 
         val alarmTitle = intent.getStringExtra(AlarmService.EXTRA_ALARM_TITLE) ?: "알람"
+        val videoId = intent.getStringExtra(AlarmService.EXTRA_ALARM_VIDEO)
 
         setContent {
             MiyaTheme {
+                // null이 아니면 영상 재생 준비 완료, 아니면 기존 알람 화면.
+                var videoBytes by remember { mutableStateOf<ByteArray?>(null) }
+                var videoRejected by remember { mutableStateOf(false) }
+
+                LaunchedEffect(videoId) {
+                    if (videoId.isNullOrBlank()) return@LaunchedEffect
+                    // 루팅 기기에서는 목소리와 마찬가지로 보호 콘텐츠를 재생하지 않는다.
+                    val bytes = if (rootCheckUtil.isDeviceRooted()) {
+                        null
+                    } else {
+                        videoRepository.getVideoBytes(videoId)
+                    }
+                    if (bytes == null) {
+                        videoRejected = true
+                        notifyService(AlarmService.ACTION_VIDEO_FAILED)
+                    } else {
+                        videoBytes = bytes
+                    }
+                }
+
+                val bytes = videoBytes
+                if (bytes != null && !videoRejected) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AlarmVideoPlayer(
+                            videoBytes = bytes,
+                            onStarted = { notifyService(AlarmService.ACTION_VIDEO_STARTED) },
+                            onFailed = {
+                                videoRejected = true
+                                notifyService(AlarmService.ACTION_VIDEO_FAILED)
+                            },
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom,
+                        ) {
+                            Button(
+                                onClick = { stopAlarmAndFinish() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(64.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MiyaTheme.colors.primary,
+                                    contentColor = MiyaTheme.colors.onPrimary,
+                                ),
+                                shape = MaterialTheme.shapes.large,
+                            ) {
+                                Text("알람 끄기", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    return@MiyaTheme
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -116,6 +189,11 @@ class AlarmActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** 영상 재생 상태를 서비스에 알려 워치독을 제어한다. */
+    private fun notifyService(action: String) {
+        startService(Intent(this, AlarmService::class.java).apply { this.action = action })
     }
 
     private fun stopAlarmAndFinish() {

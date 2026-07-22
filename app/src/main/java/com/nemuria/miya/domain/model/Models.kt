@@ -13,6 +13,8 @@ data class MiyaAlarm(
     val voiceId: String = "default_voice",
     val label: String? = null,
     val isOneTime: Boolean = false,
+    /** null이 아니면 영상 알람. 목소리와 배타적이다. */
+    val videoId: String? = null,
 )
 
 data class DDayInfo(
@@ -87,6 +89,16 @@ data class VoiceAsset(
     val themeId: String,
     val name: String,
     val audioUrl: String,
+    val isDownloaded: Boolean = false,
+)
+
+/** 알람이 울릴 때 전체화면으로 재생되는 영상. 목소리와 같은 방식으로 암호화 보관된다. */
+data class VideoAsset(
+    val id: String,
+    val themeId: String,
+    val name: String,
+    val videoUrl: String,
+    val durationSec: Int,
     val isDownloaded: Boolean = false,
 )
 

@@ -77,6 +77,7 @@ import com.kizitonwose.calendar.core.DayPosition
 import com.kizitonwose.calendar.core.firstDayOfWeekFromLocale
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.MiyaAlarm
+import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.SoftPillButton
@@ -387,7 +388,11 @@ fun AlarmEditPage(
     playingVoiceId: String?,
     isBuffering: Boolean,
     isPlaying: Boolean,
-    onSave: (LocalTime, String, String?, Set<DayOfWeek>, LocalDate?) -> Unit,
+    themeVideosMap: Map<Theme, List<VideoAsset>> = emptyMap(),
+    preparingVideoId: String? = null,
+    videoError: String? = null,
+    onVideoSelected: (VideoAsset) -> Unit = {},
+    onSave: (LocalTime, String, String?, Set<DayOfWeek>, LocalDate?, String?) -> Unit,
     onDelete: (() -> Unit)? = null,
     onPlayToggle: (String, String) -> Unit,
     onBack: () -> Unit = {},
@@ -395,6 +400,9 @@ fun AlarmEditPage(
     var title by remember(alarm.id, alarm.title) { mutableStateOf(alarm.title.orEmpty()) }
     var time by remember(alarm.id, alarm.time) { mutableStateOf(alarm.time) }
     var voiceId by remember(alarm.id, alarm.voiceId) { mutableStateOf(alarm.voiceId) }
+    // 목소리와 영상은 배타적이다. videoId가 있으면 영상 알람.
+    var videoId by remember(alarm.id, alarm.videoId) { mutableStateOf(alarm.videoId) }
+    val isVideoMode = !videoId.isNullOrBlank()
     var repeatDays by remember(alarm.id, alarm.repeatDays) { mutableStateOf(alarm.repeatDays) }
     var date by remember(alarm.id, alarm.date) { mutableStateOf(alarm.date) }
     var showCalendar by remember(alarm.id) { mutableStateOf(false) }
@@ -491,16 +499,38 @@ fun AlarmEditPage(
                     },
                 )
 
-                AlarmVoiceSection(
-                    themeVoicesMap = themeVoicesMap,
-                    allThemeVoices = allThemeVoices,
-                    selectedVoiceId = voiceId,
-                    playingVoiceId = playingVoiceId,
-                    isBuffering = isBuffering,
-                    isPlaying = isPlaying,
-                    onPlayToggle = onPlayToggle,
-                    onOpenSelection = { showVoiceSelection = true },
+                AlarmSoundModeToggle(
+                    isVideo = isVideoMode,
+                    onSelectVoice = { videoId = null },
+                    onSelectVideo = {
+                        // 첫 진입 시엔 아직 고른 영상이 없으므로 목록만 펼친다.
+                        if (videoId == null) videoId = ""
+                    },
                 )
+
+                if (isVideoMode || videoId != null) {
+                    AlarmVideoSection(
+                        themeVideosMap = themeVideosMap,
+                        selectedVideoId = videoId?.takeIf { it.isNotBlank() },
+                        preparingVideoId = preparingVideoId,
+                        errorMessage = videoError,
+                        onVideoSelected = { video ->
+                            videoId = video.id
+                            onVideoSelected(video)
+                        },
+                    )
+                } else {
+                    AlarmVoiceSection(
+                        themeVoicesMap = themeVoicesMap,
+                        allThemeVoices = allThemeVoices,
+                        selectedVoiceId = voiceId,
+                        playingVoiceId = playingVoiceId,
+                        isBuffering = isBuffering,
+                        isPlaying = isPlaying,
+                        onPlayToggle = onPlayToggle,
+                        onOpenSelection = { showVoiceSelection = true },
+                    )
+                }
 
                 AlarmMemoSection(
                     memo = title,
@@ -529,14 +559,32 @@ fun AlarmEditPage(
                     finalDate != null &&
                     LocalDateTime.of(finalDate, time).isBefore(LocalDateTime.now())
 
-                if (isPast) {
-                    Toast.makeText(
+                when {
+                    isPast -> Toast.makeText(
                         context,
                         "이전 시간 알람은 저장할 수 없습니다.\n시간을 변경해 주세요.",
                         Toast.LENGTH_SHORT,
                     ).show()
-                } else {
-                    onSave(time, voiceId, title.ifEmpty { null }, repeatDays, finalDate)
+                    // 영상 모드로 두고 아무것도 고르지 않으면 무음 알람이 된다.
+                    videoId == "" -> Toast.makeText(
+                        context,
+                        "재생할 영상을 선택해 주세요.",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    // 준비가 끝나기 전에 저장하면 알람 시각에 파일이 없다.
+                    preparingVideoId != null -> Toast.makeText(
+                        context,
+                        "영상을 준비하는 중입니다. 잠시만 기다려 주세요.",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    else -> onSave(
+                        time,
+                        voiceId,
+                        title.ifEmpty { null },
+                        repeatDays,
+                        finalDate,
+                        videoId?.takeIf { it.isNotBlank() },
+                    )
                 }
             },
         )
@@ -1228,7 +1276,7 @@ fun AlarmEditPageDarkPreview() {
                 playingVoiceId = null,
                 isBuffering = false,
                 isPlaying = false,
-                onSave = { _, _, _, _, _ -> },
+                onSave = { _, _, _, _, _, _ -> },
                 onPlayToggle = { _, _ -> }
             )
         }

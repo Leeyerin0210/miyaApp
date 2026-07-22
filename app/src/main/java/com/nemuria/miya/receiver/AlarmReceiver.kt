@@ -50,9 +50,13 @@ class AlarmReceiver : BroadcastReceiver() {
                         Log.d("MiyaAlarm", "방송 알람 스킵 (방해금지 시간): ID=$alarmId")
                         return@launch
                     }
-                    startAlarmService(context, alarmId, alarmTitle, voiceId)
+                    // 방송 알람은 영상을 쓰지 않는다.
+                    startAlarmService(context, alarmId, alarmTitle, voiceId, videoId = null)
                 } else {
-                    startAlarmService(context, alarmId, alarmTitle, voiceId)
+                    // 영상 알람 여부는 저장된 알람에서 읽는다.
+                    // 예약 인텐트에 싣지 않으므로 AlarmScheduler를 건드릴 필요가 없다.
+                    val videoId = alarmRepository.getAlarmById(alarmId)?.videoId
+                    startAlarmService(context, alarmId, alarmTitle, voiceId, videoId)
                     rescheduleIfRepeating(alarmId)
                 }
             } finally {
@@ -61,7 +65,13 @@ class AlarmReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun startAlarmService(context: Context, alarmId: Int, title: String, voiceId: String) {
+    private fun startAlarmService(
+        context: Context,
+        alarmId: Int,
+        title: String,
+        voiceId: String,
+        videoId: String?,
+    ) {
         // 안드로이드 10 이상부터 화면이 꺼진 Background 상황에서 Receiver가
         // startActivity를 강제 호출하면 보안제약에 걸려 무시되거나 에러(BAL 제약)가 납니다.
         // 대신 AlarmService를 Foreground로 시작하고, 그 안에서 FullScreenIntent를 갖는
@@ -70,6 +80,7 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra(AlarmService.EXTRA_ALARM_ID, alarmId)
             putExtra(AlarmService.EXTRA_ALARM_TITLE, title)
             putExtra(AlarmService.EXTRA_ALARM_VOICE, voiceId)
+            putExtra(AlarmService.EXTRA_ALARM_VIDEO, videoId)
         }
         context.startForegroundService(serviceIntent)
     }

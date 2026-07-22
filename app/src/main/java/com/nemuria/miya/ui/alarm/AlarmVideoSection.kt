@@ -1,0 +1,188 @@
+package com.nemuria.miya.ui.alarm
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nemuria.miya.domain.model.Theme
+import com.nemuria.miya.domain.model.VideoAlarmLimits
+import com.nemuria.miya.domain.model.VideoAsset
+import com.nemuria.miya.ui.components.SoftCard
+import com.nemuria.miya.ui.theme.MiyaTheme
+
+/** 목소리 알람과 영상 알람 사이의 전환 토글. 한 알람은 둘 중 하나만 갖는다. */
+@Composable
+fun AlarmSoundModeToggle(
+    isVideo: Boolean,
+    onSelectVoice: () -> Unit,
+    onSelectVideo: () -> Unit,
+) {
+    val colors = MiyaTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surfaceMuted)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ModeTab("목소리", selected = !isVideo, modifier = Modifier.weight(1f), onClick = onSelectVoice)
+        ModeTab("영상", selected = isVideo, modifier = Modifier.weight(1f), onClick = onSelectVideo)
+    }
+}
+
+@Composable
+private fun ModeTab(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MiyaTheme.colors
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(11.dp))
+            .background(if (selected) colors.primary else colors.surfaceMuted)
+            .clickable { onClick() }
+            .padding(vertical = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) colors.onPrimary else colors.inkMuted,
+        )
+    }
+}
+
+/**
+ * 개방된 테마의 알람 영상 목록.
+ *
+ * 영상을 고르면 즉시 받아서 암호화해 둔다. 알람이 울리는 순간에 받으면
+ * 네트워크 상태에 따라 알람이 실패하기 때문이다. 준비가 끝나야 저장할 수 있다.
+ */
+@Composable
+fun AlarmVideoSection(
+    themeVideosMap: Map<Theme, List<VideoAsset>>,
+    selectedVideoId: String?,
+    preparingVideoId: String?,
+    errorMessage: String?,
+    onVideoSelected: (VideoAsset) -> Unit,
+) {
+    val colors = MiyaTheme.colors
+
+    SoftCard {
+        Text(text = "알람 영상", fontWeight = FontWeight.Bold, color = colors.primary)
+
+        if (themeVideosMap.isEmpty()) {
+            Text(
+                text = "아직 사용할 수 있는 영상이 없습니다.\n테마를 개방하면 영상이 채워집니다.",
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = colors.inkMuted,
+            )
+            return@SoftCard
+        }
+
+        Text(
+            text = "알람이 울리면 전체화면으로 재생됩니다 (최대 ${VideoAlarmLimits.MAX_DURATION_SEC}초)",
+            fontSize = 12.sp,
+            color = colors.inkMuted,
+        )
+
+        themeVideosMap.forEach { (theme, videos) ->
+            Text(
+                text = theme.name,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.inkMuted,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            videos.forEach { video ->
+                VideoRow(
+                    video = video,
+                    selected = video.id == selectedVideoId,
+                    preparing = video.id == preparingVideoId,
+                    onClick = { onVideoSelected(video) },
+                )
+            }
+        }
+
+        if (errorMessage != null) {
+            Text(
+                text = errorMessage,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideoRow(
+    video: VideoAsset,
+    selected: Boolean,
+    preparing: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MiyaTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) colors.primary.copy(alpha = 0.12f) else colors.surfaceMuted)
+            .clickable(enabled = !preparing) { onClick() }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = video.name.ifBlank { "이름 없는 영상" },
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (selected) colors.primary else colors.ink,
+            )
+            Text(
+                text = buildString {
+                    append("${video.durationSec}초")
+                    if (video.isDownloaded) append(" · 준비됨")
+                },
+                fontSize = 12.sp,
+                color = colors.inkMuted,
+            )
+        }
+        Spacer(modifier = Modifier.size(8.dp))
+        when {
+            preparing -> CircularProgressIndicator(
+                color = colors.primary,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(18.dp),
+            )
+            selected -> Text(
+                text = "선택됨",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.primary,
+            )
+        }
+    }
+}

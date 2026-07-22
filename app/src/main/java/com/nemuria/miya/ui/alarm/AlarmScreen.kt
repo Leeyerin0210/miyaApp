@@ -44,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.MiyaAlarm
+import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.components.SoftBadge
 import com.nemuria.miya.ui.components.SoftCard
@@ -65,6 +67,7 @@ import com.nemuria.miya.ui.components.SoftPillButton
 import com.nemuria.miya.ui.onboarding.OnboardingStep
 import com.nemuria.miya.ui.permission.hasAllAlarmPermissions
 import com.nemuria.miya.ui.theme.MiyaTheme
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -89,7 +92,11 @@ fun AlarmScreen(
     val broadcastAlarmEnabled by viewModel.broadcastAlarmEnabled.collectAsState()
     val nextBroadcast by viewModel.nextBroadcast.collectAsState()
     val dndSummaryText by viewModel.dndSummaryText.collectAsState()
+    val themeVideosMap by viewModel.themeVideosMap.collectAsState()
+    val preparingVideoId by viewModel.preparingVideoId.collectAsState()
+    val videoError by viewModel.videoError.collectAsState()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     // 권한 확인은 AlarmPermissionGate가 앱 진입 시점에 일괄 처리한다.
     // 예전에는 여기서 설명 없이 시스템 설정으로 튕겨냈다.
@@ -133,10 +140,14 @@ fun AlarmScreen(
         broadcastAlarmEnabled = broadcastAlarmEnabled,
         nextBroadcast = nextBroadcast,
         dndSummaryText = dndSummaryText,
+        themeVideosMap = themeVideosMap,
+        preparingVideoId = preparingVideoId,
+        videoError = videoError,
+        onVideoSelected = { video -> scope.launch { viewModel.prepareVideo(video) } },
         onToggleAlarm = { viewModel.toggleAlarm(it) },
         onDeleteAlarm = { viewModel.deleteAlarm(it) },
         onStartEditing = { viewModel.startEditing(it) },
-        onSaveAlarm = { ti, v, t, rd, d -> viewModel.saveAlarm(ti, v, t, rd, d) },
+        onSaveAlarm = { ti, v, t, rd, d, vid -> viewModel.saveAlarm(ti, v, t, rd, d, vid) },
         onPlayToggle = { id, url -> viewModel.playVoice(id, url) },
         onToggleBroadcastAlarm = { viewModel.toggleBroadcastAlarm() },
         onNavigate = onNavigate,
@@ -158,10 +169,14 @@ fun AlarmContent(
     broadcastAlarmEnabled: Boolean = false,
     nextBroadcast: NextBroadcastAlarmUi? = null,
     dndSummaryText: String = "설정 안 함",
+    themeVideosMap: Map<Theme, List<VideoAsset>> = emptyMap(),
+    preparingVideoId: String? = null,
+    videoError: String? = null,
+    onVideoSelected: (VideoAsset) -> Unit = {},
     onToggleAlarm: (MiyaAlarm) -> Unit,
     onDeleteAlarm: (MiyaAlarm) -> Unit,
     onStartEditing: (MiyaAlarm?) -> Unit,
-    onSaveAlarm: (LocalTime, String, String?, Set<DayOfWeek>, LocalDate?) -> Unit,
+    onSaveAlarm: (LocalTime, String, String?, Set<DayOfWeek>, LocalDate?, String?) -> Unit,
     onPlayToggle: (String, String) -> Unit,
     onToggleBroadcastAlarm: () -> Unit = {},
     onNavigate: (String) -> Unit = {},
@@ -279,6 +294,10 @@ fun AlarmContent(
                 playingVoiceId = playingVoiceId,
                 isBuffering = isBuffering,
                 isPlaying = isPlaying,
+                themeVideosMap = themeVideosMap,
+                preparingVideoId = preparingVideoId,
+                videoError = videoError,
+                onVideoSelected = onVideoSelected,
                 onSave = onSaveAlarm,
                 onDelete = { onDeleteAlarm(editingAlarm) },
                 onPlayToggle = onPlayToggle,
@@ -543,7 +562,7 @@ fun AlarmListPreview() {
             onToggleAlarm = {},
             onDeleteAlarm = {},
             onStartEditing = {},
-            onSaveAlarm = { _, _, _, _, _ -> },
+            onSaveAlarm = { _, _, _, _, _, _ -> },
             onPlayToggle = { _, _ -> },
         )
     }
