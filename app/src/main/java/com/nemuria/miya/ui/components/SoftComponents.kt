@@ -11,16 +11,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,7 +47,7 @@ fun SoftCard(
     val colors = MiyaTheme.colors
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = colors.surfaceA,
+        color = colors.surface,
         shadowElevation = 2.dp,
         modifier = modifier,
     ) {
@@ -74,10 +82,10 @@ fun SoftPillButton(
     active: Boolean = true,
 ) {
     val colors = MiyaTheme.colors
-    val contentColor = if (active) colors.primary else colors.neutral
+    val contentColor = if (active) colors.primary else colors.inkMuted
     Surface(
         shape = RoundedCornerShape(50),
-        color = if (active) colors.surfaceB else colors.surfaceA,
+        color = if (active) colors.surfaceMuted else colors.surface,
         border = BorderStroke(1.dp, contentColor.copy(alpha = 0.5f)),
         modifier = modifier.clip(RoundedCornerShape(50)),
     ) {
@@ -157,16 +165,61 @@ fun SoftBadge(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = colors.surfaceA,
+                tint = colors.surface,
                 modifier = Modifier.size(12.dp),
             )
         }
         Text(
             text = text,
-            color = colors.surfaceA,
+            color = colors.surface,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp,
         )
     }
+}
+
+/**
+ * 파스텔 리디자인 톤의 입력 필드. surfaceMuted 배경의 알약형 필드로, 포커스 시 primary 테두리만 은은하게 드러난다.
+ * 기본 Material OutlinedTextField(각진 보라 포커스 링)를 대체해 로그인/이메일 인증 화면에 앱의 룩을 맞춘다.
+ */
+@Composable
+fun MiyaTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    isPassword: Boolean = false,
+    singleLine: Boolean = true,
+) {
+    val colors = MiyaTheme.colors
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        label = label?.let { { Text(it) } },
+        singleLine = singleLine,
+        shape = RoundedCornerShape(18.dp),
+        visualTransformation = if (isPassword) {
+            PasswordVisualTransformation()
+        } else {
+            VisualTransformation.None
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = colors.surfaceMuted,
+            unfocusedContainerColor = colors.surfaceMuted,
+            disabledContainerColor = colors.surfaceMuted,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+            cursorColor = colors.primary,
+            focusedLabelColor = colors.primary,
+            unfocusedLabelColor = colors.ink.copy(alpha = 0.6f),
+            focusedTextColor = colors.ink,
+            unfocusedTextColor = colors.ink,
+        ),
+    )
 }

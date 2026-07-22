@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
@@ -112,7 +113,7 @@ fun ShopScreen(
             ModalBottomSheet(
                 onDismissRequest = { viewModel.selectTheme(null) },
                 sheetState = sheetState,
-                containerColor = colors.surfaceA,
+                containerColor = colors.surface,
                 dragHandle = { BottomSheetDefaults.DragHandle() },
             ) {
                 ThemeDetailSheetContent(
@@ -122,6 +123,7 @@ fun ShopScreen(
                     isBuffering = uiState.isBuffering,
                     isPlaying = uiState.isPlaying,
                     appliedThemeId = uiState.appliedThemeId,
+                    unlockError = uiState.unlockError,
                     onUnlock = { viewModel.unlockTheme(it) },
                     onApply = { viewModel.applyTheme(it) },
                     onPlayVoice = { id, url -> viewModel.playVoice(id, url) }
@@ -154,7 +156,7 @@ fun ShopThemeCard(
             .fillMaxWidth()
             .aspectRatio(0.85f)
             .clip(RoundedCornerShape(20.dp))
-            .background(colors.surfaceB)
+            .background(colors.surfaceMuted)
             .clickable { onClick() }
     ) {
         if (theme.imageUrl != null) {
@@ -211,6 +213,7 @@ fun ThemeDetailSheetContent(
     isBuffering: Boolean,
     isPlaying: Boolean,
     appliedThemeId: String,
+    unlockError: String?,
     onUnlock: (String) -> Unit,
     onApply: (String) -> Unit,
     onPlayVoice: (String, String) -> Unit
@@ -246,7 +249,7 @@ fun ThemeDetailSheetContent(
         Text(
             text = theme.name,
             style = MaterialTheme.typography.titleLarge,
-            color = colors.onSurfaceA,
+            color = colors.ink,
             fontWeight = FontWeight.Bold
         )
 
@@ -262,7 +265,7 @@ fun ThemeDetailSheetContent(
                     modifier = Modifier.width(160.dp).height(40.dp).clickable { onUnlock(theme.id) },
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text("무료로 받기", color = colors.background, fontWeight = FontWeight.Bold)
+                        Text("무료로 받기", color = colors.onPrimary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -285,10 +288,22 @@ fun ThemeDetailSheetContent(
                     modifier = Modifier.width(160.dp).height(40.dp).clickable { onApply(theme.id) },
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text("적용", color = colors.background, fontWeight = FontWeight.Bold)
+                        Text("적용", color = colors.onPrimary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
+        }
+
+        // 개방 실패는 반드시 눈에 보여야 한다 — 예전엔 조용히 삼켜서
+        // 버튼을 눌러도 아무 일도 일어나지 않는 것처럼 보였다.
+        if (unlockError != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = unlockError,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+            )
         }
 
         Spacer(modifier = Modifier.height(40.dp))
@@ -298,7 +313,7 @@ fun ThemeDetailSheetContent(
             Text(
                 text = "Voice Assets",
                 style = MaterialTheme.typography.titleMedium,
-                color = colors.onSurfaceA,
+                color = colors.ink,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -375,13 +390,13 @@ fun VoiceAssetRow(
             Text(
                 text = asset.name,
                 style = MaterialTheme.typography.bodyLarge,
-                color = colors.onSurfaceA,
+                color = colors.ink,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = "Preview",
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceA.copy(alpha = 0.6f)
+                color = colors.ink.copy(alpha = 0.6f)
             )
         }
     }

@@ -81,7 +81,7 @@ fun AlarmPermissionDialog(onDismiss: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
-                .background(colors.surfaceA)
+                .background(colors.surface)
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -94,7 +94,7 @@ fun AlarmPermissionDialog(onDismiss: () -> Unit) {
             Text(
                 text = "Miya 알람이 정확히 울리려면 아래 권한이 필요합니다.\n[권한 설정하러 가기]를 눌러 허용해 주세요.",
                 fontSize = 13.sp,
-                color = colors.onSurfaceA.copy(alpha = 0.75f),
+                color = colors.ink.copy(alpha = 0.75f),
                 lineHeight = 18.sp,
             )
 
@@ -107,7 +107,7 @@ fun AlarmPermissionDialog(onDismiss: () -> Unit) {
                 PermissionInfoRow(Icons.Default.OpenInNew, "전체화면 알람 권한", "화면 잠금 상태에서도 알람 화면 표시")
             }
 
-            HorizontalDivider(color = colors.neutral.copy(alpha = 0.2f))
+            HorizontalDivider(color = colors.inkMuted.copy(alpha = 0.2f))
 
             // 메인 버튼 → 앱 시스템 설정 페이지로 직접 이동
             Button(
@@ -124,7 +124,7 @@ fun AlarmPermissionDialog(onDismiss: () -> Unit) {
                     .height(48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primary,
-                    contentColor = colors.background,
+                    contentColor = colors.onPrimary,
                 ),
                 shape = RoundedCornerShape(12.dp),
             ) {
@@ -140,7 +140,7 @@ fun AlarmPermissionDialog(onDismiss: () -> Unit) {
                     .padding(vertical = 8.dp),
                 textAlign = TextAlign.Center,
                 fontSize = 14.sp,
-                color = colors.neutral.copy(alpha = 0.6f),
+                color = colors.inkMuted.copy(alpha = 0.6f),
             )
         }
     }
@@ -159,13 +159,13 @@ private fun PermissionInfoRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(colors.surfaceB)
+            .background(colors.surfaceMuted)
             .padding(12.dp),
     ) {
         Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
         Column {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = colors.onSurfaceB)
-            Text(description, fontSize = 12.sp, color = colors.onSurfaceB.copy(alpha = 0.65f))
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = colors.ink)
+            Text(description, fontSize = 12.sp, color = colors.ink.copy(alpha = 0.65f))
         }
     }
 }

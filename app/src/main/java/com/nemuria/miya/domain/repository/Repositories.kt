@@ -42,8 +42,8 @@ interface ThemeRepository {
     /** 특정 테마의 목소리 목록. */
     fun getThemeVoices(themeId: String): Flow<List<VoiceAsset>>
 
-    /** 무료 "받기": unlockedThemeIds에 추가. */
-    suspend fun unlockTheme(themeId: String)
+    /** 무료 "받기": unlockedThemeIds에 추가. 실패는 호출자가 사용자에게 알린다. */
+    suspend fun unlockTheme(themeId: String): Result<Unit>
 
     /** 코드 개방: codes/{code}가 active면 해당 테마 개방하고 Theme 반환. */
     suspend fun redeemCode(code: String): Result<Theme>

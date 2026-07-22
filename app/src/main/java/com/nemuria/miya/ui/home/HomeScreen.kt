@@ -1,6 +1,5 @@
 package com.nemuria.miya.ui.home
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,14 +32,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
-import com.nemuria.miya.R
 import com.nemuria.miya.ui.components.SoftBadge
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.SoftPillButton
@@ -100,7 +97,7 @@ fun HomeContent(
                     }
                 },
         ) {
-            // 항상 존재하는 베이스 레이어: 사진이 있어야 할 자리는 보라색.
+            // 항상 존재하는 베이스 레이어: 사진이 있어야 할 자리는 테마 primary 컬러.
             // 실제 사진이 로드되면 이 위를 그대로 덮으므로, 사진 유무와 무관하게
             // 하단 페이드는 always 배경색으로 자연스럽게 이어짐.
             Box(
@@ -201,7 +198,7 @@ private fun HomeTopBar(
         Icon(
             imageVector = Icons.Outlined.Notifications,
             contentDescription = "알림",
-            tint = colors.onSurfaceA,
+            tint = colors.ink,
             modifier = Modifier
                 .size(26.dp)
                 .clickable(
@@ -214,7 +211,7 @@ private fun HomeTopBar(
         Icon(
             imageVector = Icons.Outlined.Settings,
             contentDescription = "설정",
-            tint = colors.onSurfaceA,
+            tint = colors.ink,
             modifier = Modifier
                 .size(26.dp)
                 .clickable(
@@ -237,7 +234,7 @@ private fun DaysCounter(
         Text(
             text = "미야와 함께한",
             fontSize = 18.sp,
-            color = colors.onSurfaceA,
+            color = colors.ink,
         )
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
@@ -250,7 +247,7 @@ private fun DaysCounter(
             Text(
                 text = "일째",
                 fontSize = 24.sp,
-                color = colors.onSurfaceA,
+                color = colors.ink,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
         }
@@ -258,7 +255,7 @@ private fun DaysCounter(
             Text(
                 text = "${meetingStartText}부터 함께했어요 📅",
                 fontSize = 13.sp,
-                color = colors.neutral,
+                color = colors.inkMuted,
             )
         }
     }
@@ -284,7 +281,7 @@ private fun NextBroadcastCard(
                     Text(
                         text = "다음 방송 예정",
                         fontSize = 13.sp,
-                        color = colors.neutral,
+                        color = colors.inkMuted,
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -293,20 +290,20 @@ private fun NextBroadcastCard(
                         text = "${nextBroadcast.dayText} ${nextBroadcast.timeText}",
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = colors.onSurfaceA,
+                        color = colors.ink,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = nextBroadcast.title,
                         fontSize = 13.sp,
-                        color = colors.onSurfaceB,
+                        color = colors.ink,
                     )
                 } else {
                     Text(
                         text = "예정된 방송이 없어요",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.neutral,
+                        color = colors.inkMuted,
                     )
                 }
             }
@@ -334,14 +331,14 @@ private fun DDayCard(
                 text = dday.title,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.onSurfaceA,
+                color = colors.ink,
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = dday.dateText,
             fontSize = 12.sp,
-            color = colors.neutral,
+            color = colors.inkMuted,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.Bottom) {
@@ -352,8 +349,8 @@ private fun DDayCard(
                 color = colors.primary,
                 modifier = Modifier.weight(1f),
             )
-            Image(
-                painter = painterResource(id = dday.imageRes),
+            AsyncImage(
+                model = dday.imageUrl,
                 contentDescription = null,
                 modifier = Modifier.size(52.dp),
             )
@@ -372,8 +369,8 @@ fun HomeContentPreview() {
                 nextBroadcast = NextBroadcastUi("오늘", "오후 8:00", "미야의 저녁 수다 방송 ♥"),
                 broadcastAlarmEnabled = true,
                 ddays = listOf(
-                    HomeDDayUi("🎂", "미야 생일", "2025.08.15 (금)", 32, R.drawable.img_dday_birthday),
-                    HomeDDayUi("🎤", "3D 라이브", "2025.09.21 (일)", 69, R.drawable.img_dday_live),
+                    HomeDDayUi("🎂", "미야 생일", "2025.08.15 (금)", 32, null),
+                    HomeDDayUi("🎤", "3D 라이브", "2025.09.21 (일)", 69, null),
                 ),
             ),
         )

@@ -159,20 +159,20 @@ private fun DndWindowRow(window: DndWindow, onChange: (DndWindow) -> Unit) {
     var editingStart by remember { mutableStateOf(false) }
     var editingEnd by remember { mutableStateOf(false) }
 
-    Card(colors = CardDefaults.cardColors(containerColor = colors.surfaceA), shape = RoundedCornerShape(12.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = colors.surface), shape = RoundedCornerShape(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = DayLabels[window.dayOfWeek - 1],
-                color = colors.onSurfaceA,
+                color = colors.ink,
                 modifier = Modifier.padding(end = 12.dp),
             )
             TextButton(onClick = { editingStart = true }, enabled = window.enabled) {
                 Text("%02d:%02d".format(window.startMinute / 60, window.startMinute % 60), color = colors.primary)
             }
-            Text("~", color = colors.onSurfaceA.copy(alpha = 0.5f))
+            Text("~", color = colors.ink.copy(alpha = 0.5f))
             TextButton(onClick = { editingEnd = true }, enabled = window.enabled) {
                 Text("%02d:%02d".format(window.endMinute / 60, window.endMinute % 60), color = colors.primary)
             }

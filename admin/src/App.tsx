@@ -1,0 +1,44 @@
+import { useEffect, useState } from 'react'
+import { onAuthStateChanged, type User } from 'firebase/auth'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { auth } from './firebase'
+import { LoginPage } from './auth/LoginPage'
+import { NavBar } from './components/NavBar'
+import { ThemeListPage } from './themes/ThemeListPage'
+import { ThemeEditPage } from './themes/ThemeEditPage'
+import { SchedulesPage } from './schedules/SchedulesPage'
+import { DDaysPage } from './ddays/DDaysPage'
+import './App.css'
+
+export default function App() {
+  const [user, setUser] = useState<User | null>(null)
+  const [checked, setChecked] = useState(false)
+
+  useEffect(() => {
+    return onAuthStateChanged(auth, (u) => {
+      setUser(u)
+      setChecked(true)
+    })
+  }, [])
+
+  if (!checked) return null
+  if (!user) return <LoginPage />
+
+  return (
+    <BrowserRouter>
+      <div className="app-shell">
+        <NavBar />
+        <main className="page-content">
+          <Routes>
+            <Route path="/" element={<Navigate to="/themes" replace />} />
+            <Route path="/themes" element={<ThemeListPage />} />
+            <Route path="/themes/:themeId" element={<ThemeEditPage />} />
+            <Route path="/themes/new" element={<ThemeEditPage />} />
+            <Route path="/schedules" element={<SchedulesPage />} />
+            <Route path="/ddays" element={<DDaysPage />} />
+          </Routes>
+        </main>
+      </div>
+    </BrowserRouter>
+  )
+}

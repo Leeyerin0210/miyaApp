@@ -4,10 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,14 +17,17 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -70,124 +75,148 @@ fun LoginScreenContent(
     onGoogleSignInClick: () -> Unit,
     onEmailSignInClick: () -> Unit = {},
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState) {
+        if (uiState is LoginState.Error) {
+            snackbarHostState.showSnackbar(uiState.message)
+        }
+    }
+
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MiyaTheme.colors.background),
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+                .background(MiyaTheme.colors.background),
         ) {
-            if (mainImageUrl != null) {
-                AsyncImage(
-                    model = mainImageUrl,
-                    contentDescription = "Miya",
-                    modifier = Modifier
-                        .size(120.dp)
-                        .clip(RoundedCornerShape(24.dp)),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                // 캐릭터 이미지 URL이 아직 없을 때(최초 실행, 캐시 없음)의 자리 표시자
+            // 히어로 영역: 화면 상단 대부분을 채우는 큰 이미지 (HomeScreen 히어로와 동일한 패턴)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                // 이미지가 아직 없을 때(최초 실행, 캐시 없음)도 항상 깔리는 베이스 레이어
                 Box(
                     modifier = Modifier
-                        .size(120.dp)
-                        .background(MiyaTheme.colors.surfaceA, shape = RoundedCornerShape(24.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "M",
-                        style = MaterialTheme.typography.displayLarge,
-                        fontSize = 64.sp,
-                        color = MiyaTheme.colors.primary,
+                        .fillMaxSize()
+                        .background(MiyaTheme.colors.primary),
+                )
+                if (mainImageUrl != null) {
+                    AsyncImage(
+                        model = mainImageUrl,
+                        contentDescription = "Miya",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
                     )
                 }
+                // 하단이 페이지 배경으로 자연스럽게 이어지는 그라데이션
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.Transparent,
+                                    0.6f to Color.Transparent,
+                                    1f to MiyaTheme.colors.background,
+                                ),
+                            ),
+                        ),
+                )
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
-
-            Text(
-                text = stringResource(id = R.string.login_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MiyaTheme.colors.onSurfaceA,
-                fontWeight = FontWeight.Bold,
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = stringResource(id = R.string.login_subtitle),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MiyaTheme.colors.onSurfaceA.copy(alpha = 0.7f),
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.height(48.dp))
-
-            when (uiState) {
-                is LoginState.Loading -> {
-                    CircularProgressIndicator(
-                        color = MiyaTheme.colors.primary,
-                        modifier = Modifier.size(48.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(text = "✦", color = MiyaTheme.colors.secondary, fontSize = 18.sp)
+                    Text(
+                        text = stringResource(id = R.string.login_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MiyaTheme.colors.ink,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
 
-                else -> {
-                    Button(
-                        onClick = onEmailSignInClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MiyaTheme.colors.primary,
-                            contentColor = MiyaTheme.colors.background,
-                        ),
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.login_button_email),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = stringResource(id = R.string.login_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MiyaTheme.colors.ink.copy(alpha = 0.65f),
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                when (uiState) {
+                    is LoginState.Loading -> {
+                        CircularProgressIndicator(
+                            color = MiyaTheme.colors.primary,
+                            modifier = Modifier.size(48.dp),
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    else -> {
+                        Button(
+                            onClick = onEmailSignInClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MiyaTheme.colors.primary,
+                                contentColor = MiyaTheme.colors.onPrimary,
+                            ),
+                        ) {
+                            Text(
+                                text = stringResource(id = R.string.login_button_email),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
 
-                    Button(
-                        onClick = onGoogleSignInClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MiyaTheme.colors.surfaceB,
-                            contentColor = MiyaTheme.colors.onSurfaceB,
-                        ),
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.login_button_google),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                    if (uiState is LoginState.Error) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = uiState.message,
-                            color = Color.Red,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center,
-                        )
+                        Button(
+                            onClick = onGoogleSignInClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MiyaTheme.colors.surfaceMuted,
+                                contentColor = MiyaTheme.colors.ink,
+                            ),
+                        ) {
+                            Text(
+                                text = stringResource(id = R.string.login_button_google),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(16.dp),
+        )
     }
 }
 

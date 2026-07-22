@@ -316,12 +316,12 @@ private fun AlarmTopBar(
             text = "알람",
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
-            color = colors.onSurfaceA,
+            color = colors.ink,
         )
         Icon(
             imageVector = Icons.Outlined.Settings,
             contentDescription = "설정",
-            tint = colors.onSurfaceA,
+            tint = colors.ink,
             modifier = Modifier
                 .size(26.dp)
                 .clickable(
@@ -352,13 +352,13 @@ private fun BroadcastAlarmCard(
                     text = "방송 알림",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colors.onSurfaceA,
+                    color = colors.ink,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "방송 시작 정각에 미야 목소리로 알려드려요",
                     fontSize = 12.sp,
-                    color = colors.neutral,
+                    color = colors.inkMuted,
                 )
             }
             Switch(
@@ -372,13 +372,13 @@ private fun BroadcastAlarmCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.surfaceB, RoundedCornerShape(16.dp))
+                    .background(colors.surfaceMuted, RoundedCornerShape(16.dp))
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column {
-                    Text(text = "다음 방송까지", fontSize = 11.sp, color = colors.neutral)
+                    Text(text = "다음 방송까지", fontSize = 11.sp, color = colors.inkMuted)
                     Text(
                         text = broadcast.countdownText,
                         fontSize = 16.sp,
@@ -393,13 +393,13 @@ private fun BroadcastAlarmCard(
                     Icon(
                         imageVector = Icons.Outlined.DateRange,
                         contentDescription = null,
-                        tint = colors.neutral,
+                        tint = colors.inkMuted,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = "${broadcast.dayText} ${broadcast.timeText}",
                         fontSize = 13.sp,
-                        color = colors.onSurfaceA,
+                        color = colors.ink,
                     )
                     if (broadcast.category != null) {
                         SoftBadge(text = broadcast.category.uppercase())
@@ -407,7 +407,7 @@ private fun BroadcastAlarmCard(
                 }
             }
         } else {
-            Text(text = "예정된 방송이 없어요", fontSize = 13.sp, color = colors.neutral)
+            Text(text = "예정된 방송이 없어요", fontSize = 13.sp, color = colors.inkMuted)
         }
     }
 }
@@ -431,7 +431,7 @@ private fun AlarmListHeader(
                 text = "내 알람",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = colors.onSurfaceA,
+                color = colors.ink,
             )
             SoftBadge(text = "${count}개")
         }
@@ -439,7 +439,7 @@ private fun AlarmListHeader(
             Icon(
                 imageVector = Icons.Outlined.Search,
                 contentDescription = "검색",
-                tint = if (isSearching) colors.primary else colors.onSurfaceA,
+                tint = if (isSearching) colors.primary else colors.ink,
                 modifier = Modifier
                     .size(22.dp)
                     .clickable(
@@ -463,7 +463,7 @@ private fun DndRow(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceB,
+        color = colors.surfaceMuted,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -477,17 +477,17 @@ private fun DndRow(
                 Icon(
                     imageVector = Icons.Outlined.Notifications,
                     contentDescription = null,
-                    tint = colors.onSurfaceA,
+                    tint = colors.ink,
                     modifier = Modifier.size(18.dp),
                 )
-                Text(text = "방해 금지 시간 설정", fontSize = 13.sp, color = colors.onSurfaceA)
+                Text(text = "방해 금지 시간 설정", fontSize = 13.sp, color = colors.ink)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(text = summaryText, fontSize = 13.sp, color = colors.neutral)
+                Text(text = summaryText, fontSize = 13.sp, color = colors.inkMuted)
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = colors.neutral,
+                    tint = colors.inkMuted,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -512,7 +512,7 @@ private fun AlarmEmptyState(
         Icon(
             imageVector = Icons.Outlined.Notifications,
             contentDescription = null,
-            tint = colors.neutral.copy(alpha = 0.5f),
+            tint = colors.inkMuted.copy(alpha = 0.5f),
             modifier = Modifier.size(48.dp),
         )
         Spacer(modifier = Modifier.height(12.dp))
@@ -520,14 +520,14 @@ private fun AlarmEmptyState(
             text = if (isSearchResult) "일치하는 알람이 없어요" else "아직 등록된 알람이 없어요",
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
-            color = colors.onSurfaceA,
+            color = colors.ink,
         )
         if (!isSearchResult) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "첫 알람을 만들어 미야와 하루를 시작해보세요",
                 fontSize = 13.sp,
-                color = colors.neutral,
+                color = colors.inkMuted,
             )
             Spacer(modifier = Modifier.height(20.dp))
             SoftPillButton(text = "알람 추가하기", onClick = onAddClick, icon = Icons.Default.Add)

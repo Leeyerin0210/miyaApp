@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -21,7 +23,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,16 +36,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nemuria.miya.R
+import com.nemuria.miya.ui.components.MiyaTextField
+import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 enum class EmailAuthMode { LOGIN, SIGN_UP, RESET_PASSWORD }
@@ -82,16 +88,32 @@ fun EmailAuthContent(
     var mode by remember { mutableStateOf(EmailAuthMode.LOGIN) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val colors = MiyaTheme.colors
 
     fun switchMode(newMode: EmailAuthMode) {
         mode = newMode
         onModeChanged()
     }
 
+    LaunchedEffect(uiState) {
+        if (uiState is EmailAuthState.Error) {
+            snackbarHostState.showSnackbar(uiState.message)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MiyaTheme.colors.background),
+            .background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0f to colors.primary.copy(alpha = 0.14f),
+                        0.4f to colors.background,
+                        1f to colors.background,
+                    ),
+                ),
+            ),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
@@ -99,18 +121,25 @@ fun EmailAuthContent(
                     .statusBarsPadding()
                     .padding(16.dp),
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "뒤로",
-                    tint = MiyaTheme.colors.onSurfaceA,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onBack,
-                        ),
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = colors.surface,
+                    shadowElevation = 1.dp,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "뒤로",
+                        tint = colors.ink,
+                        modifier = Modifier
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onBack,
+                            )
+                            .padding(10.dp)
+                            .size(20.dp),
+                    )
+                }
             }
 
             Column(
@@ -120,103 +149,104 @@ fun EmailAuthContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(
-                    text = when (mode) {
-                        EmailAuthMode.LOGIN -> stringResource(id = R.string.email_auth_login_title)
-                        EmailAuthMode.SIGN_UP -> stringResource(id = R.string.email_auth_signup_title)
-                        EmailAuthMode.RESET_PASSWORD -> stringResource(id = R.string.email_auth_reset_title)
-                    },
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MiyaTheme.colors.onSurfaceA,
-                    fontWeight = FontWeight.Bold,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(text = "✦", color = colors.secondary, fontSize = 18.sp)
+                    Text(
+                        text = when (mode) {
+                            EmailAuthMode.LOGIN -> stringResource(id = R.string.email_auth_login_title)
+                            EmailAuthMode.SIGN_UP -> stringResource(id = R.string.email_auth_signup_title)
+                            EmailAuthMode.RESET_PASSWORD -> stringResource(id = R.string.email_auth_reset_title)
+                        },
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = colors.ink,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(32.dp))
 
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text(stringResource(id = R.string.email_hint)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-
-                if (mode != EmailAuthMode.RESET_PASSWORD) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text(stringResource(id = R.string.password_hint)) },
+                SoftCard(modifier = Modifier.fillMaxWidth(), contentPadding = 20.dp) {
+                    MiyaTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = stringResource(id = R.string.email_hint),
+                        keyboardType = KeyboardType.Email,
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
                     )
-                }
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                if (uiState is EmailAuthState.PasswordResetSent && mode == EmailAuthMode.RESET_PASSWORD) {
-                    Text(
-                        text = stringResource(id = R.string.email_auth_reset_sent),
-                        color = MiyaTheme.colors.primary,
-                        style = MaterialTheme.typography.bodyLarge,
-                        textAlign = TextAlign.Center,
-                    )
-                } else if (uiState is EmailAuthState.Loading) {
-                    CircularProgressIndicator(
-                        color = MiyaTheme.colors.primary,
-                        modifier = Modifier.size(40.dp),
-                    )
-                } else {
-                    val canSubmit = email.isNotBlank() &&
-                        (mode == EmailAuthMode.RESET_PASSWORD || password.isNotBlank())
-                    Button(
-                        onClick = {
-                            when (mode) {
-                                EmailAuthMode.LOGIN -> onSignIn(email, password)
-                                EmailAuthMode.SIGN_UP -> onSignUp(email, password)
-                                EmailAuthMode.RESET_PASSWORD -> onSendPasswordReset(email)
-                            }
-                        },
-                        enabled = canSubmit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MiyaTheme.colors.primary,
-                            contentColor = MiyaTheme.colors.background,
-                        ),
-                    ) {
-                        Text(
-                            text = when (mode) {
-                                EmailAuthMode.LOGIN -> stringResource(id = R.string.email_auth_login_button)
-                                EmailAuthMode.SIGN_UP -> stringResource(id = R.string.email_auth_signup_button)
-                                EmailAuthMode.RESET_PASSWORD -> stringResource(id = R.string.email_auth_reset_button)
-                            },
-                            fontWeight = FontWeight.SemiBold,
+                    if (mode != EmailAuthMode.RESET_PASSWORD) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        MiyaTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = stringResource(id = R.string.password_hint),
+                            isPassword = true,
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    if (uiState is EmailAuthState.PasswordResetSent && mode == EmailAuthMode.RESET_PASSWORD) {
+                        Text(
+                            text = stringResource(id = R.string.email_auth_reset_sent),
+                            color = colors.primary,
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else if (uiState is EmailAuthState.Loading) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(
+                                color = colors.primary,
+                                modifier = Modifier.size(36.dp),
+                            )
+                        }
+                    } else {
+                        val canSubmit = email.isNotBlank() &&
+                            (mode == EmailAuthMode.RESET_PASSWORD || password.isNotBlank())
+                        Button(
+                            onClick = {
+                                when (mode) {
+                                    EmailAuthMode.LOGIN -> onSignIn(email, password)
+                                    EmailAuthMode.SIGN_UP -> onSignUp(email, password)
+                                    EmailAuthMode.RESET_PASSWORD -> onSendPasswordReset(email)
+                                }
+                            },
+                            enabled = canSubmit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary,
+                            ),
+                        ) {
+                            Text(
+                                text = when (mode) {
+                                    EmailAuthMode.LOGIN -> stringResource(id = R.string.email_auth_login_button)
+                                    EmailAuthMode.SIGN_UP -> stringResource(id = R.string.email_auth_signup_button)
+                                    EmailAuthMode.RESET_PASSWORD -> stringResource(id = R.string.email_auth_reset_button)
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
 
-                if (uiState is EmailAuthState.Error) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = uiState.message,
-                        color = Color.Red,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 when (mode) {
                     EmailAuthMode.LOGIN -> {
                         Text(
                             text = stringResource(id = R.string.email_auth_forgot_password),
-                            color = MiyaTheme.colors.onSurfaceA.copy(alpha = 0.7f),
-                            fontSize = 13.sp,
+                            color = colors.ink.copy(alpha = 0.6f),
+                            style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -227,8 +257,9 @@ fun EmailAuthContent(
                         )
                         Text(
                             text = stringResource(id = R.string.email_auth_go_to_signup),
-                            color = MiyaTheme.colors.onSurfaceA.copy(alpha = 0.7f),
-                            fontSize = 13.sp,
+                            color = colors.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -242,8 +273,9 @@ fun EmailAuthContent(
                     EmailAuthMode.SIGN_UP -> {
                         Text(
                             text = stringResource(id = R.string.email_auth_go_to_login),
-                            color = MiyaTheme.colors.onSurfaceA.copy(alpha = 0.7f),
-                            fontSize = 13.sp,
+                            color = colors.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -257,8 +289,9 @@ fun EmailAuthContent(
                     EmailAuthMode.RESET_PASSWORD -> {
                         Text(
                             text = stringResource(id = R.string.email_auth_back_to_login),
-                            color = MiyaTheme.colors.onSurfaceA.copy(alpha = 0.7f),
-                            fontSize = 13.sp,
+                            color = colors.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -271,6 +304,13 @@ fun EmailAuthContent(
                 }
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp),
+        )
     }
 }
 

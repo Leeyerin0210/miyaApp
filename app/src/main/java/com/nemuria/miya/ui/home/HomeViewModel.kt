@@ -2,8 +2,10 @@ package com.nemuria.miya.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nemuria.miya.domain.model.DDay
 import com.nemuria.miya.domain.model.StreamSchedule
 import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
+import com.nemuria.miya.domain.repository.DDayRepository
 import com.nemuria.miya.domain.repository.ScheduleRepository
 import com.nemuria.miya.ui.theme.ThemeManager
 import com.nemuria.miya.util.BroadcastAlarmScheduler
@@ -33,7 +35,7 @@ data class HomeDDayUi(
     val title: String,
     val dateText: String, // "2025.08.15 (금)"
     val daysLeft: Long,
-    val imageRes: Int,
+    val imageUrl: String?,
 )
 
 data class HomeUiState(
@@ -52,6 +54,7 @@ class HomeViewModel @Inject constructor(
     private val scheduleRepository: ScheduleRepository,
     private val broadcastSettingsRepository: BroadcastSettingsRepository,
     private val broadcastAlarmScheduler: BroadcastAlarmScheduler,
+    private val ddayRepository: DDayRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -65,14 +68,21 @@ class HomeViewModel @Inject constructor(
             }
         }
 
-        // 함께한 날 / D-DAY (로컬 고정값, 추후 서버 연동)
+        // 함께한 날 (로컬 고정값)
         val today: LocalDate = dateTimeProvider.nowLocalDate()
         _uiState.update {
             it.copy(
                 daysSinceMeeting = DDayCalculator.getDaysSince(HomeDefaults.MEETING_START_DATE, today),
                 meetingStartText = HomeDefaults.MEETING_START_DATE.format(DateTimeFormatter.ofPattern("yyyy.MM.dd")),
-                ddays = HomeDefaults.DDAYS.mapNotNull { dday -> dday.toUi(today) },
             )
+        }
+
+        // D-DAY 카드 목록 (Firestore ddays 컬렉션)
+        viewModelScope.launch {
+            ddayRepository.getDDays().collectLatest { ddays ->
+                val now = dateTimeProvider.nowLocalDate()
+                _uiState.update { it.copy(ddays = ddays.mapNotNull { d -> d.toUi(now) }) }
+            }
         }
 
         // 다음 방송 + 방송 알림 전역 설정
@@ -107,7 +117,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private fun HomeDDay.toUi(today: LocalDate): HomeDDayUi? {
+    private fun DDay.toUi(today: LocalDate): HomeDDayUi? {
         val daysLeft = if (repeatsYearly) {
             DDayCalculator.getDaysUntil(date, today)
         } else {
@@ -119,7 +129,7 @@ class HomeViewModel @Inject constructor(
             title = title,
             dateText = "${date.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} (${date.dayOfWeek.koreanShort()})",
             daysLeft = daysLeft,
-            imageRes = imageRes,
+            imageUrl = imageUrl,
         )
     }
 

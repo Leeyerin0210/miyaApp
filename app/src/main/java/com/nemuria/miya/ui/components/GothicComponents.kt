@@ -78,7 +78,7 @@ fun GothicCard(
         ),
         shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(
-            containerColor = colors.surfaceA,
+            containerColor = colors.surface,
         ),
         // 테두리 두께를 살짝 늘리고, Primary 색상을 은은하게 섞어 검은 배경에서도 경계를 명확히 함
         border = BorderStroke(0.8.dp, colors.primary.copy(alpha = 0.4f)),

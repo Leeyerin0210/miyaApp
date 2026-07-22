@@ -44,21 +44,14 @@ enum class MiyaFontType {
     DEFAULT,
 }
 
-data class ThemeModeColors(
-    val backgroundHex: String,
-    val surfaceAHex: String,
-    val onSurfaceAHex: String,
-    val surfaceBHex: String,
-    val onSurfaceBHex: String,
-    val neutralHex: String = "#9A9A9A",
-)
-
+/**
+ * 테마가 정하는 것은 강조색뿐이다. 바탕·글자색은 앱 고정 상수이고
+ * 나머지 슬롯은 강조색에서 파생된다 — ui/theme/MiyaColors.kt 참고.
+ */
 data class StreamerTheme(
-    val primaryHex: String,
-    val secondaryHex: String,
-    val light: ThemeModeColors,
-    val dark: ThemeModeColors,
-    val fontType: MiyaFontType = MiyaFontType.GOTHIC,
+    val primaryLightHex: String,
+    val primaryDarkHex: String,
+    val fontType: MiyaFontType = MiyaFontType.DEFAULT,
     val mainImageUrl: String? = null,
 )
 
@@ -95,4 +88,14 @@ data class VoiceAsset(
     val name: String,
     val audioUrl: String,
     val isDownloaded: Boolean = false,
+)
+
+data class DDay(
+    val id: String = "",
+    val emoji: String,
+    val title: String,
+    val date: java.time.LocalDate,
+    val repeatsYearly: Boolean,
+    val imageUrl: String? = null,
+    val order: Int = 0,
 )

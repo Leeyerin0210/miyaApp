@@ -1,5 +1,6 @@
 package com.nemuria.miya.data.repository
 
+import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -10,6 +11,7 @@ import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.ThemeUnlockMethod
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.domain.repository.ThemeRepository
+import com.nemuria.miya.ui.theme.DefaultPrimaryLightHex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,7 +38,10 @@ class ThemeRepositoryImpl @Inject constructor(
                         id = doc.id,
                         name = doc.getString("name") ?: "미야",
                         imageUrl = doc.getString("mainImage"),
-                        primaryHex = doc.getString("primary") ?: "#C5A059",
+                        // 구 스키마(primary 단일 필드) 문서도 그대로 읽힌다.
+                        primaryHex = doc.getString("primaryLight")
+                            ?: doc.getString("primary")
+                            ?: DefaultPrimaryLightHex,
                         isDefault = doc.getBoolean("isDefault") ?: false,
                         unlockMethod = if (doc.getString("unlockMethod") == "code") {
                             ThemeUnlockMethod.CODE
@@ -49,18 +54,15 @@ class ThemeRepositoryImpl @Inject constructor(
         }
         .shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
-    private val unlockedIdsShared: Flow<Set<String>> by lazy {
-        val uid = firebaseAuth.currentUser?.uid
-            ?: return@lazy flowOf(emptySet())
-
-        firestore.collection("users").document(uid)
-            .snapshots()
-            .map { doc ->
-                @Suppress("UNCHECKED_CAST")
-                ((doc.get("unlockedThemeIds") as? List<String>) ?: emptyList()).toSet()
-            }
-            .shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
-    }
+    private val unlockedIdsShared: Flow<Set<String>> =
+        unlockedIdsFlow(firebaseAuth.uidFlow()) { uid ->
+            firestore.collection("users").document(uid)
+                .snapshots()
+                .map { doc ->
+                    @Suppress("UNCHECKED_CAST")
+                    ((doc.get("unlockedThemeIds") as? List<String>) ?: emptyList()).toSet()
+                }
+        }.shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     /** 기본 테마는 항상 개방된 것으로 취급. */
     private fun isUnlocked(theme: Theme, unlockedIds: Set<String>): Boolean =
@@ -97,15 +99,20 @@ class ThemeRepositoryImpl @Inject constructor(
                     }
             }
 
-    override suspend fun unlockTheme(themeId: String) {
-        val uid = firebaseAuth.currentUser?.uid ?: return
-        try {
+    override suspend fun unlockTheme(themeId: String): Result<Unit> {
+        val uid = firebaseAuth.currentUser?.uid
+            ?: return Result.failure(IllegalStateException("로그인이 필요합니다."))
+        return try {
             firestore.collection("users").document(uid).set(
                 hashMapOf("unlockedThemeIds" to FieldValue.arrayUnion(themeId)),
                 SetOptions.merge(),
             ).await()
+            Result.success(Unit)
         } catch (e: Exception) {
-            // 상위(ViewModel)에서 재시도/알림 처리
+            // 예전에는 여기서 조용히 삼켜서, 개방이 실패해도 화면이 아무 반응 없이
+            // 그대로 있었다. 원인 추적도 불가능했다. 이제는 위로 올려 보여준다.
+            Log.e(TAG, "언락 쓰기 실패 — users/$uid += $themeId", e)
+            Result.failure(e)
         }
     }
 
@@ -130,7 +137,9 @@ class ThemeRepositoryImpl @Inject constructor(
                     id = themeId,
                     name = themeDoc.getString("name") ?: "미야",
                     imageUrl = themeDoc.getString("mainImage"),
-                    primaryHex = themeDoc.getString("primary") ?: "#C5A059",
+                    primaryHex = themeDoc.getString("primaryLight")
+                        ?: themeDoc.getString("primary")
+                        ?: DefaultPrimaryLightHex,
                     isDefault = themeDoc.getBoolean("isDefault") ?: false,
                     unlockMethod = ThemeUnlockMethod.CODE,
                     isUnlocked = true,
@@ -139,5 +148,9 @@ class ThemeRepositoryImpl @Inject constructor(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private companion object {
+        const val TAG = "ThemeRepository"
     }
 }
