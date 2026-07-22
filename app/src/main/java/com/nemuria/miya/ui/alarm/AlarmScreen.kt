@@ -91,19 +91,8 @@ fun AlarmScreen(
     val dndSummaryText by viewModel.dndSummaryText.collectAsState()
     val context = LocalContext.current
 
-    // Android 14+: USE_FULL_SCREEN_INTENT 권한 미허용 시 설정 화면으로 안내
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (!nm.canUseFullScreenIntent()) {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                    Uri.parse("package:${context.packageName}"),
-                )
-                context.startActivity(intent)
-            }
-        }
-    }
+    // 권한 확인은 AlarmPermissionGate가 앱 진입 시점에 일괄 처리한다.
+    // 예전에는 여기서 설명 없이 시스템 설정으로 튕겨냈다.
 
     LaunchedEffect(editingAlarm) {
         onEditingStateChange(editingAlarm != null)
