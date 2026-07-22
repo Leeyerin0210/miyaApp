@@ -43,6 +43,7 @@ class AlarmService : Service() {
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var videoWatchdog: VideoPlaybackWatchdog? = null
 
     companion object {
         const val CHANNEL_ID = "alarm_channel"
@@ -51,6 +52,16 @@ class AlarmService : Service() {
         const val EXTRA_ALARM_ID = "ALARM_ID"
         const val EXTRA_ALARM_TITLE = "ALARM_TITLE"
         const val EXTRA_ALARM_VOICE = "ALARM_VOICE"
+        const val EXTRA_ALARM_VIDEO = "ALARM_VIDEO"
+
+        /** AlarmActivity가 영상 재생을 시작했음을 알린다 → 워치독 해제 */
+        const val ACTION_VIDEO_STARTED = "com.nemuria.miya.VIDEO_STARTED"
+
+        /** 영상을 재생할 수 없음을 알린다 → 즉시 알람음 폴백 */
+        const val ACTION_VIDEO_FAILED = "com.nemuria.miya.VIDEO_FAILED"
+
+        /** 이 시간 안에 재생 보고가 없으면 알람음으로 폴백한다. */
+        private const val VIDEO_WATCHDOG_MS = 5_000L
     }
 
     override fun onCreate() {
@@ -66,18 +77,40 @@ class AlarmService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP_ALARM) {
-            stopAlarm()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP_ALARM -> {
+                stopAlarm()
+                return START_NOT_STICKY
+            }
+            // 영상이 실제로 나오기 시작했다. 폴백을 취소한다.
+            ACTION_VIDEO_STARTED -> {
+                videoWatchdog?.onVideoStarted()
+                return START_NOT_STICKY
+            }
+            // 영상을 재생할 수 없다. 기다리지 않고 알람음으로 넘어간다.
+            ACTION_VIDEO_FAILED -> {
+                videoWatchdog?.onVideoFailed()
+                return START_NOT_STICKY
+            }
         }
 
         val alarmId = intent?.getIntExtra(EXTRA_ALARM_ID, -1) ?: -1
         val alarmTitle = intent?.getStringExtra(EXTRA_ALARM_TITLE) ?: ""
         val voiceId = intent?.getStringExtra(EXTRA_ALARM_VOICE) ?: ""
+        val videoId = intent?.getStringExtra(EXTRA_ALARM_VIDEO)
 
-        startForeground(NOTIFICATION_ID, buildNotification(alarmTitle, alarmId))
+        startForeground(NOTIFICATION_ID, buildNotification(alarmTitle, alarmId, videoId))
         startVibration()
-        requestAudioFocusAndPlay(voiceId)
+
+        if (!videoId.isNullOrBlank()) {
+            // 소리는 AlarmActivity가 영상과 함께 낸다. 여기서는 화면이 뜨는지만 감시한다.
+            requestAudioFocus()
+            videoWatchdog = VideoPlaybackWatchdog(serviceScope, VIDEO_WATCHDOG_MS) {
+                serviceScope.launch(Dispatchers.IO) { playSystemAlarmSound() }
+            }.also { it.start() }
+        } else {
+            requestAudioFocusAndPlay(voiceId)
+        }
 
         return START_NOT_STICKY
     }
@@ -86,6 +119,21 @@ class AlarmService : Service() {
      * 오디오 포커스를 요청한 후 보이스를 재생합니다.
      * 루팅된 기기면 시스템 기본 알람음으로 폴백합니다.
      */
+    private fun requestAudioFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build(),
+                )
+                .build()
+            audioFocusRequest = focusRequest
+            audioManager?.requestAudioFocus(focusRequest)
+        }
+    }
+
     private fun requestAudioFocusAndPlay(voiceId: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -214,6 +262,8 @@ class AlarmService : Service() {
     }
 
     private fun stopAlarm() {
+        videoWatchdog?.cancel()
+        videoWatchdog = null
         releaseMediaPlayer()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
@@ -231,7 +281,7 @@ class AlarmService : Service() {
         mediaPlayer = null
     }
 
-    private fun buildNotification(title: String, alarmId: Int): Notification {
+    private fun buildNotification(title: String, alarmId: Int, videoId: String?): Notification {
         val stopIntent = Intent(this, AlarmService::class.java).apply {
             action = ACTION_STOP_ALARM
         }
@@ -245,6 +295,7 @@ class AlarmService : Service() {
         val alarmActivityIntent = Intent(this, AlarmActivity::class.java).apply {
             putExtra(EXTRA_ALARM_ID, alarmId)
             putExtra(EXTRA_ALARM_TITLE, title)
+            putExtra(EXTRA_ALARM_VIDEO, videoId)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val fullScreenPendingIntent = PendingIntent.getActivity(
@@ -285,6 +336,8 @@ class AlarmService : Service() {
     }
 
     override fun onDestroy() {
+        videoWatchdog?.cancel()
+        videoWatchdog = null
         releaseMediaPlayer()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }

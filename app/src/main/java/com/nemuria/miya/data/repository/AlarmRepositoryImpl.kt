@@ -44,6 +44,7 @@ class AlarmRepositoryImpl
                 voiceId = voiceId,
                 label = label,
                 isOneTime = isOneTime,
+                videoId = videoId,
             )
 
         private fun MiyaAlarm.toEntity() =
@@ -57,5 +58,6 @@ class AlarmRepositoryImpl
                 voiceId = voiceId,
                 label = label,
                 isOneTime = isOneTime,
+                videoId = videoId,
             )
     }

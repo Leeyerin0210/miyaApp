@@ -5,11 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.MiyaAlarm
+import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.domain.repository.AlarmRepository
 import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
 import com.nemuria.miya.domain.repository.ScheduleRepository
 import com.nemuria.miya.domain.repository.ThemeRepository
+import com.nemuria.miya.domain.repository.VideoRepository
 import com.nemuria.miya.domain.repository.VoiceRepository
 import com.nemuria.miya.ui.home.HomeDefaults
 import com.nemuria.miya.util.AlarmScheduler
@@ -53,6 +55,7 @@ data class ThemeVoicesUi(
 class AlarmViewModel @Inject constructor(
     private val repository: AlarmRepository,
     private val voiceRepository: VoiceRepository,
+    private val videoRepository: VideoRepository,
     private val themeRepository: ThemeRepository,
     private val scheduler: AlarmScheduler,
     private val broadcastSettingsRepository: BroadcastSettingsRepository,
@@ -143,6 +146,40 @@ class AlarmViewModel @Inject constructor(
             .filter { it.voices.isNotEmpty() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** 개방된 테마의 영상 목록. 목소리와 달리 용량이 커서 미리 받지 않는다. */
+    val themeVideosMap: StateFlow<Map<Theme, List<VideoAsset>>> = combine(
+        themeRepository.getUnlockedThemes(),
+        videoRepository.getAllVideos(),
+    ) { themes, videos ->
+        themes.associateWith { theme -> videos.filter { it.themeId == theme.id } }
+            .filterValues { it.isNotEmpty() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    /** 영상 준비(다운로드+암호화) 중인 영상 id. null이면 진행 중인 작업 없음. */
+    private val _preparingVideoId = MutableStateFlow<String?>(null)
+    val preparingVideoId: StateFlow<String?> = _preparingVideoId.asStateFlow()
+
+    private val _videoError = MutableStateFlow<String?>(null)
+    val videoError: StateFlow<String?> = _videoError.asStateFlow()
+
+    /**
+     * 영상을 미리 받아 암호화해 둔다.
+     *
+     * 알람이 울리는 순간에 받으면 네트워크가 없거나 느릴 때 알람이 실패하므로,
+     * 저장 전에 반드시 끝내야 한다. 성공하면 true.
+     */
+    suspend fun prepareVideo(video: VideoAsset): Boolean {
+        if (videoRepository.isDownloaded(video.id)) return true
+        _preparingVideoId.value = video.id
+        _videoError.value = null
+        val result = videoRepository.downloadAndStoreVideo(video)
+        _preparingVideoId.value = null
+        result.onFailure { _videoError.value = it.message ?: "영상을 준비하지 못했습니다." }
+        return result.isSuccess
+    }
+
+    fun clearVideoError() { _videoError.value = null }
+
     private var mediaPlayer: MediaPlayer? = null
     private val _currentlyPlayingId = MutableStateFlow<String?>(null)
     val currentlyPlayingId: StateFlow<String?> = _currentlyPlayingId.asStateFlow()
@@ -229,6 +266,7 @@ class AlarmViewModel @Inject constructor(
         title: String?,
         repeatDays: Set<DayOfWeek>,
         date: LocalDate?,
+        videoId: String? = null,
     ) {
         val current = _editingAlarm.value ?: return
         viewModelScope.launch {
@@ -239,6 +277,8 @@ class AlarmViewModel @Inject constructor(
                 repeatDays = repeatDays,
                 date = date,
                 isEnabled = true,
+                // 목소리와 영상은 배타적이다.
+                videoId = videoId?.takeIf { it.isNotBlank() },
             )
             if (alarmToSave.id == 0) {
                 val newId = repository.insertAlarm(alarmToSave)

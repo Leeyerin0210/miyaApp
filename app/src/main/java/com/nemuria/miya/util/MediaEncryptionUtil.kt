@@ -13,7 +13,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * AES-256/GCM 기반 보이스 파일 암호화/복호화 유틸리티.
+ * AES-256/GCM 기반 미디어 파일(목소리·영상) 암호화/복호화 유틸리티.
  *
  * ## 보호 전략
  * - 암호화 키는 Android Keystore에 저장 → 앱 외부로 추출 불가
@@ -21,10 +21,18 @@ import javax.inject.Singleton
  * - AES-GCM은 무결성 검증을 포함하므로, 파일 위/변조 탐지 가능
  */
 @Singleton
-class VoiceEncryptionUtil @Inject constructor() {
+class MediaEncryptionUtil @Inject constructor() {
 
     companion object {
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+
+        /**
+         * 목소리 전용이던 시절의 별칭을 그대로 유지한다.
+         *
+         * 이 값을 바꾸면 Keystore에 새 키가 생성되고, 기존 별칭으로 암호화해 둔
+         * 모든 목소리 파일이 복호화 불가가 된다. 클래스 이름이 바뀌었다고
+         * 여기까지 따라 바꾸면 안 된다.
+         */
         private const val KEY_ALIAS = "miya_voice_key"
         private const val ALGORITHM = KeyProperties.KEY_ALGORITHM_AES
         private const val BLOCK_MODE = KeyProperties.BLOCK_MODE_GCM

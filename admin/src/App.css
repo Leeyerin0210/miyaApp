@@ -853,6 +853,14 @@
   max-width: 220px;
 }
 
+/* 영상은 폭을 묶어두지 않으면 행 전체를 밀어낸다. */
+.voice-row video {
+  max-height: 96px;
+  max-width: 220px;
+  border-radius: 6px;
+  background: #000;
+}
+
 .inline-form {
   display: flex;
   gap: 8px;

@@ -36,7 +36,10 @@ import com.nemuria.miya.ui.home.HomeScreen
 import com.nemuria.miya.ui.onboarding.CoachMarkOverlay
 import com.nemuria.miya.ui.onboarding.OnboardingStep
 import com.nemuria.miya.ui.onboarding.next
-import com.nemuria.miya.ui.permission.AlarmPermissionDialog
+import androidx.compose.ui.platform.LocalContext
+import com.nemuria.miya.ui.permission.AlarmPermissionGate
+import com.nemuria.miya.ui.permission.readAlarmPermissionState
+import com.nemuria.miya.ui.permission.shouldShowPermissionGate
 import com.nemuria.miya.ui.schedule.ScheduleScreen
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.ThemeManager
@@ -107,8 +110,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // 4단계: 권한 안내 (기존 AlarmPermissionDialog 재사용) — 온보딩 마지막 단계
-                var showPermissionDialog by remember { mutableStateOf(false) }
+                // 권한 게이트용 상태. 게이트 자신이 ON_RESUME마다 다시 읽고,
+                // 모두 허용되면 여기로 알려 게이트를 걷는다.
+                val context = LocalContext.current
+                var permissionState by remember { mutableStateOf(readAlarmPermissionState(context)) }
 
                 Box(
                     modifier = Modifier
@@ -201,35 +206,20 @@ class MainActivity : ComponentActivity() {
                                     currentScreen = "alarm"
                                 }
                                 onboardingStep = next
-                                if (next == null) showPermissionDialog = true
+                                if (next == null) completeOnboarding()
                             },
                             onSkip = {
                                 onboardingStep = null
-                                showPermissionDialog = true
+                                completeOnboarding()
                             },
                         )
                     }
 
-                    // 4. 온보딩 4단계: 권한 안내 다이얼로그 (온보딩 마지막 단계)
-                    // 시스템 설정에서 돌아오면(onResume) 다이얼로그 자동 닫고 온보딩 종료
-                    if (showPermissionDialog) {
-                        val lifecycleOwner = LocalLifecycleOwner.current
-                        DisposableEffect(lifecycleOwner) {
-                            val observer = LifecycleEventObserver { _, event ->
-                                if (event == Lifecycle.Event.ON_RESUME) {
-                                    showPermissionDialog = false
-                                    completeOnboarding()
-                                }
-                            }
-                            lifecycleOwner.lifecycle.addObserver(observer)
-                            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-                        }
-
-                        AlarmPermissionDialog(
-                            onDismiss = {
-                                showPermissionDialog = false
-                                completeOnboarding()
-                            },
+                    // 4. 권한 게이트 (최상단) — 알람 권한이 모두 허용될 때까지 앱 본체를 덮는다.
+                    // 온보딩 완료 여부와 무관하게, 권한 상태에서 직접 파생된다.
+                    if (shouldShowPermissionGate(permissionState, currentScreen)) {
+                        AlarmPermissionGate(
+                            onAllGranted = { permissionState = readAlarmPermissionState(context) },
                         )
                     }
                 }

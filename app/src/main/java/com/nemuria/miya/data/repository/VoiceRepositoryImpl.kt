@@ -6,7 +6,7 @@ import com.google.firebase.firestore.snapshots
 import com.nemuria.miya.di.ApplicationScope
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.domain.repository.VoiceRepository
-import com.nemuria.miya.util.VoiceEncryptionUtil
+import com.nemuria.miya.util.MediaEncryptionUtil
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +21,7 @@ import javax.inject.Inject
 
 class VoiceRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val encryptionUtil: VoiceEncryptionUtil,
+    private val encryptionUtil: MediaEncryptionUtil,
     private val firestore: FirebaseFirestore,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : VoiceRepository {

@@ -18,6 +18,8 @@ data class AlarmEntity(
     val voiceId: String,
     val label: String?,
     val isOneTime: Boolean,
+    /** null이 아니면 영상 알람 */
+    val videoId: String? = null,
 )
 
 @Entity(tableName = "ddays")

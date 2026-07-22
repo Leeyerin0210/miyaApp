@@ -12,7 +12,9 @@ import {
   where,
 } from 'firebase/firestore'
 import { db } from '../firebase'
+import { deleteStorageFileIfUnused } from '../storageCleanup'
 import { ImageUploader } from '../components/ImageUploader'
+import { VideoUploader } from '../components/VideoUploader'
 import { ColorPickerField } from '../components/ColorPickerField'
 import { useToast } from '../components/Toast'
 import { ThemePreview } from './ThemePreview'
@@ -25,6 +27,14 @@ interface VoiceDoc {
   audioUrl: string
 }
 
+interface VideoDoc {
+  id: string
+  themeId: string
+  name: string
+  videoUrl: string
+  durationSec: number
+}
+
 export function ThemeEditPage() {
   const { themeId } = useParams()
   const isNew = !themeId
@@ -32,6 +42,8 @@ export function ThemeEditPage() {
   const { toast, showToast } = useToast()
   const [theme, setTheme] = useState<Omit<ThemeDoc, 'id'>>(EMPTY_THEME)
   const [voices, setVoices] = useState<VoiceDoc[]>([])
+  const [videos, setVideos] = useState<VideoDoc[]>([])
+  const [newVideoName, setNewVideoName] = useState('')
   const [newVoiceName, setNewVoiceName] = useState('')
   const [newCode, setNewCode] = useState('')
   const [saving, setSaving] = useState(false)
@@ -44,6 +56,10 @@ export function ThemeEditPage() {
     const q = query(collection(db, 'voices'), where('themeId', '==', themeId))
     getDocs(q).then((snap) => {
       setVoices(snap.docs.map((d) => ({ id: d.id, ...d.data() } as VoiceDoc)))
+    })
+    const vq = query(collection(db, 'videos'), where('themeId', '==', themeId))
+    getDocs(vq).then((snap) => {
+      setVideos(snap.docs.map((d) => ({ id: d.id, ...d.data() } as VideoDoc)))
     })
   }, [themeId])
 
@@ -66,6 +82,7 @@ export function ThemeEditPage() {
     if (!themeId) return
     if (!confirm('이 테마를 삭제할까요? 되돌릴 수 없습니다.')) return
     await deleteDoc(doc(db, 'themes', themeId))
+    await deleteStorageFileIfUnused(theme.mainImage)
     navigate('/themes')
   }
 
@@ -83,15 +100,55 @@ export function ThemeEditPage() {
   }
 
   async function handleVoiceAudioUploaded(voiceId: string, url: string) {
+    const previousUrl = voices.find((v) => v.id === voiceId)?.audioUrl
     await setDoc(doc(db, 'voices', voiceId), { audioUrl: url }, { merge: true })
+    await deleteStorageFileIfUnused(previousUrl, url)
     setVoices((prev) => prev.map((v) => (v.id === voiceId ? { ...v, audioUrl: url } : v)))
     showToast('오디오를 올렸습니다')
   }
 
   async function handleDeleteVoice(voiceId: string) {
     if (!confirm('이 목소리를 삭제할까요?')) return
+    const audioUrl = voices.find((v) => v.id === voiceId)?.audioUrl
     await deleteDoc(doc(db, 'voices', voiceId))
+    await deleteStorageFileIfUnused(audioUrl)
     setVoices((prev) => prev.filter((v) => v.id !== voiceId))
+  }
+
+  async function refreshVideos() {
+    if (!themeId) return
+    const snap = await getDocs(query(collection(db, 'videos'), where('themeId', '==', themeId)))
+    setVideos(snap.docs.map((d) => ({ id: d.id, ...d.data() } as VideoDoc)))
+  }
+
+  async function handleAddVideo() {
+    if (!themeId || !newVideoName.trim()) return
+    await addDoc(collection(db, 'videos'), {
+      themeId,
+      name: newVideoName.trim(),
+      videoUrl: '',
+      durationSec: 0,
+    })
+    setNewVideoName('')
+    await refreshVideos()
+  }
+
+  async function handleVideoUploaded(videoId: string, url: string, durationSec: number) {
+    const previousUrl = videos.find((v) => v.id === videoId)?.videoUrl
+    await setDoc(doc(db, 'videos', videoId), { videoUrl: url, durationSec }, { merge: true })
+    await deleteStorageFileIfUnused(previousUrl, url)
+    setVideos((prev) =>
+      prev.map((v) => (v.id === videoId ? { ...v, videoUrl: url, durationSec } : v)),
+    )
+    showToast('영상을 올렸습니다')
+  }
+
+  async function handleDeleteVideo(videoId: string) {
+    if (!confirm('이 영상을 삭제할까요?')) return
+    const videoUrl = videos.find((v) => v.id === videoId)?.videoUrl
+    await deleteDoc(doc(db, 'videos', videoId))
+    await deleteStorageFileIfUnused(videoUrl)
+    setVideos((prev) => prev.filter((v) => v.id !== videoId))
   }
 
   async function handleIssueCode() {
@@ -230,16 +287,14 @@ export function ThemeEditPage() {
                 {voices.map((voice) => (
                   <div key={voice.id} className="voice-row">
                     <span className="voice-name">{voice.name}</span>
-                    {voice.audioUrl ? (
-                      <audio controls src={voice.audioUrl} />
-                    ) : (
-                      <ImageUploader
-                        storagePath={`voices/${voice.id}/audio`}
-                        onUploaded={(url) => handleVoiceAudioUploaded(voice.id, url)}
-                        accept="audio/*"
-                        label="오디오 올리기"
-                      />
-                    )}
+                    {voice.audioUrl && <audio controls src={voice.audioUrl} />}
+                    <ImageUploader
+                      storagePath={`voices/${voice.id}/audio`}
+                      currentUrl={voice.audioUrl}
+                      onUploaded={(url) => handleVoiceAudioUploaded(voice.id, url)}
+                      accept="audio/*"
+                      label="오디오 올리기"
+                    />
                     <button className="btn btn--danger btn--sm" onClick={() => handleDeleteVoice(voice.id)}>
                       삭제
                     </button>
@@ -256,6 +311,52 @@ export function ThemeEditPage() {
               />
               <button className="btn" onClick={handleAddVoice} disabled={!newVoiceName.trim()}>
                 목소리 추가
+              </button>
+            </div>
+          </section>
+
+          <section style={{ marginTop: 36 }}>
+            <div className="section-head">
+              <h2>알람 영상</h2>
+              <span className="mono">{videos.length}</span>
+            </div>
+            {videos.length === 0 ? (
+              <div className="empty">
+                <strong>등록된 영상이 없습니다</strong>
+                <span>알람이 울릴 때 전체화면으로 재생됩니다. 최대 30초 · 20MB.</span>
+              </div>
+            ) : (
+              <div className="log">
+                {videos.map((video) => (
+                  <div key={video.id} className="voice-row">
+                    <span className="voice-name">{video.name}</span>
+                    {video.videoUrl && (
+                      <>
+                        <video controls src={video.videoUrl} />
+                        <span className="mono">{video.durationSec}초</span>
+                      </>
+                    )}
+                    <VideoUploader
+                      storagePath={`videos/${video.id}/source`}
+                      currentUrl={video.videoUrl}
+                      onUploaded={(url, dur) => handleVideoUploaded(video.id, url, dur)}
+                    />
+                    <button className="btn btn--danger btn--sm" onClick={() => handleDeleteVideo(video.id)}>
+                      삭제
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="inline-form" style={{ marginTop: 12 }}>
+              <input
+                className="input"
+                placeholder="새 영상 이름"
+                value={newVideoName}
+                onChange={(e) => setNewVideoName(e.target.value)}
+              />
+              <button className="btn" onClick={handleAddVideo} disabled={!newVideoName.trim()}>
+                영상 추가
               </button>
             </div>
           </section>

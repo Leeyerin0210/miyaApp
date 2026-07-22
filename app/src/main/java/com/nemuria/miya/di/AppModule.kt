@@ -4,11 +4,13 @@ import com.nemuria.miya.data.repository.AlarmRepositoryImpl
 import com.nemuria.miya.data.repository.DDayRepositoryImpl
 import com.nemuria.miya.data.repository.ScheduleRepositoryImpl
 import com.nemuria.miya.data.repository.ThemeRepositoryImpl
+import com.nemuria.miya.data.repository.VideoRepositoryImpl
 import com.nemuria.miya.data.repository.VoiceRepositoryImpl
 import com.nemuria.miya.domain.repository.AlarmRepository
 import com.nemuria.miya.domain.repository.DDayRepository
 import com.nemuria.miya.domain.repository.ScheduleRepository
 import com.nemuria.miya.domain.repository.ThemeRepository
+import com.nemuria.miya.domain.repository.VideoRepository
 import com.nemuria.miya.domain.repository.VoiceRepository
 import com.nemuria.miya.util.DateTimeProvider
 import com.nemuria.miya.util.DefaultDateTimeProvider
@@ -60,6 +62,12 @@ abstract class RepositoryModule {
     abstract fun bindVoiceRepository(
         voiceRepositoryImpl: VoiceRepositoryImpl,
     ): VoiceRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindVideoRepository(
+        videoRepositoryImpl: VideoRepositoryImpl,
+    ): VideoRepository
 
     @Binds
     @Singleton
