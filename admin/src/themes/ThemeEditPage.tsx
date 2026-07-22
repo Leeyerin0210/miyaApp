@@ -277,16 +277,14 @@ export function ThemeEditPage() {
                 {voices.map((voice) => (
                   <div key={voice.id} className="voice-row">
                     <span className="voice-name">{voice.name}</span>
-                    {voice.audioUrl ? (
-                      <audio controls src={voice.audioUrl} />
-                    ) : (
-                      <ImageUploader
-                        storagePath={`voices/${voice.id}/audio`}
-                        onUploaded={(url) => handleVoiceAudioUploaded(voice.id, url)}
-                        accept="audio/*"
-                        label="오디오 올리기"
-                      />
-                    )}
+                    {voice.audioUrl && <audio controls src={voice.audioUrl} />}
+                    <ImageUploader
+                      storagePath={`voices/${voice.id}/audio`}
+                      currentUrl={voice.audioUrl}
+                      onUploaded={(url) => handleVoiceAudioUploaded(voice.id, url)}
+                      accept="audio/*"
+                      label="오디오 올리기"
+                    />
                     <button className="btn btn--danger btn--sm" onClick={() => handleDeleteVoice(voice.id)}>
                       삭제
                     </button>
