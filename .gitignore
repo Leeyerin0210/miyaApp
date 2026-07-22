@@ -18,3 +18,11 @@ local.properties
 scripts/service-account.json
 scripts/node_modules/
 scripts/package-lock.json
+# superpowers brainstorm companion (local, ephemeral)
+.superpowers/
+
+# Firebase Hosting 배포 캐시
+.firebase/
+
+# IDE 로컬 상태
+.idea/claudeCodeTabState.xml
