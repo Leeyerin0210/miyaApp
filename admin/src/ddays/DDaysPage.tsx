@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
+import { deleteStorageFileIfUnused } from '../storageCleanup'
 import { ImageUploader } from '../components/ImageUploader'
 import { useToast } from '../components/Toast'
 
@@ -90,7 +91,9 @@ export function DDaysPage() {
 
   async function handleDelete(id: string) {
     if (!confirm('이 D-Day를 삭제할까요?')) return
+    const mainImage = ddays.find((d) => d.id === id)?.mainImage
     await deleteDoc(doc(db, 'ddays', id))
+    await deleteStorageFileIfUnused(mainImage)
   }
 
   return (

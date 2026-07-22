@@ -12,6 +12,7 @@ import {
   where,
 } from 'firebase/firestore'
 import { db } from '../firebase'
+import { deleteStorageFileIfUnused } from '../storageCleanup'
 import { ImageUploader } from '../components/ImageUploader'
 import { VideoUploader } from '../components/VideoUploader'
 import { ColorPickerField } from '../components/ColorPickerField'
@@ -81,6 +82,7 @@ export function ThemeEditPage() {
     if (!themeId) return
     if (!confirm('이 테마를 삭제할까요? 되돌릴 수 없습니다.')) return
     await deleteDoc(doc(db, 'themes', themeId))
+    await deleteStorageFileIfUnused(theme.mainImage)
     navigate('/themes')
   }
 
@@ -98,14 +100,18 @@ export function ThemeEditPage() {
   }
 
   async function handleVoiceAudioUploaded(voiceId: string, url: string) {
+    const previousUrl = voices.find((v) => v.id === voiceId)?.audioUrl
     await setDoc(doc(db, 'voices', voiceId), { audioUrl: url }, { merge: true })
+    await deleteStorageFileIfUnused(previousUrl, url)
     setVoices((prev) => prev.map((v) => (v.id === voiceId ? { ...v, audioUrl: url } : v)))
     showToast('오디오를 올렸습니다')
   }
 
   async function handleDeleteVoice(voiceId: string) {
     if (!confirm('이 목소리를 삭제할까요?')) return
+    const audioUrl = voices.find((v) => v.id === voiceId)?.audioUrl
     await deleteDoc(doc(db, 'voices', voiceId))
+    await deleteStorageFileIfUnused(audioUrl)
     setVoices((prev) => prev.filter((v) => v.id !== voiceId))
   }
 
@@ -128,7 +134,9 @@ export function ThemeEditPage() {
   }
 
   async function handleVideoUploaded(videoId: string, url: string, durationSec: number) {
+    const previousUrl = videos.find((v) => v.id === videoId)?.videoUrl
     await setDoc(doc(db, 'videos', videoId), { videoUrl: url, durationSec }, { merge: true })
+    await deleteStorageFileIfUnused(previousUrl, url)
     setVideos((prev) =>
       prev.map((v) => (v.id === videoId ? { ...v, videoUrl: url, durationSec } : v)),
     )
@@ -137,7 +145,9 @@ export function ThemeEditPage() {
 
   async function handleDeleteVideo(videoId: string) {
     if (!confirm('이 영상을 삭제할까요?')) return
+    const videoUrl = videos.find((v) => v.id === videoId)?.videoUrl
     await deleteDoc(doc(db, 'videos', videoId))
+    await deleteStorageFileIfUnused(videoUrl)
     setVideos((prev) => prev.filter((v) => v.id !== videoId))
   }
 
