@@ -75,6 +75,7 @@ dependencies {
 
     // Coil
     implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
 
     // Firebase
     implementation(platform(libs.firebase.bom))

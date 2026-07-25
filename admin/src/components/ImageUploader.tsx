@@ -26,13 +26,21 @@ export function ImageUploader({
     setUploading(true)
     setError(null)
     try {
-      const ext = file.name.split('.').pop()
+      // 확장자가 없는 파일도 있다. 그럴 때 "themes/x/main.undefined"가 되면
+      // 나중에 무슨 파일인지 알 수 없어진다.
+      const ext = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : 'bin'
       const fileRef = ref(storage, `${storagePath}.${ext}`)
-      await uploadBytes(fileRef, file)
+      // contentType을 명시한다. 빠뜨리면 브라우저가 못 알아본 파일이
+      // application/octet-stream으로 올라가 앱에서 이미지로 안 읽힌다.
+      await uploadBytes(fileRef, file, file.type ? { contentType: file.type } : undefined)
       const url = await getDownloadURL(fileRef)
       onUploaded(url)
-    } catch {
-      setError('업로드에 실패했습니다. 다시 시도해주세요.')
+    } catch (e) {
+      // 예전에는 원인을 버리고 "실패했습니다"만 띄웠다. 용량 때문인지 권한
+      // 때문인지 알 수 없어 손댈 수가 없었다.
+      const detail = e instanceof Error ? e.message : String(e)
+      const sizeMb = (file.size / 1024 / 1024).toFixed(1)
+      setError(`업로드 실패 (${file.type || '형식 불명'}, ${sizeMb}MB): ${detail}`)
     } finally {
       setUploading(false)
       e.target.value = ''
