@@ -211,8 +211,15 @@ class AlarmViewModel @Inject constructor(
         }
     }
 
-    fun startEditing(alarm: MiyaAlarm?) {
-        _editingAlarm.value = alarm ?: MiyaAlarm(id = 0)
+    /**
+     * @param voiceId 지정하면 그 목소리가 선택된 채로 편집을 시작한다.
+     *   갤러리에서 목소리를 미리듣고 바로 알람을 만드는 경로에서 쓴다.
+     *   한 알람은 목소리 또는 영상 하나만 가지므로 영상 선택은 비운다.
+     */
+    fun startEditing(alarm: MiyaAlarm?, voiceId: String? = null) {
+        val base = alarm ?: MiyaAlarm(id = 0)
+        _editingAlarm.value =
+            if (voiceId != null) base.copy(voiceId = voiceId, videoId = null) else base
     }
 
     fun stopEditing() {

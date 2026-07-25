@@ -20,6 +20,7 @@ data class GalleryUiState(
     val themes: List<Theme> = emptyList(),
     val filteredThemes: List<Theme> = emptyList(),
     val searchQuery: String = "",
+    val filter: GalleryFilter = GalleryFilter.ALL,
     val selectedTheme: Theme? = null,
     val themeVoices: List<VoiceAsset> = emptyList(),
     val currentlyPlayingAssetId: String? = null,
@@ -67,7 +68,7 @@ class ShopViewModel @Inject constructor(
                     val updatedSelected = state.selectedTheme?.let { sel -> themes.find { it.id == sel.id } }
                     state.copy(
                         themes = themes,
-                        filteredThemes = filter(themes, state.searchQuery),
+                        filteredThemes = applyGalleryFilter(themes, state.searchQuery, state.filter),
                         selectedTheme = updatedSelected ?: state.selectedTheme,
                     )
                 }
@@ -81,12 +82,21 @@ class ShopViewModel @Inject constructor(
     }
 
     fun onSearchQueryChange(query: String) {
-        _uiState.update { it.copy(searchQuery = query, filteredThemes = filter(it.themes, query)) }
+        _uiState.update {
+            it.copy(
+                searchQuery = query,
+                filteredThemes = applyGalleryFilter(it.themes, query, it.filter),
+            )
+        }
     }
 
-    private fun filter(themes: List<Theme>, query: String): List<Theme> {
-        if (query.isBlank()) return themes
-        return themes.filter { it.name.contains(query, ignoreCase = true) }
+    fun onFilterChange(filter: GalleryFilter) {
+        _uiState.update {
+            it.copy(
+                filter = filter,
+                filteredThemes = applyGalleryFilter(it.themes, it.searchQuery, filter),
+            )
+        }
     }
 
     fun selectTheme(theme: Theme?) {
@@ -116,7 +126,13 @@ class ShopViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 보이스팩은 외형이 없어 적용할 수 없다. UI가 버튼을 안 그리는 것과 별개로
+     * 여기서도 막아, 잘못된 데이터가 홈 화면을 비우지 못하게 한다.
+     */
     fun applyTheme(themeId: String) {
+        val theme = _uiState.value.themes.find { it.id == themeId }
+        if (theme != null && !theme.isApplicable) return
         viewModelScope.launch { themeManager.setAppliedTheme(themeId) }
     }
 

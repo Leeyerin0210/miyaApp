@@ -5,8 +5,10 @@ import android.content.SharedPreferences
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.nemuria.miya.data.repository.themeKindOf
 import com.nemuria.miya.domain.model.MiyaFontType
 import com.nemuria.miya.domain.model.StreamerTheme
+import com.nemuria.miya.domain.model.ThemeKind
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +63,12 @@ class ThemeManager
                 .document(_appliedThemeId.value)
                 .addSnapshotListener { doc, error ->
                     if (error != null || doc == null || !doc.exists()) return@addSnapshotListener
+                    // 보이스팩은 외형이 없다. 관리자가 스킨 테마를 보이스팩으로 바꾸거나
+                    // 데이터가 어긋나면 홈이 빈 채로 남으므로 기본 테마로 되돌린다.
+                    if (themeKindOf(doc.getString("kind")) == ThemeKind.VOICE_PACK) {
+                        fallbackToDefaultTheme()
+                        return@addSnapshotListener
+                    }
                     // 구 스키마(primary 단일 필드) 문서도 그대로 읽힌다.
                     val light = doc.getString("primaryLight")
                         ?: doc.getString("primary")
@@ -106,6 +114,25 @@ class ThemeManager
                         prefs.edit().putString(KEY_APPLIED_THEME, remote).apply()
                     }
                 }
+            }
+            observeAppliedTheme()
+        }
+
+        /**
+         * 적용할 수 없는 테마가 적용돼 있을 때 기본 테마로 되돌린다.
+         *
+         * 기본 테마 자체가 문제일 때 무한히 되돌리지 않도록 한 번만 시도한다.
+         */
+        private fun fallbackToDefaultTheme() {
+            if (_appliedThemeId.value == DEFAULT_THEME_ID) return
+            _appliedThemeId.value = DEFAULT_THEME_ID
+            prefs.edit().putString(KEY_APPLIED_THEME, DEFAULT_THEME_ID).apply()
+            firebaseAuth.currentUser?.uid?.let { uid ->
+                // 원격 값도 지워 둔다. 실패해도 로컬은 이미 정상이라 그냥 둔다.
+                firestore.collection("users").document(uid).set(
+                    hashMapOf("appliedThemeId" to DEFAULT_THEME_ID),
+                    com.google.firebase.firestore.SetOptions.merge(),
+                )
             }
             observeAppliedTheme()
         }

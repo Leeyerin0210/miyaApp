@@ -79,6 +79,8 @@ fun AlarmScreen(
     onNavigate: (String) -> Unit = {},
     backTrigger: Int = 0,
     startEditingTrigger: Int = 0,
+    /** [startEditingTrigger]로 편집을 시작할 때 미리 선택해 둘 목소리. */
+    startEditingVoiceId: String? = null,
     onboardingStep: OnboardingStep? = null,
     onOnboardingTargetPositioned: (Rect) -> Unit = {},
 ) {
@@ -113,7 +115,7 @@ fun AlarmScreen(
 
     LaunchedEffect(startEditingTrigger) {
         if (startEditingTrigger > 0) {
-            viewModel.startEditing(null)
+            viewModel.startEditing(null, startEditingVoiceId)
         }
     }
 

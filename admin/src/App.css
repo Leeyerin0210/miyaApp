@@ -905,6 +905,32 @@
   font-size: 0;
 }
 
+/* ── 보조 설명. 규칙·제약처럼 알아야 하지만 앞서면 안 되는 문장 ── */
+.hint {
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+/* ── 상태 배지 — 코드 활성/비활성처럼 한눈에 읽혀야 하는 값 ── */
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  color: var(--ink-2);
+}
+
+.badge--muted {
+  color: var(--ink-3);
+  opacity: 0.7;
+}
+
 /* ═══════════════════════════════════════════════
    13. 빈 상태 — 비어 있음은 행동 요청이다
    ═══════════════════════════════════════════════ */

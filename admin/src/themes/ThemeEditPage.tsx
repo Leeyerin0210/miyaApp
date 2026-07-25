@@ -18,7 +18,13 @@ import { VideoUploader } from '../components/VideoUploader'
 import { ColorPickerField } from '../components/ColorPickerField'
 import { useToast } from '../components/Toast'
 import { ThemePreview } from './ThemePreview'
-import { EMPTY_THEME, type ThemeDoc } from './types'
+import {
+  EMPTY_THEME,
+  generateCode,
+  normalizeTheme,
+  type CodeDoc,
+  type ThemeDoc,
+} from './types'
 
 interface VoiceDoc {
   id: string
@@ -46,12 +52,18 @@ export function ThemeEditPage() {
   const [newVideoName, setNewVideoName] = useState('')
   const [newVoiceName, setNewVoiceName] = useState('')
   const [newCode, setNewCode] = useState('')
+  const [codes, setCodes] = useState<CodeDoc[]>([])
   const [saving, setSaving] = useState(false)
+  const isVoicePack = theme.kind === 'voicePack'
 
   useEffect(() => {
     if (!themeId) return
     getDoc(doc(db, 'themes', themeId)).then((snap) => {
-      if (snap.exists()) setTheme(snap.data() as Omit<ThemeDoc, 'id'>)
+      // 옛 문서는 unlockMethod·kind가 비어 있다. 채워서 들고 있다가 저장 때 정규화한다.
+      if (snap.exists()) setTheme(normalizeTheme(snap.data() as Partial<ThemeDoc>))
+    })
+    getDocs(query(collection(db, 'codes'), where('themeId', '==', themeId))).then((snap) => {
+      setCodes(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as CodeDoc))
     })
     const q = query(collection(db, 'voices'), where('themeId', '==', themeId))
     getDocs(q).then((snap) => {
@@ -153,10 +165,24 @@ export function ThemeEditPage() {
 
   async function handleIssueCode() {
     if (!themeId || !newCode.trim()) return
-    const code = newCode.trim()
+    // 서버 함수가 입력을 대문자로 다듬어 대조하므로 저장도 대문자로 맞춘다.
+    const code = newCode.trim().toUpperCase()
     await setDoc(doc(db, 'codes', code), { active: true, themeId })
+    setCodes((prev) => [...prev, { id: code, themeId, active: true }])
     setNewCode('')
     showToast(`코드 ${code} 발급 완료`)
+  }
+
+  async function handleToggleCode(code: CodeDoc) {
+    const next = !code.active
+    await setDoc(doc(db, 'codes', code.id), { active: next }, { merge: true })
+    setCodes((prev) => prev.map((c) => (c.id === code.id ? { ...c, active: next } : c)))
+    showToast(next ? `코드 ${code.id} 활성화` : `코드 ${code.id} 비활성화`)
+  }
+
+  async function handleCopyCode(code: string) {
+    await navigator.clipboard.writeText(code)
+    showToast(`${code} 복사했습니다`)
   }
 
   return (
@@ -195,51 +221,87 @@ export function ThemeEditPage() {
                 />
               </label>
               <label className="field">
-                <span>정렬 순서</span>
-                <input
-                  type="number"
-                  value={theme.order}
-                  onChange={(e) => setTheme({ ...theme, order: Number(e.target.value) })}
-                />
+                <span>종류</span>
+                <select
+                  value={theme.kind}
+                  onChange={(e) => {
+                    const nextKind = e.target.value === 'voicePack' ? 'voicePack' : 'skin'
+                    if (
+                      nextKind === 'voicePack' &&
+                      !confirm(
+                        '보이스팩은 앱 외형에 적용할 수 없습니다.\n' +
+                          '이 테마를 적용 중이던 유저는 기본 테마로 돌아갑니다. 계속할까요?',
+                      )
+                    ) {
+                      return
+                    }
+                    setTheme({ ...theme, kind: nextKind })
+                  }}
+                >
+                  <option value="skin">스킨 테마</option>
+                  <option value="voicePack">보이스팩</option>
+                </select>
               </label>
               <label className="field">
-                <span>언락 방식</span>
+                <span>개방 방식</span>
                 <select
-                  value={theme.unlockMethod ?? 'free'}
+                  value={theme.unlockMethod}
                   onChange={(e) =>
-                    setTheme({ ...theme, unlockMethod: e.target.value === 'code' ? 'code' : undefined })
+                    setTheme({ ...theme, unlockMethod: e.target.value === 'code' ? 'code' : 'free' })
                   }
                 >
                   <option value="free">무료</option>
-                  <option value="code">코드 필요</option>
+                  <option value="code">코드 전용 (목록에서 숨김)</option>
                 </select>
               </label>
+              {!isVoicePack && (
+                <>
+                  <label className="field">
+                    <span>정렬 순서</span>
+                    <input
+                      type="number"
+                      value={theme.order}
+                      onChange={(e) => setTheme({ ...theme, order: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>폰트</span>
+                    <select
+                      value={theme.fontType}
+                      onChange={(e) =>
+                        setTheme({ ...theme, fontType: e.target.value as 'GOTHIC' | 'DEFAULT' })
+                      }
+                    >
+                      <option value="DEFAULT">Pretendard</option>
+                      <option value="GOTHIC">고딕</option>
+                    </select>
+                  </label>
+                </>
+              )}
               <label className="field">
-                <span>폰트</span>
-                <select
-                  value={theme.fontType}
-                  onChange={(e) => setTheme({ ...theme, fontType: e.target.value as 'GOTHIC' | 'DEFAULT' })}
-                >
-                  <option value="DEFAULT">Pretendard</option>
-                  <option value="GOTHIC">고딕</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>메인 이미지</span>
+                <span>{isVoicePack ? '표지 이미지 (선택)' : '메인 이미지'}</span>
                 <ImageUploader
                   storagePath={`themes/${themeId ?? 'new'}/main`}
                   currentUrl={theme.mainImage}
                   onUploaded={(url) => setTheme({ ...theme, mainImage: url })}
                 />
               </label>
-              <label className="field-check span-2">
-                <input
-                  type="checkbox"
-                  checked={theme.isDefault}
-                  onChange={(e) => setTheme({ ...theme, isDefault: e.target.checked })}
-                />
-                기본 테마로 설정
-              </label>
+              {!isVoicePack && (
+                <label className="field-check span-2">
+                  <input
+                    type="checkbox"
+                    checked={theme.isDefault}
+                    onChange={(e) => setTheme({ ...theme, isDefault: e.target.checked })}
+                  />
+                  기본 테마로 설정
+                </label>
+              )}
+              {isVoicePack && (
+                <p className="hint span-2">
+                  보이스팩은 목소리 묶음입니다. 표지를 올리지 않으면 갤러리에서 강조색으로 그린
+                  카드가 대신 보입니다. 앱 외형은 바뀌지 않습니다.
+                </p>
+              )}
             </div>
           </div>
 
@@ -315,7 +377,8 @@ export function ThemeEditPage() {
             </div>
           </section>
 
-          <section style={{ marginTop: 36 }}>
+          {/* 보이스팩은 목소리 묶음이다. 영상은 스킨 테마에만 붙인다. */}
+          <section style={{ marginTop: 36, display: isVoicePack ? 'none' : undefined }}>
             <div className="section-head">
               <h2>알람 영상</h2>
               <span className="mono">{videos.length}</span>
@@ -364,19 +427,51 @@ export function ThemeEditPage() {
           {theme.unlockMethod === 'code' && (
             <section style={{ marginTop: 36 }}>
               <div className="section-head">
-                <h2>언락 코드</h2>
+                <h2>개방 코드</h2>
+                <span className="mono">{codes.length}</span>
               </div>
-              <div className="inline-form">
+              {codes.length === 0 ? (
+                <div className="empty">
+                  <strong>발급된 코드가 없습니다</strong>
+                  <span>코드가 없으면 이 테마는 아무도 열 수 없습니다.</span>
+                </div>
+              ) : (
+                <div className="log">
+                  {codes.map((code) => (
+                    <div key={code.id} className="voice-row">
+                      <span className="mono">{code.id}</span>
+                      <span className={code.active ? 'badge' : 'badge badge--muted'}>
+                        {code.active ? '활성' : '비활성'}
+                      </span>
+                      <button className="btn btn--sm" onClick={() => handleCopyCode(code.id)}>
+                        복사
+                      </button>
+                      <button className="btn btn--sm" onClick={() => handleToggleCode(code)}>
+                        {code.active ? '비활성화' : '활성화'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="inline-form" style={{ marginTop: 12 }}>
                 <input
-                  className="input"
-                  placeholder="발급할 코드 문자열"
+                  className="input mono"
+                  placeholder="코드 (비우고 '무작위 생성'을 권장)"
                   value={newCode}
-                  onChange={(e) => setNewCode(e.target.value)}
+                  onChange={(e) => setNewCode(e.target.value.toUpperCase())}
                 />
-                <button className="btn" onClick={handleIssueCode} disabled={!newCode.trim()}>
+                <button className="btn" onClick={() => setNewCode(generateCode())}>
+                  무작위 생성
+                </button>
+                <button className="btn btn--primary" onClick={handleIssueCode} disabled={!newCode.trim()}>
                   코드 발급
                 </button>
               </div>
+              <p className="hint">
+                유출된 코드는 비활성화하면 즉시 막힙니다. 이미 개방한 유저의 목소리는 그대로
+                남습니다. 서버가 코드 대입을 시간당 20회로 제한하지만, 짧은 코드는 여전히 위험하니
+                무작위 생성을 쓰세요.
+              </p>
             </section>
           )}
         </>

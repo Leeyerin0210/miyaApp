@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddAlarm
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -28,13 +30,17 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.nemuria.miya.domain.model.Theme
+import com.nemuria.miya.domain.model.ThemeKind
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.theme.MiyaTheme
+import com.nemuria.miya.ui.theme.toColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShopScreen(
-    viewModel: ShopViewModel = hiltViewModel()
+    viewModel: ShopViewModel = hiltViewModel(),
+    /** 목소리 행의 알람 버튼 — 그 목소리가 지정된 새 알람 편집 화면으로 넘긴다. */
+    onCreateAlarmWithVoice: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val colors = MiyaTheme.colors
@@ -73,7 +79,33 @@ fun ShopScreen(
                 color = colors.primary.copy(alpha = 0.7f)
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GalleryFilter.entries.forEach { filter ->
+                    val selected = uiState.filter == filter
+                    FilterChip(
+                        selected = selected,
+                        onClick = { viewModel.onFilterChange(filter) },
+                        label = { Text(filter.label) },
+                        shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color.Transparent,
+                            labelColor = colors.primary.copy(alpha = 0.7f),
+                            selectedContainerColor = colors.primary,
+                            selectedLabelColor = colors.onPrimary,
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = colors.primary.copy(alpha = 0.3f),
+                            selectedBorderColor = colors.primary,
+                        ),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
 
             OutlinedTextField(
                 value = uiState.searchQuery,
@@ -126,7 +158,12 @@ fun ShopScreen(
                     unlockError = uiState.unlockError,
                     onUnlock = { viewModel.unlockTheme(it) },
                     onApply = { viewModel.applyTheme(it) },
-                    onPlayVoice = { id, url -> viewModel.playVoice(id, url) }
+                    onPlayVoice = { id, url -> viewModel.playVoice(id, url) },
+                    onCreateAlarmWithVoice = { voiceId ->
+                        viewModel.stopVoice()
+                        viewModel.selectTheme(null)
+                        onCreateAlarmWithVoice(voiceId)
+                    },
                 )
             }
         }
@@ -166,6 +203,31 @@ fun ShopThemeCard(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
+        } else {
+            // 보이스팩은 표지가 없을 수 있다. 빈 칸으로 두면 그리드가 깨져 보이므로
+            // 그 테마의 강조색으로 카드를 직접 그린다.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(
+                                theme.primaryHex.toColor().copy(alpha = 0.45f),
+                                colors.surfaceMuted,
+                            ),
+                        )
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (theme.kind == ThemeKind.VOICE_PACK) {
+                    Icon(
+                        imageVector = Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = theme.primaryHex.toColor(),
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+            }
         }
 
         // 텍스트 가독성을 위한 하단 블랙 그라데이션 오버레이
@@ -179,6 +241,23 @@ fun ShopThemeCard(
                     )
                 )
         )
+
+        // 표지가 있는 보이스팩은 배지가 없으면 스킨 테마와 구분되지 않는다.
+        if (theme.kind == ThemeKind.VOICE_PACK) {
+            Surface(
+                color = colors.primary,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+            ) {
+                Text(
+                    text = "보이스",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onPrimary,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
 
         // 테마 이름
         Column(
@@ -216,7 +295,8 @@ fun ThemeDetailSheetContent(
     unlockError: String?,
     onUnlock: (String) -> Unit,
     onApply: (String) -> Unit,
-    onPlayVoice: (String, String) -> Unit
+    onPlayVoice: (String, String) -> Unit,
+    onCreateAlarmWithVoice: (String) -> Unit,
 ) {
     val colors = MiyaTheme.colors
     Column(
@@ -231,7 +311,11 @@ fun ThemeDetailSheetContent(
             modifier = Modifier
                 .size(100.dp)
                 .clip(CircleShape)
-                .background(Color.Gray)
+                .background(
+                    if (theme.imageUrl != null) Color.Gray
+                    else theme.primaryHex.toColor().copy(alpha = 0.25f)
+                ),
+            contentAlignment = Alignment.Center,
         ) {
             if (theme.imageUrl != null) {
                 AsyncImage(
@@ -239,6 +323,13 @@ fun ThemeDetailSheetContent(
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
+                )
+            } else if (theme.kind == ThemeKind.VOICE_PACK) {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = null,
+                    tint = theme.primaryHex.toColor(),
+                    modifier = Modifier.size(40.dp),
                 )
             }
         }
@@ -252,6 +343,15 @@ fun ThemeDetailSheetContent(
             color = colors.ink,
             fontWeight = FontWeight.Bold
         )
+
+        if (theme.kind == ThemeKind.VOICE_PACK) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "목소리 ${voiceAssets.size}개",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkMuted,
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -268,6 +368,16 @@ fun ThemeDetailSheetContent(
                         Text("무료로 받기", color = colors.onPrimary, fontWeight = FontWeight.Bold)
                     }
                 }
+            }
+            // 보이스팩은 외형이 없어 적용할 대상이 아니다. 버튼 자리를 비우고
+            // 아래 목소리 목록이 주역이 되게 한다.
+            !theme.isApplicable -> {
+                Text(
+                    text = "개방 완료 · 알람에서 선택할 수 있습니다",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkMuted,
+                    textAlign = TextAlign.Center,
+                )
             }
             isApplied -> {
                 Surface(
@@ -332,7 +442,10 @@ fun ThemeDetailSheetContent(
                     asset = asset,
                     isBuffering = isThisAssetBuffering,
                     isPlaying = isThisAssetPlaying,
-                    onPlayClick = { onPlayVoice(asset.id, asset.audioUrl) }
+                    // 개방 전에는 알람에 쓸 수 없으니 버튼을 내보내지 않는다.
+                    canCreateAlarm = theme.isUnlocked,
+                    onPlayClick = { onPlayVoice(asset.id, asset.audioUrl) },
+                    onCreateAlarmClick = { onCreateAlarmWithVoice(asset.id) },
                 )
             }
         }
@@ -344,7 +457,9 @@ fun VoiceAssetRow(
     asset: VoiceAsset,
     isBuffering: Boolean,
     isPlaying: Boolean,
-    onPlayClick: () -> Unit
+    canCreateAlarm: Boolean,
+    onPlayClick: () -> Unit,
+    onCreateAlarmClick: () -> Unit,
 ) {
     val colors = MiyaTheme.colors
     Row(
@@ -398,6 +513,35 @@ fun VoiceAssetRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.ink.copy(alpha = 0.6f)
             )
+        }
+
+        // 미리듣고 마음에 든 그 목소리로 바로 알람을 만든다.
+        if (canCreateAlarm) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f)),
+                modifier = Modifier.clickable { onCreateAlarmClick() },
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AddAlarm,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "알람",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         }
     }
 }

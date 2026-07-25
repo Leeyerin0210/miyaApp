@@ -10,8 +10,13 @@ import com.nemuria.miya.util.MediaEncryptionUtil
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.withContext
@@ -23,6 +28,7 @@ class VoiceRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val encryptionUtil: MediaEncryptionUtil,
     private val firestore: FirebaseFirestore,
+    private val accessibleThemes: AccessibleThemes,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : VoiceRepository {
 
@@ -31,24 +37,45 @@ class VoiceRepositoryImpl @Inject constructor(
         get() = File(context.filesDir, "voices").also { it.mkdirs() }
 
     /**
-     * 앱 레벨 캐싱: voices 컬렉션 전체 (구매 여부 제외).
+     * 앱 레벨 캐싱: 읽을 수 있는 테마의 목소리.
+     *
+     * 예전에는 voices 컬렉션 전체를 구독했지만, 보안 규칙이 숨김 테마의 목소리를
+     * 가리면서 그런 쿼리는 통째로 거부된다. 접근 가능한 테마로 좁혀서 묻는다.
+     * 개방 목록이 바뀌면 하위 리스너를 다시 붙인다.
+     *
      * 구독자가 없으면 5초 후 Firestore 연결 자동 해제.
      */
-    private val allVoicesShared = firestore.collection("voices")
-        .snapshots()
-        .map { snapshot ->
-            snapshot.documents.mapNotNull { doc ->
-                VoiceAsset(
-                    id = doc.id,
-                    themeId = doc.getString("themeId") ?: "",
-                    name = doc.getString("name") ?: "",
-                    audioUrl = doc.getString("audioUrl") ?: "",
-                    isDownloaded = File(voiceDir, "${doc.id}.enc").exists()
-                )
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val accessibleVoicesShared = accessibleThemes.accessibleIds
+        .flatMapLatest { themeIds ->
+            if (themeIds.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                combine(
+                    chunkForWhereIn(themeIds).map { chunk -> voicesForThemes(chunk) },
+                ) { chunks -> chunks.toList().flatten() }
             }
         }.shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
-    override fun getAllVoices(): Flow<List<VoiceAsset>> = allVoicesShared
+    /** whereIn 한도(30개) 안으로 나눠진 테마 묶음 하나를 관찰한다. */
+    private fun voicesForThemes(themeIds: List<String>): Flow<List<VoiceAsset>> =
+        firestore.collection("voices")
+            .whereIn("themeId", themeIds)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.documents.map { doc ->
+                    VoiceAsset(
+                        id = doc.id,
+                        themeId = doc.getString("themeId") ?: "",
+                        name = doc.getString("name") ?: "",
+                        audioUrl = doc.getString("audioUrl") ?: "",
+                        isDownloaded = File(voiceDir, "${doc.id}.enc").exists(),
+                    )
+                }
+            }
+            .catch { emit(emptyList()) }
+
+    override fun getAllVoices(): Flow<List<VoiceAsset>> = accessibleVoicesShared
 
     /**
      * 서버에서 보이스 파일을 다운로드하여 AES-256/GCM으로 암호화 저장.

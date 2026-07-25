@@ -18,6 +18,10 @@ local.properties
 scripts/service-account.json
 scripts/node_modules/
 scripts/package-lock.json
+
+# 보안 규칙 테스트 (에뮬레이터로만 도는 로컬 도구)
+tests/node_modules/
+tests/package-lock.json
 # superpowers brainstorm companion (local, ephemeral)
 .superpowers/
 
@@ -26,3 +30,4 @@ scripts/package-lock.json
 
 # IDE 로컬 상태
 .idea/claudeCodeTabState.xml
+tests/*.log

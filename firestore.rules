@@ -6,36 +6,83 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
+    // 개방 여부는 unlocks 서브컬렉션에 문서가 있는지로 판정한다.
+    // 배열 필드로는 이 판정을 규칙에서 할 수 없어 서브컬렉션을 쓴다.
+    function isUnlocked(themeId) {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)/unlocks/$(themeId));
+    }
+
+    // 규칙 안의 get()은 보안 규칙을 우회해 읽는다. 그래서 가려진 테마도 판정할 수 있다.
+    function isFreeTheme(themeId) {
+      return get(/databases/$(database)/documents/themes/$(themeId)).data.unlockMethod != 'code';
+    }
+
     match /themes/{themeId} {
-      allow read: if true;
+      // 코드 전용 테마는 개방한 유저에게만, 그것도 문서 단위로만 열린다.
+      allow get: if isAdmin()
+        || resource.data.unlockMethod != 'code'
+        || isUnlocked(themeId);
+      // 목록 쿼리는 unlockMethod == 'free' 로 좁혀야만 통과한다.
+      // 좁히지 않은 전체 조회는 숨김 테마를 반환할 수 있어 쿼리째 거부된다.
+      allow list: if isAdmin() || resource.data.unlockMethod == 'free';
       allow write: if isAdmin();
     }
+
     match /voices/{voiceId} {
-      allow read: if true;
+      allow read: if isAdmin()
+        || isFreeTheme(resource.data.themeId)
+        || isUnlocked(resource.data.themeId);
       allow write: if isAdmin();
     }
+
     match /videos/{videoId} {
-      allow read: if true;
+      allow read: if isAdmin()
+        || isFreeTheme(resource.data.themeId)
+        || isUnlocked(resource.data.themeId);
       allow write: if isAdmin();
     }
+
     match /schedules/{scheduleId} {
       allow read: if true;
       allow write: if isAdmin();
     }
+
     match /ddays/{ddayId} {
       allow read: if true;
       allow write: if isAdmin();
     }
+
+    // 코드는 클라이언트가 읽을 수 없다. 문서 ID가 코드 자체여서 read를 열면
+    // list 한 번으로 전부 새어 나간다. 개방은 redeemCode 함수만 수행한다.
     match /codes/{code} {
-      allow read: if request.auth != null;
-      allow write: if isAdmin();
+      allow read, write: if isAdmin();
     }
+
+    // 코드 대입 시도 카운터. 함수(admin SDK)만 다룬다.
+    match /rateLimits/{uid} {
+      allow read, write: if false;
+    }
+
     match /admins/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if false;
     }
+
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      // 개방 기록. 무료 테마만 클라이언트가 직접 만들 수 있고, 코드 전용 테마는
+      // 함수가 admin SDK로 쓴다(규칙을 우회한다).
+      // 한 번 생긴 기록은 누구도 고치거나 지울 수 없다.
+      match /unlocks/{themeId} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow create: if request.auth != null
+          && request.auth.uid == uid
+          && isFreeTheme(themeId)
+          && request.resource.data.via == 'free';
+        allow update, delete: if false;
+      }
     }
   }
 }

@@ -60,6 +60,7 @@ firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.r
 firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore-ktx" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics-ktx" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth-ktx" }
+firebase-functions = { group = "com.google.firebase", name = "firebase-functions-ktx" }
 calendar-compose = { module = "com.kizitonwose.calendar:compose", version.ref = "calendarCompose" }
 
 # Credential Manager

@@ -11,8 +11,13 @@ import com.nemuria.miya.util.MediaEncryptionUtil
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.withContext
@@ -30,6 +35,7 @@ class VideoRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val encryptionUtil: MediaEncryptionUtil,
     private val firestore: FirebaseFirestore,
+    private val accessibleThemes: AccessibleThemes,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : VideoRepository {
 
@@ -37,25 +43,47 @@ class VideoRepositoryImpl @Inject constructor(
     private val videoDir: File
         get() = File(context.filesDir, "videos").also { it.mkdirs() }
 
-    private val allVideosShared = firestore.collection("videos")
-        .snapshots()
-        .map { snapshot ->
-            snapshot.documents.map { doc ->
-                VideoAsset(
-                    id = doc.id,
-                    themeId = doc.getString("themeId") ?: "",
-                    name = doc.getString("name") ?: "",
-                    videoUrl = doc.getString("videoUrl") ?: "",
-                    durationSec = (doc.getLong("durationSec") ?: 0L).toInt(),
-                    isDownloaded = File(videoDir, "${doc.id}.enc").exists(),
-                )
+    /**
+     * 읽을 수 있는 테마의 영상.
+     *
+     * 목소리와 같은 이유로 컬렉션 전체 구독을 쓸 수 없다. 보안 규칙이 숨김
+     * 테마의 영상을 가리기 때문에 접근 가능한 테마로 좁혀서 묻는다.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val accessibleVideosShared = accessibleThemes.accessibleIds
+        .flatMapLatest { themeIds ->
+            if (themeIds.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                combine(
+                    chunkForWhereIn(themeIds).map { chunk -> videosForThemes(chunk) },
+                ) { chunks -> chunks.toList().flatten() }
             }
         }.shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
-    override fun getAllVideos(): Flow<List<VideoAsset>> = allVideosShared
+    /** whereIn 한도(30개) 안으로 나눠진 테마 묶음 하나를 관찰한다. */
+    private fun videosForThemes(themeIds: List<String>): Flow<List<VideoAsset>> =
+        firestore.collection("videos")
+            .whereIn("themeId", themeIds)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.documents.map { doc ->
+                    VideoAsset(
+                        id = doc.id,
+                        themeId = doc.getString("themeId") ?: "",
+                        name = doc.getString("name") ?: "",
+                        videoUrl = doc.getString("videoUrl") ?: "",
+                        durationSec = (doc.getLong("durationSec") ?: 0L).toInt(),
+                        isDownloaded = File(videoDir, "${doc.id}.enc").exists(),
+                    )
+                }
+            }
+            .catch { emit(emptyList()) }
+
+    override fun getAllVideos(): Flow<List<VideoAsset>> = accessibleVideosShared
 
     override fun getThemeVideos(themeId: String): Flow<List<VideoAsset>> =
-        allVideosShared.map { videos -> videos.filter { it.themeId == themeId } }
+        accessibleVideosShared.map { videos -> videos.filter { it.themeId == themeId } }
 
     override fun isDownloaded(videoId: String): Boolean =
         File(videoDir, "$videoId.enc").exists()

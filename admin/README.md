@@ -81,6 +81,39 @@ Firestore(`themes`/`voices`/`schedules`/`ddays`) 데이터를 관리하는 내�
    순서대로 실행하면 된다. `hosting:sites:create`는 최초 1회, 나머지 3개는 코드를 바꿀 때마다
    다시 실행하는 명령이다.
 
+6. **Cloud Functions 배포** — 숨김 테마 개방(코드 입력)을 처리하는 서버 함수다. 앱의 코드 입력
+   기능은 이 함수 없이는 동작하지 않는다.
+
+   **먼저 요금제를 Blaze(종량제)로 올려야 한다.** Cloud Functions는 무료 Spark 요금제에서 배포되지
+   않는다. [Firebase 콘솔](https://console.firebase.google.com/project/miya-app-42753/usage/details)에서
+   전환할 수 있고, 카드 등록이 필요하다. 이 앱 규모라면 무료 할당량 안에 들 가능성이 높지만 "0원
+   보장"은 사라진다. 예산 알림을 함께 걸어 두는 걸 권한다.
+
+   전환한 뒤 루트 폴더에서:
+
+   ```bash
+   firebase deploy --only functions
+   ```
+
+   함수는 서울 리전(`asia-northeast3`)에 배포된다. 앱도 같은 리전을 보고 있어서, 리전을 바꾸면
+   `AppModule.provideFirebaseFunctions`도 함께 고쳐야 한다.
+
+7. **기존 테마 문서 정규화** — 최초 1회. 앱은 갤러리 목록을 `unlockMethod == "free"`로 좁혀서
+   질의하는데(보안 규칙이 좁히지 않은 조회를 거부한다), 이 필드가 없는 옛 문서는 **갤러리에서
+   조용히 사라진다.** 아래 스크립트가 빠진 필드를 채우고 코드 문서 ID를 대문자로 통일한다.
+
+   ```bash
+   cd scripts && npm install && node normalize-themes.mjs && cd ..
+   ```
+
+   앞으로 관리자 웹에서 저장하는 문서는 항상 이 필드를 포함하므로 다시 실행할 필요는 없다.
+
+### 배포 순서가 중요하다
+
+규칙을 먼저 올리고 앱을 나중에 내보내면, **그 사이에 옛 앱을 쓰는 유저는 갤러리가 빈 화면으로
+보인다.** 옛 앱은 컬렉션 전체를 조회하는데 새 규칙이 그 쿼리를 거부하기 때문이다. 순서는
+`함수 배포 → 문서 정규화 → 규칙 배포 → 앱 배포`로 잡고, 규칙과 앱 사이 간격을 짧게 두는 것이 좋다.
+
 ## 로컬 개발
 
 ```bash

@@ -73,6 +73,8 @@ class MainActivity : ComponentActivity() {
                 var isEditingAlarm by remember { mutableStateOf(false) }
                 var alarmBackTrigger by remember { mutableIntStateOf(0) }
                 var alarmStartEditingTrigger by remember { mutableIntStateOf(0) }
+                // 갤러리에서 "이 목소리로 알람"을 눌렀을 때 넘겨줄 목소리
+                var alarmStartEditingVoiceId by remember { mutableStateOf<String?>(null) }
 
                 // 홈 화면 진입(최초 로그인 상태 또는 로그인 성공 직후) 시 원격 적용 테마 동기화
                 LaunchedEffect(currentScreen) {
@@ -165,13 +167,22 @@ class MainActivity : ComponentActivity() {
                                         onNavigate = { currentScreen = it },
                                         backTrigger = alarmBackTrigger,
                                         startEditingTrigger = alarmStartEditingTrigger,
+                                        startEditingVoiceId = alarmStartEditingVoiceId,
                                         onboardingStep = onboardingStep,
                                         onOnboardingTargetPositioned = { coachMarkTargetBounds = it },
                                     )
                                 }
 
                                 "gallery" -> {
-                                    com.nemuria.miya.ui.shop.ShopScreen()
+                                    com.nemuria.miya.ui.shop.ShopScreen(
+                                        // 미리듣던 목소리로 바로 새 알람 편집 화면을 연다.
+                                        // 뒤로가기는 갤러리가 아니라 알람 목록으로 간다.
+                                        onCreateAlarmWithVoice = { voiceId ->
+                                            alarmStartEditingVoiceId = voiceId
+                                            alarmStartEditingTrigger++
+                                            currentScreen = "alarm"
+                                        },
+                                    )
                                 }
 
                                 "profile" -> {
