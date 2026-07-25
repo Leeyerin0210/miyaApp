@@ -8,6 +8,17 @@ Firestore(`themes`/`voices`/`schedules`/`ddays`) 데이터를 관리하는 내�
    발급되는 `firebaseConfig` 값을 복사한다.
 2. `admin/.env.local` 파일을 만들고(`admin/.env.example` 참고), 1번에서 받은 값을 채운다. 이 파일은
    `.gitignore`에 걸려 있어 커밋되지 않는다.
+
+   값을 잊었거나 새 컴퓨터에서 다시 만들 때는 콘솔을 뒤질 필요 없이 CLI로 뽑을 수 있다:
+
+   ```bash
+   firebase apps:sdkconfig WEB
+   ```
+
+   **이 파일이 없으면 빌드가 실패한다.** 예전에는 조용히 통과해서 배포된 뒤에야
+   `auth/invalid-api-key`로 흰 화면이 떴는데, 지금은 `vite.config.ts`가 빌드 시점에 막는다.
+   Windows에서 파일을 만들 때는 BOM 없이 저장해야 한다 — BOM이 붙으면 첫 줄 키 이름이 깨져서
+   값이 없는 것으로 읽힌다.
 3. **Firebase Console → Firestore Database → `admins` 컬렉션**에 문서를 하나 만든다. 문서 ID는 관리자로
    쓸 계정의 Firebase Auth UID(Authentication 탭에서 확인 가능), 필드는 없어도 된다(빈 문서).
 4. **Firebase CLI 설치 및 로그인** — 터미널(레포 아무 위치나 상관없음)에서:

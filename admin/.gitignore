@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Firebase 웹 설정. .env.example을 복사해 만든다 (README 참고)
+.env
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
