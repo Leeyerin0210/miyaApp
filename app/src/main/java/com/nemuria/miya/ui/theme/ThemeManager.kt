@@ -5,7 +5,9 @@ import android.content.SharedPreferences
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.nemuria.miya.data.repository.defaultThemeIdFrom
 import com.nemuria.miya.data.repository.themeKindOf
+import com.nemuria.miya.data.repository.toTheme
 import com.nemuria.miya.domain.model.MiyaFontType
 import com.nemuria.miya.domain.model.StreamerTheme
 import com.nemuria.miya.domain.model.ThemeKind
@@ -32,9 +34,20 @@ class ThemeManager
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
         private val _appliedThemeId = MutableStateFlow(
-            prefs.getString(KEY_APPLIED_THEME, DEFAULT_THEME_ID) ?: DEFAULT_THEME_ID,
+            prefs.getString(KEY_APPLIED_THEME, SEED_THEME_ID) ?: SEED_THEME_ID,
         )
         val appliedThemeId: StateFlow<String> = _appliedThemeId.asStateFlow()
+
+        /**
+         * 되돌아갈 기본 테마의 실제 문서 ID.
+         *
+         * 예전에는 [SEED_THEME_ID]를 그대로 썼는데, 관리자 웹으로 만든 테마는 자동
+         * 생성된 ID를 가져서 그 문서가 존재하지 않았다. 그래서 테마를 한 번도 적용한
+         * 적 없는 유저는 홈 화면에 이미지도 색도 뜨지 않았다. 이제 서버에서 실제
+         * 기본 테마를 찾아 여기에 담고 캐시한다.
+         */
+        private var resolvedDefaultThemeId: String =
+            prefs.getString(KEY_DEFAULT_THEME, SEED_THEME_ID) ?: SEED_THEME_ID
 
         // 테마가 정하는 것은 강조색 두 개(라이트/다크)뿐이다.
         // 나머지 색은 MiyaTheme이 buildMiyaColors로 조립한다.
@@ -115,8 +128,38 @@ class ThemeManager
                     }
                 }
             }
+            resolveDefaultThemeId()
+            // 적용된 테마 문서가 없으면(첫 실행이거나 테마가 지워졌으면) 관찰해봐야
+            // 아무것도 안 온다. 그전에 실제 기본 테마로 바꿔 둔다.
+            if (!appliedThemeExists()) {
+                applyThemeIdLocally(resolvedDefaultThemeId)
+            }
             observeAppliedTheme()
         }
+
+        /**
+         * 서버에서 isDefault로 표시된 테마를 찾아 기억한다.
+         *
+         * 목록 쿼리는 보안 규칙상 무료 테마로 좁혀야 통과한다. 기본 테마는 언제나
+         * 무료이므로 이 조건으로 충분하다.
+         */
+        private suspend fun resolveDefaultThemeId() {
+            val themes = runCatching {
+                firestore.collection("themes")
+                    .whereEqualTo("unlockMethod", FREE_UNLOCK_METHOD)
+                    .get().await()
+                    .documents.map { it.toTheme() }
+            }.getOrNull() ?: return
+            val resolved = defaultThemeIdFrom(themes) ?: return
+            if (resolved == resolvedDefaultThemeId) return
+            resolvedDefaultThemeId = resolved
+            prefs.edit().putString(KEY_DEFAULT_THEME, resolved).apply()
+        }
+
+        /** 규칙에 막히거나 문서가 없으면 둘 다 false로 본다 — 어느 쪽이든 되돌려야 한다. */
+        private suspend fun appliedThemeExists(): Boolean = runCatching {
+            firestore.collection("themes").document(_appliedThemeId.value).get().await().exists()
+        }.getOrDefault(false)
 
         /**
          * 적용할 수 없는 테마가 적용돼 있을 때 기본 테마로 되돌린다.
@@ -124,17 +167,21 @@ class ThemeManager
          * 기본 테마 자체가 문제일 때 무한히 되돌리지 않도록 한 번만 시도한다.
          */
         private fun fallbackToDefaultTheme() {
-            if (_appliedThemeId.value == DEFAULT_THEME_ID) return
-            _appliedThemeId.value = DEFAULT_THEME_ID
-            prefs.edit().putString(KEY_APPLIED_THEME, DEFAULT_THEME_ID).apply()
+            if (_appliedThemeId.value == resolvedDefaultThemeId) return
+            applyThemeIdLocally(resolvedDefaultThemeId)
+            observeAppliedTheme()
+        }
+
+        private fun applyThemeIdLocally(themeId: String) {
+            _appliedThemeId.value = themeId
+            prefs.edit().putString(KEY_APPLIED_THEME, themeId).apply()
             firebaseAuth.currentUser?.uid?.let { uid ->
-                // 원격 값도 지워 둔다. 실패해도 로컬은 이미 정상이라 그냥 둔다.
+                // 원격 값도 맞춰 둔다. 실패해도 로컬은 이미 정상이라 그냥 둔다.
                 firestore.collection("users").document(uid).set(
-                    hashMapOf("appliedThemeId" to DEFAULT_THEME_ID),
+                    hashMapOf("appliedThemeId" to themeId),
                     com.google.firebase.firestore.SetOptions.merge(),
                 )
             }
-            observeAppliedTheme()
         }
 
         fun stopObserveTheme() {
@@ -167,7 +214,16 @@ class ThemeManager
             }
 
         companion object {
-            const val DEFAULT_THEME_ID = "nemuria_miya"
+            /**
+             * 서버에서 기본 테마를 찾기 전까지 쓰는 임시 ID.
+             *
+             * 이 문서가 실제로 있으리라 기대하면 안 된다 — 관리자 웹으로 만든
+             * 테마는 자동 생성된 ID를 갖는다. 실제 기본값은 isDefault 표시로 찾는다.
+             */
+            const val SEED_THEME_ID = "nemuria_miya"
+
+            private const val FREE_UNLOCK_METHOD = "free"
+            private const val KEY_DEFAULT_THEME = "resolvedDefaultThemeId"
             private const val PREFS_NAME = "miya_theme_cache"
             private const val KEY_PRIMARY_LIGHT = "primaryLight"
             private const val KEY_PRIMARY_DARK = "primaryDark"

@@ -52,6 +52,22 @@ class ThemeDocMappingTest {
     }
 
     @Test
+    fun `isDefault로 표시된 테마를 기본으로 고른다`() {
+        val themes = listOf(theme("first"), theme("HYxE5HrM24Ug0XnXFu4A", isDefault = true))
+        assertEquals("HYxE5HrM24Ug0XnXFu4A", defaultThemeIdFrom(themes))
+    }
+
+    @Test
+    fun `표시가 없으면 첫 테마라도 쓴다`() {
+        assertEquals("first", defaultThemeIdFrom(listOf(theme("first"), theme("second"))))
+    }
+
+    @Test
+    fun `테마가 하나도 없으면 고를 수 없다`() {
+        assertEquals(null, defaultThemeIdFrom(emptyList()))
+    }
+
+    @Test
     fun `무료 목록과 개방된 숨김 테마를 합친다`() {
         val merged = mergeThemes(
             free = listOf(theme("free1"), theme("free2")),

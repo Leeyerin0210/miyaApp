@@ -26,6 +26,18 @@ internal fun chunkForWhereIn(ids: Collection<String>): List<List<String>> =
     ids.toList().chunked(WHERE_IN_LIMIT)
 
 /**
+ * 기본으로 삼을 테마를 고른다.
+ *
+ * 문서 ID를 코드에 박아 두면 안 된다 — 관리자 웹으로 만든 테마는 자동 생성된 ID를
+ * 갖고, 실제로 그 불일치 때문에 신규 유저의 홈 화면이 비어 있었다. 대신 문서가
+ * 스스로 밝히는 isDefault를 따른다.
+ *
+ * 아무 테마에도 표시가 없으면 첫 번째 테마라도 쓴다. 홈이 비는 것보다는 낫다.
+ */
+internal fun defaultThemeIdFrom(themes: List<Theme>): String? =
+    themes.firstOrNull { it.isDefault }?.id ?: themes.firstOrNull()?.id
+
+/**
  * 무료 테마 목록과 개방된 숨김 테마를 하나로 합친다.
  *
  * 숨김 테마는 목록 쿼리로 가져올 수 없어 문서 단위로 따로 관찰한다. 그 둘을

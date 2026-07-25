@@ -26,7 +26,8 @@ data class GalleryUiState(
     val currentlyPlayingAssetId: String? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
-    val appliedThemeId: String = ThemeManager.DEFAULT_THEME_ID,
+    // 첫 프레임용 임시값. 곧 themeManager.appliedThemeId가 실제 값으로 덮는다.
+    val appliedThemeId: String = ThemeManager.SEED_THEME_ID,
     val unlockError: String? = null,
     val showCodeDialog: Boolean = false,
     val codeInput: String = "",
