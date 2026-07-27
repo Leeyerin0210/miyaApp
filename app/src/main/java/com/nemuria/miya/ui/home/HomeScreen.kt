@@ -6,8 +6,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,7 +34,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -170,11 +175,19 @@ fun HomeContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    // 제목 줄 수가 다르면 카드 높이가 어긋나 한쪽만 짧게 보인다.
+                    // 둘 중 더 높은 쪽에 맞춰 나란히 세운다.
+                    .height(IntrinsicSize.Min)
                     .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 uiState.ddays.take(2).forEach { dday ->
-                    DDayCard(dday = dday, modifier = Modifier.weight(1f))
+                    DDayCard(
+                        dday = dday,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
@@ -324,7 +337,7 @@ private fun DDayCard(
 ) {
     val colors = MiyaTheme.colors
     SoftCard(modifier = modifier, contentPadding = 16.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.Top) {
             Text(text = dday.emoji, fontSize = 14.sp)
             Spacer(modifier = Modifier.size(6.dp))
             Text(
@@ -332,6 +345,13 @@ private fun DDayCard(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.ink,
+                // 카드 하나가 화면 절반이라 제목이 길면 흘러넘친다. 두 줄까지
+                // 허용하고 그보다 길면 줄인다. 카드 높이는 바깥 Row가 맞춘다.
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                // 한국어는 기본이 글자 단위 줄바꿈이라 "기념일!"이 "기념"과 "일!"로
+                // 갈라졌다. Heading은 구 단위로 끊어 이런 어색한 분리를 막는다.
+                style = TextStyle(lineBreak = LineBreak.Heading),
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
@@ -339,21 +359,30 @@ private fun DDayCard(
             text = dday.dateText,
             fontSize = 12.sp,
             color = colors.inkMuted,
+            maxLines = 1,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = if (dday.daysLeft == 0L) "D-DAY" else "D-${dday.daysLeft}",
-                fontSize = 30.sp,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = colors.primary,
+                // 절대 줄바꿈하면 안 되는 자리다. D-198이 "D-19"와 "8"로
+                // 쪼개져 두 줄로 나오고 있었다.
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.weight(1f),
             )
-            AsyncImage(
-                model = dday.imageUrl,
-                contentDescription = null,
-                modifier = Modifier.size(52.dp),
-            )
+            // 이미지가 없어도 AsyncImage가 52dp를 차지해, 숫자가 쓸 폭을 그만큼
+            // 뺏기고 있었다. 있을 때만 그린다.
+            if (dday.imageUrl != null) {
+                AsyncImage(
+                    model = dday.imageUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(44.dp),
+                )
+            }
         }
     }
 }
