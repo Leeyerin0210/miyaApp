@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -34,8 +35,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -349,9 +350,27 @@ private fun DDayCard(
                 // 허용하고 그보다 길면 줄인다. 카드 높이는 바깥 Row가 맞춘다.
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                // 한국어는 기본이 글자 단위 줄바꿈이라 "기념일!"이 "기념"과 "일!"로
-                // 갈라졌다. Heading은 구 단위로 끊어 이런 어색한 분리를 막는다.
-                style = TextStyle(lineBreak = LineBreak.Heading),
+                // 한국어 기본 줄바꿈은 글자 단위여서 "기념일!"이 "기념"과 "일!"로
+                // 갈라졌다. WordBreak.Phrase가 어절 경계에서만 끊게 한다.
+                //
+                // 전략은 Simple이어야 한다. LineBreak.Heading은 Balanced라 두 줄
+                // 길이를 맞추려고 일부러 가운데를 자르고, 그래서 "미야의 1주"와
+                // "년 기념일!"로 쪼개졌다.
+                //
+                // style에 새 TextStyle을 넘기면 LocalTextStyle을 병합하지 않고
+                // 통째로 갈아치운다. 그러면 테마가 깔아 둔 fontFamily까지 날아가
+                // 이 줄만 기본 폰트로 나온다. 반드시 현재 스타일에서 복사한다.
+                style = LocalTextStyle.current.copy(
+                    lineBreak = LineBreak(
+                        strategy = LineBreak.Strategy.Simple,
+                        strictness = LineBreak.Strictness.Normal,
+                        wordBreak = LineBreak.WordBreak.Phrase,
+                    ),
+                    // Phrase는 텍스트 로케일이 한국어·일본어일 때만 동작한다.
+                    // 기기 로케일이 영어면 그냥 무시된다. 이 앱은 한국어 전용이라
+                    // 기기 설정과 무관하게 못 박는다.
+                    localeList = LocaleList("ko-KR"),
+                ),
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
