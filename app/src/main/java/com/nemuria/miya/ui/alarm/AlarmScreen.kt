@@ -61,6 +61,7 @@ import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VoiceAsset
+import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.SoftBadge
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.SoftPillButton
@@ -217,7 +218,20 @@ fun AlarmContent(
                         .statusBarsPadding()
                         .padding(horizontal = 20.dp),
                 ) {
-                    AlarmTopBar(onSettingsClick = { onNavigate("profile") })
+                    MiyaTopBar(title = "알람") {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = "설정",
+                            tint = MiyaTheme.colors.primary,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { onNavigate("profile") },
+                                ),
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     BroadcastAlarmCard(
                         broadcast = nextBroadcast,
@@ -306,40 +320,6 @@ fun AlarmContent(
                 onBack = onCancelEditing,
             )
         }
-    }
-}
-
-/** 홈 상단바(HomeScreen.kt의 HomeTopBar)와 동일한 스타일 + 화면 제목만 좌측에 추가. */
-@Composable
-private fun AlarmTopBar(
-    onSettingsClick: () -> Unit,
-) {
-    val colors = MiyaTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = "알람",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = colors.ink,
-        )
-        Icon(
-            imageVector = Icons.Outlined.Settings,
-            contentDescription = "설정",
-            tint = colors.ink,
-            modifier = Modifier
-                .size(26.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onSettingsClick,
-                ),
-        )
     }
 }
 
