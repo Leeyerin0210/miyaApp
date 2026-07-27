@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nemuria.miya.domain.model.StreamSchedule
 import com.nemuria.miya.ui.components.GradientDivider
+import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.PretendardTypography
@@ -95,10 +96,7 @@ fun ScheduleScreen(
     if (isLoading) {
         ScheduleSkeleton()
     } else {
-        ScheduleContent(
-            schedules = schedules,
-            onBack = onBack,
-        )
+        ScheduleContent(schedules = schedules)
     }
 }
 
@@ -199,7 +197,6 @@ private fun ScheduleSkeleton() {
 @Composable
 fun ScheduleContent(
     schedules: List<StreamSchedule>,
-    onBack: () -> Unit,
 ) {
     val colors = MiyaTheme.colors
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
@@ -250,9 +247,10 @@ fun ScheduleContent(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(top = 16.dp)
-                .padding(horizontal = 16.dp),
+                // 다른 화면과 같은 20dp. 예전에는 이 화면만 16dp였다.
+                .padding(horizontal = 20.dp),
         ) {
-            ScheduleHeader(onBack = onBack)
+            MiyaTopBar(title = "스케줄")
 
             Spacer(Modifier.height(16.dp))
 
@@ -328,32 +326,6 @@ fun ScheduleContent(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ScheduleHeader(onBack: () -> Unit) {
-    val colors = MiyaTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "뒤로가기",
-            tint = colors.primary,
-            modifier = Modifier
-                .size(28.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onBack,
-                ),
-        )
-        Text(
-            text = "Weekly Schedule",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = colors.primary,
-            modifier = Modifier.padding(start = 12.dp),
-        )
     }
 }
 
@@ -865,7 +837,6 @@ private fun ScheduleContentPreview() {
     MiyaTheme {
         ScheduleContent(
             schedules = mockSchedules,
-            onBack = {},
         )
     }
 }

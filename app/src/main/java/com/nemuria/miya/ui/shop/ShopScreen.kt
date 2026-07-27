@@ -32,6 +32,7 @@ import coil.compose.AsyncImage
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.ThemeKind
 import com.nemuria.miya.domain.model.VoiceAsset
+import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.toColor
 
@@ -54,30 +55,15 @@ fun ShopScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(horizontal = 16.dp)
+                // 다른 화면과 같은 20dp. 예전에는 이 화면만 16dp라 제목 시작
+                // 위치가 어긋나 보였다.
+                .padding(horizontal = 20.dp)
         ) {
-            Spacer(modifier = Modifier.height(24.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Voice Shop",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = colors.primary,
-                    fontWeight = FontWeight.Bold
-                )
+            MiyaTopBar(title = "테마") {
                 IconButton(onClick = { viewModel.openCodeDialog() }) {
                     Icon(Icons.Default.Add, contentDescription = "코드 입력", tint = colors.primary)
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "새로운 테마와 목소리를 찾아보세요.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.primary.copy(alpha = 0.7f)
-            )
 
             Spacer(modifier = Modifier.height(16.dp))
 

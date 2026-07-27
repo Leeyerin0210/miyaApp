@@ -32,6 +32,10 @@ import com.nemuria.miya.ui.theme.MiyaTheme
  * [onBack]이 null이면 화살표를 그리지 않는다. 바텀 탭 최상위 화면에는 돌아갈
  * 곳이 없다 — 실제로 예전에는 스케줄과 마이에 화살표가 달려 있었고 누르면 홈으로
  * 튀었다. 하위 화면이 생기면 그때 넘긴다.
+ *
+ * 가로 여백은 일부러 갖지 않는다. 화면 컨테이너가 주는 가로 패딩을 그대로 따라야
+ * 제목과 그 아래 카드가 같은 선에 선다. 컨테이너 패딩은 네 화면 모두 20dp로
+ * 맞춰 뒀다(예전에는 알람만 20dp, 나머지는 16dp였다).
  */
 @Composable
 fun MiyaTopBar(
@@ -44,7 +48,7 @@ fun MiyaTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
