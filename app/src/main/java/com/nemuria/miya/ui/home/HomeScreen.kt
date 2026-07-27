@@ -347,7 +347,12 @@ private fun DDayCard(
                 fontWeight = FontWeight.SemiBold,
                 color = colors.ink,
                 // 카드 하나가 화면 절반이라 제목이 길면 흘러넘친다. 두 줄까지
-                // 허용하고 그보다 길면 줄인다. 카드 높이는 바깥 Row가 맞춘다.
+                // 허용하고 그보다 길면 줄인다.
+                //
+                // 항상 두 줄을 차지하게 고정하는 것이 중요하다. 제목이 한 줄인
+                // 카드와 두 줄인 카드가 나란히 서면 그 아래 날짜와 D-N의 높이가
+                // 서로 어긋나 보인다.
+                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 // 한국어 기본 줄바꿈은 글자 단위여서 "기념일!"이 "기념"과 "일!"로
