@@ -131,8 +131,17 @@ export async function resizeForUpload(file: File): Promise<ResizeResult> {
 
     if (hasAnimationChunk(bytes, file.type)) {
       bitmap.close()
-      // 움짤 경로는 다음 커밋에서 wasm-vips로 채운다.
-      return untouched(file)
+      const blob = await resizeAnimated(bytes, target.width)
+      // GIF는 크기를 안 줄여도 WebP로 바꾸는 것만으로 3배가 넘게 작아진다.
+      if (blob.size >= file.size) return untouched(file)
+      const out = new File([blob], withWebpExtension(file.name), { type: 'image/webp' })
+      return {
+        file: out,
+        originalBytes: file.size,
+        resultBytes: out.size,
+        changed: true,
+        note: `${width}×${height} → ${target.width}×${target.height}`,
+      }
     }
 
     const canvas = new OffscreenCanvas(target.width, target.height)
@@ -156,4 +165,28 @@ export async function resizeForUpload(file: File): Promise<ResizeResult> {
   } catch {
     return { file, originalBytes: file.size, resultBytes: file.size, changed: false, note: '실패' }
   }
+}
+
+/**
+ * 움짤을 프레임을 유지한 채 줄인다.
+ *
+ * wasm-vips는 몇 MB짜리 WASM이라 정적으로 묶으면 정지 이미지 한 장 올릴 때도
+ * 받아야 한다. 애니메이션 파일을 고른 순간에만 동적으로 가져온다.
+ *
+ * 로더 옵션 "n=-1"이 전 프레임을 세로로 쌓아 하나의 이미지로 읽는다. 옵션
+ * 객체가 아니라 문자열로 주는 이유는 wasm-vips의 타입 정의에 n이 없어서다.
+ * 이 상태에서 thumbnailImage에 목표 너비만 주면 libvips가 페이지 높이를
+ * 알아서 맞춘다.
+ */
+async function resizeAnimated(bytes: Uint8Array, width: number): Promise<Blob> {
+  const Vips = (await import('wasm-vips')).default
+  const vips = await Vips({ dynamicLibraries: [] })
+  const image = vips.Image.newFromBuffer(bytes, 'n=-1', { access: 'sequential' })
+  const thumb = image.thumbnailImage(width, { size: 'down' })
+  const webp = thumb.writeToBuffer('.webp', { Q: ANIMATED_QUALITY })
+  // vips가 돌려주는 Uint8Array는 ArrayBufferLike를 물고 있어 그대로 Blob에
+  // 넣을 수 없다. ArrayBuffer를 확실히 쥔 사본으로 옮긴다.
+  const copy = new Uint8Array(webp.byteLength)
+  copy.set(webp)
+  return new Blob([copy.buffer], { type: 'image/webp' })
 }
