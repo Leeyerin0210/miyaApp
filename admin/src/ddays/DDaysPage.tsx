@@ -4,6 +4,7 @@ import { db } from '../firebase'
 import { deleteStorageFileIfUnused } from '../storageCleanup'
 import { ImageUploader } from '../components/ImageUploader'
 import { useToast } from '../components/Toast'
+import { applyOccurrenceToken, nextOccurrence, occurrenceNumber } from './ddayText'
 
 interface DDayDoc {
   id: string
@@ -11,27 +12,40 @@ interface DDayDoc {
   title: string
   date: string
   repeatsYearly: boolean
+  baseYear?: number | null
   mainImage?: string
   order: number
 }
 
-const EMPTY_FORM = { emoji: '', title: '', date: '', repeatsYearly: false, order: 0, mainImage: '' }
+// baseYear는 폼에서 문자열로 들고 있다가 저장할 때 숫자로 바꾼다. 빈 입력과
+// 0을 구분해야 하기 때문이다.
+const EMPTY_FORM = {
+  emoji: '',
+  title: '',
+  date: '',
+  repeatsYearly: false,
+  baseYear: '',
+  order: 0,
+  mainImage: '',
+}
 
 /**
  * 남은 날짜 계산. 이 페이지의 이름이 D-Day인데 정작 D-N을 보여주지 않으면
  * 관리자가 머릿속으로 매번 빼야 한다. 매년 반복인 항목은 다음 기념일 기준.
  */
-function daysUntil(dateStr: string, repeatsYearly: boolean): number | null {
-  const [y, m, d] = dateStr.split('-').map(Number)
-  if (!y || !m || !d) return null
+function daysUntil(next: Date | null): number | null {
+  if (next === null) return null
   const today = new Date()
   today.setHours(0, 0, 0, 0)
-  let target = new Date(y, m - 1, d)
-  if (repeatsYearly) {
-    target = new Date(today.getFullYear(), m - 1, d)
-    if (target.getTime() < today.getTime()) target = new Date(today.getFullYear() + 1, m - 1, d)
-  }
-  return Math.round((target.getTime() - today.getTime()) / 86400000)
+  return Math.round((next.getTime() - today.getTime()) / 86400000)
+}
+
+/** 목록에 쓰는 날짜 문자열. 매년 반복이면 다음 발생일을 보여준다. */
+function formatDate(next: Date | null, fallback: string): string {
+  if (next === null) return fallback
+  const mm = String(next.getMonth() + 1).padStart(2, '0')
+  const dd = String(next.getDate()).padStart(2, '0')
+  return `${next.getFullYear()}-${mm}-${dd}`
 }
 
 function ddayLabel(n: number | null): string {
@@ -66,6 +80,14 @@ export function DDaysPage() {
     })
   }, [])
 
+  // 저장 전에 결과를 보여준다. 토큰을 처음 쓰는 사람이 앱을 열어보기 전에는
+  // 무슨 일이 벌어지는지 알 수 없는 상태를 막는다.
+  const formBaseYear = form.baseYear.trim() === '' ? null : Number(form.baseYear)
+  const previewNext = nextOccurrence(form.date, form.repeatsYearly, new Date())
+  const previewN = occurrenceNumber(previewNext, formBaseYear, form.repeatsYearly)
+  const previewTitle = applyOccurrenceToken(form.title, previewN)
+  const tokenUsed = form.title.includes('{n}')
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     const payload = {
@@ -73,6 +95,7 @@ export function DDaysPage() {
       title: form.title,
       date: form.date,
       repeatsYearly: form.repeatsYearly,
+      baseYear: formBaseYear,
       order: form.order,
       mainImage: form.mainImage || null,
     }
@@ -96,6 +119,7 @@ export function DDaysPage() {
       title: dday.title,
       date: dday.date,
       repeatsYearly: dday.repeatsYearly,
+      baseYear: dday.baseYear == null ? '' : String(dday.baseYear),
       order: dday.order,
       mainImage: dday.mainImage ?? '',
     })
@@ -167,6 +191,27 @@ export function DDaysPage() {
             />
             매년 반복
           </label>
+          {form.repeatsYearly && (
+            <label className="field">
+              <span>기준 연도</span>
+              <input
+                type="number"
+                value={form.baseYear}
+                placeholder="예: 2024"
+                onChange={(e) => setForm({ ...form, baseYear: e.target.value })}
+              />
+              <span className="hint-text">
+                제목에 {'{n}'}을 쓰면 이 연도부터 센 회차가 들어갑니다.
+              </span>
+            </label>
+          )}
+          {tokenUsed && (
+            <p className={previewN === null ? 'error-text span-2' : 'hint-text span-2'}>
+              {previewN === null
+                ? `기준 연도가 없거나 다음 발생 연도보다 늦어 회차가 표시되지 않습니다: ${previewTitle}`
+                : `미리보기: ${previewTitle}`}
+            </p>
+          )}
         </div>
         <div className="inline-form" style={{ marginTop: 16 }}>
           <button className="btn btn--primary" type="submit">
@@ -196,7 +241,11 @@ export function DDaysPage() {
         ) : (
           <div className="log">
             {ddays.map((dday) => {
-              const remaining = daysUntil(dday.date, dday.repeatsYearly)
+              // 앱과 같은 규칙으로 다음 발생일을 구해, 목록의 날짜와 D-N이
+              // 서로 다른 해를 가리키지 않게 한다.
+              const next = nextOccurrence(dday.date, dday.repeatsYearly, new Date())
+              const remaining = daysUntil(next)
+              const n = occurrenceNumber(next, dday.baseYear ?? null, dday.repeatsYearly)
               const isPast = remaining !== null && remaining < 0
               return (
                 <div key={dday.id} className={`log-row${isPast ? ' is-muted' : ''}`}>
@@ -208,8 +257,8 @@ export function DDaysPage() {
                   ) : (
                     <span className="log-thumb log-thumb--emoji">{dday.emoji}</span>
                   )}
-                  <span className="log-title">{dday.title}</span>
-                  <span className="mono">{dday.date}</span>
+                  <span className="log-title">{applyOccurrenceToken(dday.title, n)}</span>
+                  <span className="mono">{formatDate(next, dday.date)}</span>
                   {dday.repeatsYearly && <span className="tag">매년</span>}
                   <span className="log-actions">
                     <button className="btn btn--ghost btn--sm" onClick={() => startEdit(dday)}>
