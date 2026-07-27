@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react'
-import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore'
+import { collection, deleteDoc, doc, onSnapshot, orderBy, query, setDoc, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 import { deleteStorageFileIfUnused } from '../storageCleanup'
 import { ImageUploader } from '../components/ImageUploader'
@@ -47,6 +47,17 @@ export function DDaysPage() {
   const [loaded, setLoaded] = useState(false)
   const { toast, showToast } = useToast()
 
+  /**
+   * 아직 저장하지 않은 D-Day가 쓸 문서 ID.
+   *
+   * 예전에는 ID가 없는 동안 이미지를 `ddays/new/main.{확장자}`에 올려서, 새 항목을
+   * 만들 때마다 앞 항목의 이미지를 덮어썼다. 문서를 쓰지 않고 ID만 미리 뽑아
+   * 업로드 경로에 쓴다. 이 폼은 추가·수정에 함께 쓰이므로 추가가 끝나면 다음
+   * 항목을 위해 새 ID로 갈아 끼운다.
+   */
+  const [draftId, setDraftId] = useState(() => doc(collection(db, 'ddays')).id)
+  const storageDDayId = editingId ?? draftId
+
   useEffect(() => {
     const q = query(collection(db, 'ddays'), orderBy('order'))
     return onSnapshot(q, (snapshot) => {
@@ -69,7 +80,9 @@ export function DDaysPage() {
       await updateDoc(doc(db, 'ddays', editingId), payload)
       showToast('D-Day를 수정했습니다')
     } else {
-      await addDoc(collection(db, 'ddays'), payload)
+      // 이미지가 이미 draftId 경로에 올라가 있으므로 그 ID로 문서를 만든다.
+      await setDoc(doc(db, 'ddays', draftId), payload)
+      setDraftId(doc(collection(db, 'ddays')).id)
       showToast('D-Day를 추가했습니다')
     }
     setForm(EMPTY_FORM)
@@ -141,7 +154,7 @@ export function DDaysPage() {
           <label className="field">
             <span>이미지</span>
             <ImageUploader
-              storagePath={`ddays/${editingId ?? 'new'}/main`}
+              storagePath={`ddays/${storageDDayId}/main`}
               currentUrl={form.mainImage}
               onUploaded={(url) => setForm({ ...form, mainImage: url })}
             />
