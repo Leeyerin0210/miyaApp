@@ -98,10 +98,11 @@ resizeForUpload(file: File): Promise<ResizeResult>
 
 | 대상 | 확인 |
 |---|---|
-| `shouldResize(type, name)` | 오디오·영상·SVG는 false, JPEG·PNG·WebP는 true |
-| `isAnimated(bytes, type)` | GIF는 true, `ANMF` 있는 WebP는 true, 정지 WebP는 false |
+| `shouldSkipResize(type)` | 오디오·영상·SVG는 true, JPEG·PNG·WebP·GIF는 false |
+| `hasAnimationChunk(bytes, type)` | GIF는 true, `ANMF` 있는 WebP는 true, 정지 WebP는 false |
 | `targetSize(w, h, max)` | 비율 유지, 한도 이하는 그대로, 확대하지 않음 |
 | `withWebpExtension(name)` | `a.jpeg` → `a.webp`, 확장자 없는 이름도 처리 |
+| `describeResize(result)` | 줄었을 때·손대지 않았을 때·실패했을 때 각각의 문구 |
 
 실제 변환은 브라우저 의존이라 수동으로 확인한다. 정지 이미지 한 장과 움짤 한 개를 관리자 웹에서 올려 Storage의 크기·`contentType`과 앱에서의 표시를 본다. 움짤은 앱에서 **실제로 움직이는지**까지 봐야 한다.
 
