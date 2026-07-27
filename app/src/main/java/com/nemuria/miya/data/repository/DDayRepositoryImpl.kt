@@ -26,6 +26,8 @@ class DDayRepositoryImpl @Inject constructor(
                             title = doc.getString("title") ?: "",
                             date = LocalDate.parse(dateStr),
                             repeatsYearly = doc.getBoolean("repeatsYearly") ?: false,
+                            // 필드가 없으면 null이고, 그게 곧 회차를 세지 않는다는 뜻이다.
+                            baseYear = doc.getLong("baseYear")?.toInt(),
                             imageUrl = doc.getString("mainImage"),
                             order = (doc.getLong("order") ?: 0L).toInt(),
                         )
