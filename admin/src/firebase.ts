@@ -17,3 +17,14 @@ const app = initializeApp(firebaseConfig)
 export const auth = getAuth(app)
 export const db = getFirestore(app)
 export const storage = getStorage(app)
+
+/**
+ * Storage에 올리는 모든 파일에 붙이는 캐시 정책.
+ *
+ * 지정하지 않으면 Storage가 `private, max-age=0`으로 응답한다. 그러면 앱이 파일을
+ * 받아 놓고도 화면에 띄울 때마다 서버에 재검증을 걸어, 이미지가 늘 한 박자 늦게 뜬다.
+ *
+ * 1년 immutable이 안전한 이유: 같은 경로에 다시 올리면 Firebase가 다운로드 토큰을
+ * 새로 발급해 URL 자체가 달라진다. 캐시가 낡은 파일을 붙들고 있을 수가 없다.
+ */
+export const STORAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable'

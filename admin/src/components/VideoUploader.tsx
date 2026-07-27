@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent } from 'react'
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
-import { storage } from '../firebase'
+import { storage, STORAGE_CACHE_CONTROL } from '../firebase'
 
 /** 앱의 VideoAlarmLimits와 같은 값이어야 한다. */
 export const MAX_DURATION_SEC = 30
@@ -61,7 +61,10 @@ export function VideoUploader({ storagePath, currentUrl, onUploaded }: VideoUplo
       }
       const ext = file.name.split('.').pop()
       const fileRef = ref(storage, `${storagePath}.${ext}`)
-      await uploadBytes(fileRef, file)
+      await uploadBytes(fileRef, file, {
+        cacheControl: STORAGE_CACHE_CONTROL,
+        ...(file.type ? { contentType: file.type } : {}),
+      })
       const url = await getDownloadURL(fileRef)
       onUploaded(url, durationSec)
     } catch (err) {

@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent } from 'react'
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
-import { storage } from '../firebase'
+import { storage, STORAGE_CACHE_CONTROL } from '../firebase'
 
 interface ImageUploaderProps {
   storagePath: string // 예: "themes/theme123/main"
@@ -32,7 +32,10 @@ export function ImageUploader({
       const fileRef = ref(storage, `${storagePath}.${ext}`)
       // contentType을 명시한다. 빠뜨리면 브라우저가 못 알아본 파일이
       // application/octet-stream으로 올라가 앱에서 이미지로 안 읽힌다.
-      await uploadBytes(fileRef, file, file.type ? { contentType: file.type } : undefined)
+      await uploadBytes(fileRef, file, {
+        cacheControl: STORAGE_CACHE_CONTROL,
+        ...(file.type ? { contentType: file.type } : {}),
+      })
       const url = await getDownloadURL(fileRef)
       onUploaded(url)
     } catch (e) {
