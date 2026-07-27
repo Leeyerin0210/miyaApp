@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import {
+  describeResize,
+  formatBytes,
   hasAnimationChunk,
+  resizeForUpload,
   shouldSkipResize,
   targetSize,
   withWebpExtension,
@@ -78,5 +81,65 @@ describe('withWebpExtension', () => {
 
   test('점으로 시작하는 이름은 확장자로 보지 않는다', () => {
     expect(withWebpExtension('.hidden')).toBe('.hidden.webp')
+  })
+})
+
+describe('formatBytes', () => {
+  test('사람이 읽는 크기로 바꾼다', () => {
+    expect(formatBytes(1024)).toBe('1.0KB')
+    expect(formatBytes(17_180_000)).toBe('16.4MB')
+    expect(formatBytes(119_684)).toBe('116.9KB')
+  })
+})
+
+describe('describeResize', () => {
+  test('줄었으면 앞뒤 크기를 알린다', () => {
+    const line = describeResize({
+      file: new File([], 'main.webp'),
+      originalBytes: 17_180_000,
+      resultBytes: 119_684,
+      changed: true,
+      note: '8000×4500 → 1600×900',
+    })
+    expect(line).toBe('16.4MB → 116.9KB (8000×4500 → 1600×900)')
+  })
+
+  test('손대지 않았으면 아무것도 알리지 않는다', () => {
+    const line = describeResize({
+      file: new File([], 'voice.mp3'),
+      originalBytes: 100,
+      resultBytes: 100,
+      changed: false,
+      note: null,
+    })
+    expect(line).toBeNull()
+  })
+
+  test('실패해서 원본으로 갔으면 그렇게 알린다', () => {
+    const line = describeResize({
+      file: new File([], 'main.jpeg'),
+      originalBytes: 17_180_000,
+      resultBytes: 17_180_000,
+      changed: false,
+      note: '실패',
+    })
+    expect(line).toBe('크기를 줄이지 못해 원본으로 올립니다 (16.4MB)')
+  })
+})
+
+describe('resizeForUpload', () => {
+  test('오디오는 손대지 않고 그대로 돌려준다', async () => {
+    const file = new File([new Uint8Array(10)], 'voice.mp3', { type: 'audio/mpeg' })
+    const result = await resizeForUpload(file)
+    expect(result.file).toBe(file)
+    expect(result.changed).toBe(false)
+    expect(result.note).toBeNull()
+  })
+
+  test('SVG도 그대로 돌려준다', async () => {
+    const file = new File([new Uint8Array(10)], 'icon.svg', { type: 'image/svg+xml' })
+    const result = await resizeForUpload(file)
+    expect(result.file).toBe(file)
+    expect(result.changed).toBe(false)
   })
 })

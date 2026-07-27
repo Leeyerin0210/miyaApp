@@ -76,3 +76,84 @@ export function withWebpExtension(name: string): string {
   if (dot <= 0) return `${name}.webp`
   return `${name.slice(0, dot)}.webp`
 }
+
+export interface ResizeResult {
+  /** 리사이즈된 파일, 또는 손대지 않은 원본. */
+  file: File
+  originalBytes: number
+  resultBytes: number
+  changed: boolean
+  /** 사람에게 보여줄 설명. 손대지 않았으면 null, 실패했으면 '실패'. */
+  note: string | null
+}
+
+export function formatBytes(n: number): string {
+  if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)}MB`
+  return `${(n / 1024).toFixed(1)}KB`
+}
+
+/** 업로더가 보여줄 한 줄. 알릴 게 없으면 null. */
+export function describeResize(r: ResizeResult): string | null {
+  if (r.note === '실패') {
+    return `크기를 줄이지 못해 원본으로 올립니다 (${formatBytes(r.originalBytes)})`
+  }
+  if (!r.changed) return null
+  return `${formatBytes(r.originalBytes)} → ${formatBytes(r.resultBytes)} (${r.note})`
+}
+
+function untouched(file: File): ResizeResult {
+  return { file, originalBytes: file.size, resultBytes: file.size, changed: false, note: null }
+}
+
+/**
+ * 업로드 직전에 파일 크기를 줄인다.
+ *
+ * 예외를 밖으로 내보내지 않는다. 리사이즈가 안 된다고 관리자가 일을 못 하게
+ * 되면 안 되므로, 무슨 일이 있어도 업로드할 파일을 돌려준다.
+ */
+export async function resizeForUpload(file: File): Promise<ResizeResult> {
+  if (shouldSkipResize(file.type)) return untouched(file)
+
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: file.type }))
+    const { width, height } = bitmap
+    const target = targetSize(width, height)
+
+    // 이미 작은 WebP를 다시 인코딩하면 화질만 깎인다. 애니메이션 판정보다 앞에
+    // 두어, 잘 줄여 둔 애니 WebP가 무거운 경로를 타지 않게 한다.
+    const alreadySmallWebp =
+      file.type === 'image/webp' && target.width === width && target.height === height
+    if (alreadySmallWebp) {
+      bitmap.close()
+      return untouched(file)
+    }
+
+    if (hasAnimationChunk(bytes, file.type)) {
+      bitmap.close()
+      // 움짤 경로는 다음 커밋에서 wasm-vips로 채운다.
+      return untouched(file)
+    }
+
+    const canvas = new OffscreenCanvas(target.width, target.height)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('2d 컨텍스트를 만들 수 없습니다')
+    ctx.drawImage(bitmap, 0, 0, target.width, target.height)
+    bitmap.close()
+
+    const blob = await canvas.convertToBlob({ type: 'image/webp', quality: STILL_QUALITY })
+    // 줄인 결과가 더 크면 의미가 없다. 원본을 쓴다.
+    if (blob.size >= file.size) return untouched(file)
+
+    const out = new File([blob], withWebpExtension(file.name), { type: 'image/webp' })
+    return {
+      file: out,
+      originalBytes: file.size,
+      resultBytes: out.size,
+      changed: true,
+      note: `${width}×${height} → ${target.width}×${target.height}`,
+    }
+  } catch {
+    return { file, originalBytes: file.size, resultBytes: file.size, changed: false, note: '실패' }
+  }
+}
