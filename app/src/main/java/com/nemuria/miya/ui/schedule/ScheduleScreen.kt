@@ -70,6 +70,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.nemuria.miya.domain.model.StreamSchedule
 import com.nemuria.miya.ui.components.GradientDivider
 import com.nemuria.miya.ui.components.MiyaTopBar
+import com.nemuria.miya.ui.components.TopBarGap
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.PretendardTypography
@@ -246,13 +247,13 @@ fun ScheduleContent(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(top = 16.dp)
-                // 다른 화면과 같은 20dp. 예전에는 이 화면만 16dp였다.
+                // 다른 화면과 같은 20dp. 예전에는 이 화면만 16dp였고, top에
+                // 16dp가 더 붙어 제목이 다른 화면보다 아래에서 시작했다.
                 .padding(horizontal = 20.dp),
         ) {
             MiyaTopBar(title = "스케줄")
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(TopBarGap))
 
             CalendarArea(
                 isExpanded = isCalendarExpanded,

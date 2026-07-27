@@ -62,6 +62,7 @@ import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.components.MiyaTopBar
+import com.nemuria.miya.ui.components.TopBarGap
 import com.nemuria.miya.ui.components.SoftBadge
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.SoftPillButton
@@ -232,7 +233,7 @@ fun AlarmContent(
                                 ),
                         )
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(TopBarGap))
                     BroadcastAlarmCard(
                         broadcast = nextBroadcast,
                         enabled = broadcastAlarmEnabled,
