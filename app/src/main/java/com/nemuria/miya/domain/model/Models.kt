@@ -124,6 +124,8 @@ data class DDay(
     val title: String,
     val date: java.time.LocalDate,
     val repeatsYearly: Boolean,
+    /** 회차를 세는 기준 연도. 없으면 제목의 {n} 토큰이 채워지지 않는다. */
+    val baseYear: Int? = null,
     val imageUrl: String? = null,
     val order: Int = 0,
 )

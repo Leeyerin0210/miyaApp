@@ -118,16 +118,17 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun DDay.toUi(today: LocalDate): HomeDDayUi? {
-        val daysLeft = if (repeatsYearly) {
-            DDayCalculator.getDaysUntil(date, today)
-        } else {
-            java.time.temporal.ChronoUnit.DAYS.between(today, date)
-        }
+        // 표시 날짜와 남은 날짜가 같은 값에서 나와야 한다. 예전에는 남은 날짜만
+        // 다음 발생일로 계산하고 날짜는 저장된 값을 그대로 써서, 매년 반복 일정이
+        // "2026.02.10 D-198"처럼 지난 날짜에 미래 카운트를 달고 있었다.
+        val occurrence = DDayCalculator.nextOccurrence(date, repeatsYearly, today)
+        val daysLeft = java.time.temporal.ChronoUnit.DAYS.between(today, occurrence)
         if (daysLeft < 0) return null // 지난 일회성 이벤트는 숨김
+        val n = DDayCalculator.occurrenceNumber(occurrence, baseYear, repeatsYearly)
         return HomeDDayUi(
             emoji = emoji,
-            title = title,
-            dateText = "${date.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} (${date.dayOfWeek.koreanShort()})",
+            title = DDayCalculator.applyOccurrenceToken(title, n),
+            dateText = "${occurrence.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} (${occurrence.dayOfWeek.koreanShort()})",
             daysLeft = daysLeft,
             imageUrl = imageUrl,
         )
