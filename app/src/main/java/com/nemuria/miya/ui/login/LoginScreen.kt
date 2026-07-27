@@ -103,14 +103,15 @@ fun LoginScreenContent(
                         .fillMaxSize()
                         .background(MiyaTheme.colors.primary),
                 )
-                if (mainImageUrl != null) {
-                    AsyncImage(
-                        model = mainImageUrl,
-                        contentDescription = "Miya",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                }
+                // 적용 테마 이미지는 로그인한 뒤에야 정해진다. 그때까지 이 자리가
+                // 단색으로 비어 있었으므로, 앱에 담아 둔 기본 이미지를 깔고 시작한다.
+                // 네트워크를 타지 않아 첫 프레임부터 바로 보인다.
+                AsyncImage(
+                    model = mainImageUrl ?: R.drawable.miya_login_default,
+                    contentDescription = "Miya",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
                 // 하단이 페이지 배경으로 자연스럽게 이어지는 그라데이션
                 Box(
                     modifier = Modifier

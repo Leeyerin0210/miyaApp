@@ -27,5 +27,15 @@ class MiyaApplication : Application(), ImageLoaderFactory {
                 add(GifDecoder.Factory())
             }
         }
+        // Storage는 cacheControl을 지정하지 않은 파일에 private, max-age=0으로
+        // 응답한다. 그러면 Coil이 이미 받아 둔 이미지도 매번 서버에 재검증을 걸어,
+        // 테마 이미지가 화면을 열 때마다 한 박자 늦게 떴다. 업로드 쪽에서 캐시
+        // 헤더를 붙이도록 고쳤지만(admin STORAGE_CACHE_CONTROL), 그 전에 올라간
+        // 파일도 있으므로 여기서도 헤더에 기대지 않는다.
+        //
+        // 낡은 이미지가 남을 걱정은 없다. 파일을 교체하면 다운로드 토큰이 새로
+        // 발급돼 URL이 통째로 달라지므로 캐시 키부터 서로 다르다.
+        .respectCacheHeaders(false)
+        .crossfade(true)
         .build()
 }

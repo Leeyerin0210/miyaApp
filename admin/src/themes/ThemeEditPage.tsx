@@ -56,6 +56,17 @@ export function ThemeEditPage() {
   const [saving, setSaving] = useState(false)
   const isVoicePack = theme.kind === 'voicePack'
 
+  /**
+   * 아직 저장하지 않은 테마가 쓸 문서 ID.
+   *
+   * 예전에는 ID가 없는 동안 이미지를 `themes/new/main.{확장자}`에 올렸다. 그래서
+   * 새 테마를 만들 때마다 같은 경로에 썼고, 확장자까지 같으면 앞서 만든 테마의
+   * 이미지를 조용히 덮어썼다. Firestore는 문서를 쓰지 않고도 ID를 미리 뽑을 수
+   * 있으므로, 폼을 여는 순간 ID를 정해 두고 업로드 경로에도 그걸 쓴다.
+   */
+  const [draftId] = useState(() => doc(collection(db, 'themes')).id)
+  const storageThemeId = themeId ?? draftId
+
   useEffect(() => {
     if (!themeId) return
     getDoc(doc(db, 'themes', themeId)).then((snap) => {
@@ -79,8 +90,10 @@ export function ThemeEditPage() {
     setSaving(true)
     try {
       if (isNew) {
-        const created = await addDoc(collection(db, 'themes'), theme)
-        navigate(`/themes/${created.id}`)
+        // addDoc이 아니라 미리 뽑아 둔 draftId로 쓴다. 이미지가 이미 그 ID의
+        // 경로에 올라가 있으므로 문서 ID가 달라지면 서로 어긋난다.
+        await setDoc(doc(db, 'themes', draftId), theme)
+        navigate(`/themes/${draftId}`)
       } else {
         await setDoc(doc(db, 'themes', themeId!), theme, { merge: true })
         showToast('테마를 저장했습니다')
@@ -281,7 +294,7 @@ export function ThemeEditPage() {
               <label className="field">
                 <span>{isVoicePack ? '표지 이미지 (선택)' : '메인 이미지'}</span>
                 <ImageUploader
-                  storagePath={`themes/${themeId ?? 'new'}/main`}
+                  storagePath={`themes/${storageThemeId}/main`}
                   currentUrl={theme.mainImage}
                   onUploaded={(url) => setTheme({ ...theme, mainImage: url })}
                 />
