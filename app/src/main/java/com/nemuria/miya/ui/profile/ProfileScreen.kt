@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nemuria.miya.domain.model.DndWindow
 import com.nemuria.miya.ui.components.MiyaTopBar
+import com.nemuria.miya.ui.components.TopBarGap
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 private val DayLabels = listOf("월", "화", "수", "목", "금", "토", "일")
@@ -59,12 +60,14 @@ fun ProfileScreen(
             .fillMaxSize()
             .background(colors.background)
             .statusBarsPadding()
-            // 다른 화면과 같은 20dp. 예전에는 이 화면만 16dp였다.
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            // 다른 화면과 같은 20dp. 예전에는 이 화면만 16dp였고, 위쪽 16dp
+            // 때문에 제목이 다른 화면보다 아래에서 시작했다.
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 16.dp),
     ) {
         item {
             MiyaTopBar(title = "마이")
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(TopBarGap))
         }
 
         item {

@@ -23,6 +23,14 @@ import androidx.compose.ui.unit.sp
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 /**
+ * 상단바와 그 아래 첫 내용 사이의 간격.
+ *
+ * 화면마다 12/16/16/24dp로 달라서, 제목은 같은 높이에 있는데 그 아래가
+ * 화면마다 다른 곳에서 시작했다. 한 값으로 모은다.
+ */
+val TopBarGap = 12.dp
+
+/**
  * 화면 상단 제목줄.
  *
  * 예전에는 다섯 화면이 각자 상단바를 만들어서 제목 크기가 20/24/36sp 세 종류,

@@ -3,6 +3,7 @@ package com.nemuria.miya.ui.shop
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -33,6 +34,7 @@ import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.ThemeKind
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.components.MiyaTopBar
+import com.nemuria.miya.ui.components.TopBarGap
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.toColor
 
@@ -60,12 +62,24 @@ fun ShopScreen(
                 .padding(horizontal = 20.dp)
         ) {
             MiyaTopBar(title = "테마") {
-                IconButton(onClick = { viewModel.openCodeDialog() }) {
-                    Icon(Icons.Default.Add, contentDescription = "코드 입력", tint = colors.primary)
-                }
+                // IconButton이 아니라 맨 아이콘을 쓴다. IconButton은 48dp 터치
+                // 영역을 잡아서 상단바 높이를 혼자 키우고, 그만큼 아래 칩과의
+                // 간격이 벌어졌다. 알람 화면의 설정 아이콘과 같은 방식이다.
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "코드 입력",
+                    tint = colors.primary,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { viewModel.openCodeDialog() },
+                        ),
+                )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(TopBarGap))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GalleryFilter.entries.forEach { filter ->
