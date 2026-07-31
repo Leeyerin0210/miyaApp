@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,7 @@ class AlarmActivity : ComponentActivity() {
     @Inject lateinit var videoRepository: VideoRepository
     @Inject lateinit var rootCheckUtil: RootCheckUtil
     @Inject lateinit var appSettingsRepository: AppSettingsRepository
+    @Inject lateinit var themeManager: com.nemuria.miya.ui.theme.ThemeManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,18 +78,26 @@ class AlarmActivity : ComponentActivity() {
         // 화면 켜진 상태 유지
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        // 키가드(잠금화면) 해제 요청
+        // 키가드(잠금화면) 해제 요청. minSdk가 26이라 버전 분기가 필요 없다.
         val keyguardManager = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            keyguardManager.requestDismissKeyguard(this, null)
-        }
+        keyguardManager.requestDismissKeyguard(this, null)
 
         val alarmTitle = intent.getStringExtra(AlarmService.EXTRA_ALARM_TITLE) ?: "알람"
         val videoId = intent.getStringExtra(AlarmService.EXTRA_ALARM_VIDEO)
         val snoozeUsed = intent.getIntExtra(AlarmService.EXTRA_SNOOZE_COUNT, 0)
 
         setContent {
-            MiyaTheme {
+            // 파라미터 없이 부르면 기본 금색이 나온다. 알람 화면만 적용 테마와
+            // 다른 색으로 뜨던 이유다.
+            val primaryLightHex by themeManager.currentPrimaryLightHex.collectAsState()
+            val primaryDarkHex by themeManager.currentPrimaryDarkHex.collectAsState()
+            val fontType by themeManager.currentFontType.collectAsState()
+
+            MiyaTheme(
+                primaryLightHex = primaryLightHex,
+                primaryDarkHex = primaryDarkHex,
+                fontType = fontType,
+            ) {
                 // 설정을 읽기 전에는 버튼을 그리지 않는다. 미룰 수 없는데 버튼이
                 // 잠깐 보였다 사라지는 편보다 낫다.
                 var snoozeRemaining by remember { mutableStateOf(0) }

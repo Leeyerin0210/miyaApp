@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -6,6 +8,19 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.google.services)
 }
+
+// 업로드 키 정보. 비밀번호가 들어가므로 저장소에 넣지 않는다(.gitignore).
+// keystore.properties.example을 복사해 값을 채우면 release 빌드가 서명된다.
+// 파일이 없으면 서명 설정 없이 빌드된다 — 개발 중에는 그래도 무방하다.
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+// `java.util.Properties`로 쓰면 안 된다. Gradle Kotlin DSL에서 `java`는 자바 플러그인
+// 확장을 가리켜 패키지 이름을 가린다.
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+val hasSigningConfig = keystoreProperties.getProperty("storeFile") != null
 
 android {
     namespace = "com.nemuria.miya"
@@ -23,8 +38,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasSigningConfig) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // keystore.properties가 없으면 서명 없이 나온다. 그 결과물은 Play에
+            // 올릴 수 없으므로, 업로드 직전에 파일이 있는지 확인해야 한다.
+            if (hasSigningConfig) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

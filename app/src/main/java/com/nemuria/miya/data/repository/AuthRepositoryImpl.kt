@@ -23,7 +23,8 @@ import javax.inject.Inject
 class AuthRepositoryImpl @Inject constructor(
     private val firebaseAuth: FirebaseAuth,
     private val credentialManager: CredentialManager,
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val functions: com.google.firebase.functions.FirebaseFunctions,
 ) : AuthRepository {
 
     override val currentUser: Flow<FirebaseUser?> = callbackFlow {
@@ -81,6 +82,15 @@ class AuthRepositoryImpl @Inject constructor(
             } else {
                 Result.failure(Exception("Unexpected credential type: \${credential.type}"))
             }
+        } catch (e: androidx.credentials.exceptions.NoCredentialException) {
+            // 기기에 구글 계정이 없거나 전부 걸러진 경우다. 원인을 모르는 실패로
+            // 보이면 유저가 버튼만 계속 누른다. 이메일 로그인 쪽으로 안내한다.
+            Result.failure(
+                IllegalStateException("이 기기에 사용할 수 있는 구글 계정이 없어요. 이메일로 로그인해 주세요."),
+            )
+        } catch (e: androidx.credentials.exceptions.GetCredentialCancellationException) {
+            // 유저가 스스로 창을 닫았다. 오류 문구를 띄울 일이 아니다.
+            Result.failure(IllegalStateException(""))
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -132,18 +142,32 @@ class AuthRepositoryImpl @Inject constructor(
         firebaseAuth.signOut()
     }
 
+    /**
+     * 서버에 삭제를 맡긴다.
+     *
+     * 클라이언트에서 지우면 `users/{uid}/unlocks` 하위 컬렉션이 남고(재귀 삭제가
+     * 없다), 마지막 로그인이 오래된 유저는 다시 로그인하라는 벽에 부딪힌다.
+     * 함수 쪽은 admin 권한이라 둘 다 없다.
+     */
     override suspend fun deleteAccount(): Result<Unit> {
-        val user = firebaseAuth.currentUser
+        firebaseAuth.currentUser
             ?: return Result.failure(IllegalStateException("로그인 상태가 아닙니다."))
         return try {
-            user.delete().await()
+            functions.getHttpsCallable("deleteAccount").call().await()
+            // 계정이 사라졌으니 기기에 남은 세션도 정리한다. 이걸 빼면 앱이 로그인
+            // 상태로 보이면서 모든 요청이 실패한다.
+            firebaseAuth.signOut()
             Result.success(Unit)
-        } catch (e: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
-            Result.failure(
-                IllegalStateException("보안을 위해 다시 로그인한 뒤 삭제할 수 있습니다."),
-            )
+        } catch (e: com.google.firebase.functions.FirebaseFunctionsException) {
+            // 함수가 주는 message는 "NOT_FOUND" 같은 코드 이름이다. 그대로 띄우면
+            // 유저는 무슨 일이 일어났는지 알 수 없다.
+            Result.failure(IllegalStateException(DELETE_FAILED))
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IllegalStateException(DELETE_FAILED))
         }
+    }
+
+    private companion object {
+        const val DELETE_FAILED = "계정을 삭제하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요."
     }
 }

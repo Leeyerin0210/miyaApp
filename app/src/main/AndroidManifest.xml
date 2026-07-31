@@ -8,11 +8,19 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- 재부팅 시 알람 복구를 위한 권한 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!--
+       firebase-analytics가 광고 ID 권한을 끌고 들어온다. 이 앱은 광고를 붙이지도,
+       광고 기여도를 재지도 않는다. 선언이 남아 있으면 데이터 안전 양식에서
+       광고 ID 수집을 신고해야 하므로 아예 뺀다.
+    -->
+    <uses-permission
+        android:name="com.google.android.gms.permission.AD_ID"
+        tools:node="remove" />
 
     <!-- AppOps(진동, 미디어) 반복 호출 시 시스템 로그 스팸 방지 -->
     <attribution android:tag="MiyaAlarm" android:label="@string/app_name" />
