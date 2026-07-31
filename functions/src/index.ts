@@ -1,4 +1,5 @@
 import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
@@ -93,4 +94,32 @@ export const redeemCode = onCall(async (request) => {
       (theme.primaryLight as string | undefined) ?? (theme.primary as string | undefined) ?? null,
     kind: theme.kind === "voicePack" ? "voicePack" : "skin",
   };
+});
+
+/**
+ * 계정과 그 계정의 데이터를 모두 지운다.
+ *
+ * 클라이언트가 직접 못 하는 이유가 둘이다.
+ *
+ * 하나, `users/{uid}/unlocks`는 하위 컬렉션이라 문서를 지워도 남는다. 클라이언트
+ * SDK에는 재귀 삭제가 없어서 개방 기록이 유령으로 떠돌게 된다.
+ *
+ * 둘, `FirebaseUser.delete()`는 마지막 로그인이 오래되면 거부한다(recent login
+ * required). admin SDK는 그 제약이 없어, 다시 로그인하라고 되돌려보내지 않아도 된다.
+ *
+ * 스토어 정책이 요구하는 "앱 안에서의 계정 삭제 경로"가 이 함수다.
+ */
+export const deleteAccount = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) {
+    throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+  }
+
+  // 순서가 중요하다. 계정을 먼저 지우면 이후 단계가 실패했을 때 로그인도 못 하고
+  // 데이터도 남아, 유저가 스스로 다시 시도할 방법이 사라진다.
+  await db.recursiveDelete(db.doc(`users/${uid}`));
+  await db.collection("rateLimits").doc(uid).delete();
+  await getAuth().deleteUser(uid);
+
+  return { deleted: true };
 });

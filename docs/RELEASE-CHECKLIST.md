@@ -1,0 +1,132 @@
+# 출시 체크리스트
+
+작성일: 2026-07-31 / 대상: Google Play 첫 출시 (versionCode 1, versionName 1.0.0)
+
+코드로 끝낼 수 있는 것은 끝냈다. 남은 것은 **키·문서·콘솔 설정처럼 사람이 값을 정해야 하는 일**뿐이다.
+
+---
+
+## 1. 남은 일 (사람이 해야 함)
+
+### 1-1. 업로드 키 만들기 — 이게 없으면 업로드 자체가 안 된다
+
+빌드 설정은 준비돼 있다. 키스토어를 만들고 값만 채우면 `bundleRelease`가 서명된 AAB를 낸다.
+
+```bash
+# 프로젝트 루트에서
+keytool -genkeypair -v -keystore upload-keystore.jks \
+  -alias miya-upload -keyalg RSA -keysize 2048 -validity 10000
+
+cp keystore.properties.example keystore.properties
+# keystore.properties를 열어 비밀번호와 별칭을 채운다
+```
+
+`keystore.properties`와 `*.jks`는 `.gitignore`에 있다. **이 키를 잃어버리면 같은 앱으로 업데이트를 올릴 수 없다.** Play 앱 서명(Play App Signing)을 함께 등록해 두면 분실 시 구글을 통해 복구를 요청할 수 있다.
+
+확인:
+
+```bash
+./gradlew :app:bundleRelease
+unzip -l app/build/outputs/bundle/release/app-release.aab | grep "META-INF/.*\.RSA"
+# 줄이 나오면 서명된 것이다
+```
+
+### 1-2. 문서 세 개와 문의 창구
+
+`app/src/main/java/com/nemuria/miya/ui/settings/SettingsLinks.kt`의 상수가 비어 있다. 채우면 설정 화면의 해당 줄이 곧바로 동작한다. 비어 있는 동안에는 "아직 준비 중이에요"가 뜬다.
+
+| 상수 | 필요한 것 |
+|---|---|
+| `PRIVACY_POLICY` | 개인정보처리방침 URL — **Play 등록 필수**. 콘솔에도 같은 주소를 넣는다 |
+| `TERMS` | 이용약관 URL |
+| `FAQ` | 자주 묻는 질문 URL |
+| `INQUIRY` | 1:1 문의 폼 URL |
+| `SUPPORT_EMAIL` | 문의용 메일 주소 |
+| `ANALYTICS_INFO` | Analytics 수집 안내 문서 URL |
+
+방침 문서를 쓸 때 필요한 "실제로 무엇을 수집하는가"는 아래 3절에 코드 기준으로 정리해 뒀다.
+
+### 1-3. 계정 삭제 함수 배포
+
+함수는 작성돼 있다(`functions/src/index.ts`의 `deleteAccount`). 배포만 하면 된다.
+
+```bash
+cd functions && npm run build
+firebase deploy --only functions:deleteAccount
+```
+
+배포 전까지 설정 → 계정 → 계정 삭제는 실패 문구를 띄운다.
+
+### 1-4. Play 콘솔에서 할 일
+
+- **데이터 안전(Data safety) 양식** — 3절 참고
+- **`USE_EXACT_ALARM` 권한 소명** — 알람 시계 앱은 승인 대상이지만 양식 작성이 필요하다
+- **앱 아이콘·스크린샷·설명문**
+- 앱 서명 등록, 콘텐츠 등급, 대상 연령
+
+### 1-5. Firestore 보안 규칙 배포 확인
+
+`firestore.rules`가 저장소 것과 실제 프로젝트에 올라간 것이 같은지 확인한다. 코드 전용 테마 은폐가 이 규칙에 걸려 있다.
+
+```bash
+firebase deploy --only firestore:rules
+```
+
+---
+
+## 2. 끝난 것 (검증 방법 포함)
+
+| 항목 | 상태 | 확인 방법 |
+|---|---|---|
+| release 빌드 (R8 난독화·리소스 축소) | 통과 | `./gradlew :app:bundleRelease` |
+| lint (전체 / 치명) | 오류 0 | `./gradlew :app:lintRelease` |
+| 단위 테스트 | 91개 통과 | `./gradlew :app:testDebugUnitTest` |
+| 서명 설정 배관 | 준비됨 | `keystore.properties`만 채우면 동작 |
+| 백업에서 민감 파일 제외 | 완료 | `backup_rules.xml`, `data_extraction_rules.xml` |
+| 계정 삭제 서버 함수 | 작성됨 (배포 남음) | `functions/src/index.ts` |
+| 광고 ID 권한 제거 | 완료 | 병합 매니페스트에 `gms.permission.AD_ID` 없음 |
+| 앱 이름 / 버전 | 미야 / 1.0.0 | `aapt2 dump badging` |
+| 스누즈 | 실기기 동작 확인 | 아래 3절 밖, 커밋 로그 참고 |
+
+**versionCode는 올릴 때마다 1씩 키운다.** 같은 값으로 두 번 올릴 수 없다.
+
+---
+
+## 3. 이 앱이 실제로 다루는 데이터 (코드 기준)
+
+데이터 안전 양식과 방침 문서를 쓸 때 그대로 쓰면 된다.
+
+### 서버로 나가는 것
+
+| 데이터 | 어디에 | 언제 | 근거 |
+|---|---|---|---|
+| 이메일 주소 | Firebase Auth, Firestore `users/{uid}` | 회원가입·로그인 | 계정 식별 |
+| 이름·프로필 사진 URL | Firestore `users/{uid}` | 구글 로그인 시 | 구글 계정에서 받음 |
+| 사용자 ID(uid) | Firebase Auth | 계정 생성 시 | 모든 데이터의 키 |
+| 적용 중인 테마 id | Firestore `users/{uid}.appliedThemeId` | 테마 적용 시 | 기기 간 동기화 |
+| 개방한 테마 목록 | Firestore `users/{uid}/unlocks/*` | 테마를 받을 때 | 소유 판정 |
+| 코드 입력 실패 시각 | Firestore `rateLimits/{uid}` | 코드 입력 실패 시 | 무차별 대입 차단. 성공하면 지움 |
+| 앱 사용 이벤트 | Firebase Analytics | 앱 사용 중 | **설정에서 끌 수 있음** |
+
+### 기기에만 있는 것 (서버로 나가지 않음)
+
+- 알람 목록, 앱 설정(스누즈·볼륨·진동·자동 종료·다크 모드), 방해금지 시간 — Room DB
+- 다운로드한 목소리·영상 — AES-256/GCM 암호화, 키는 Android Keystore
+- 위 셋 모두 클라우드 백업과 기기 간 전송에서 제외
+
+### 수집하지 않는 것
+
+위치, 연락처, 사진, 마이크, 카메라, 광고 ID, 기기 식별자(Analytics 자동 수집 항목 제외).
+
+### 삭제 경로
+
+설정 → 계정 → 계정 삭제. `deleteAccount` 함수가 `users/{uid}` 문서와 하위 컬렉션, `rateLimits/{uid}`, 인증 계정을 지운다. **웹에서 접근 가능한 삭제 경로도 Play가 요구한다** — 방침 문서에 삭제 요청 방법(메일 주소 등)을 함께 적어야 한다.
+
+---
+
+## 4. 알아 두면 좋은 것 (막지는 않음)
+
+- **`WAKE_LOCK`은 앱 매니페스트에서 뺐지만 최종 앱에는 남는다.** Firebase가 자체 매니페스트에 선언해 병합된다. 스토어 권한 목록에도 그대로 보인다.
+- **`ACCESS_ADSERVICES_*`도 firebase-analytics가 끌고 온다.** 광고 ID 권한과 달리 이건 남겼다. 빼면 Analytics 동작에 영향이 갈 수 있어서다.
+- **미뤄둔 알람은 재부팅하면 사라진다.** `BootReceiver`가 DB의 알람만 복구하는데 스누즈는 DB에 없다.
+- **Room이 파괴적 마이그레이션을 쓴다**(`fallbackToDestructiveMigration`). 출시 후 DB 스키마를 바꾸면 유저의 알람이 전부 지워진다. 첫 출시 전에 마이그레이션 전략을 정하는 편이 낫다.

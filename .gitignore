@@ -16,6 +16,11 @@ local.properties
 /.agent
 /study
 scripts/service-account.json
+
+# 업로드 키. 저장소에 올라가면 아무나 이 앱 이름으로 서명할 수 있다.
+keystore.properties
+*.jks
+*.keystore
 scripts/node_modules/
 scripts/package-lock.json
 
