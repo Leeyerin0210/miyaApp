@@ -12,7 +12,9 @@
 -keep class com.scottyab.rootbeer.** { *; }
 
 # Hilt / DI - 보안 유틸 클래스가 Hilt 주입을 사용하므로 유지
--keep class com.nemuria.miya.util.VoiceEncryptionUtil { *; }
+# (VoiceEncryptionUtil은 MediaEncryptionUtil로 이름이 바뀌었다. 옛 이름으로 두면
+#  아무것도 지키지 못하는 죽은 규칙이 된다.)
+-keep class com.nemuria.miya.util.MediaEncryptionUtil { *; }
 -keep class com.nemuria.miya.util.RootCheckUtil { *; }
 
 # Room 엔티티 유지 (테이블 이름/컬럼 이름이 문자열로 참조됨)
