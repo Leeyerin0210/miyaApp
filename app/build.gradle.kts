@@ -40,6 +40,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // 설정 > 정보 화면이 앱 버전을 보여주려면 BuildConfig가 필요하다.
+        buildConfig = true
     }
 }
 

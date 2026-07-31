@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,7 +45,8 @@ private val navTabs = listOf(
     NavTab("alarm", "알람", Icons.Default.MusicNote),
     NavTab("gallery", "테마", Icons.Default.Palette),
     NavTab("schedule", "스케줄", Icons.Default.CalendarMonth),
-    NavTab("profile", "마이", Icons.Default.Person),
+    // 탭 라벨과 화면 제목은 같은 낱말을 쓴다. 이 탭은 설정만 담는다.
+    NavTab("profile", "설정", Icons.Default.Settings),
 )
 
 @Composable

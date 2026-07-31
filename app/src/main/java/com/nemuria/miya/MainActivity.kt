@@ -51,6 +51,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var themeManager: ThemeManager
 
+    @Inject
+    lateinit var appSettingsRepository: com.nemuria.miya.domain.repository.AppSettingsRepository
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,10 +63,20 @@ class MainActivity : ComponentActivity() {
             val primaryDarkHex by themeManager.currentPrimaryDarkHex.collectAsState()
             val currentFontType by themeManager.currentFontType.collectAsState()
 
+            // 설정 화면의 다크 모드 스위치. 아직 아무도 건드리지 않았으면 null이라
+            // MiyaTheme이 시스템 설정을 따른다.
+            //
+            // remember로 감싸지 않으면 리컴포지션마다 새 Flow를 만들어 구독을 다시 걸고,
+            // 그 방출이 또 리컴포지션을 부르는 고리가 생긴다. 화면이 영영 그려지지 않는다.
+            val settingsFlow = remember { appSettingsRepository.getSettings() }
+            val appSettings by settingsFlow
+                .collectAsState(initial = com.nemuria.miya.domain.model.AppSettings())
+
             MiyaTheme(
                 primaryLightHex = primaryLightHex,
                 primaryDarkHex = primaryDarkHex,
                 fontType = currentFontType,
+                darkModeOverride = appSettings.darkMode,
             ) {
                 val colors = MiyaTheme.colors
                 val auth = com.google.firebase.auth.FirebaseAuth
@@ -186,8 +199,9 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 "profile" -> {
-                                    com.nemuria.miya.ui.profile.ProfileScreen(
-                                        onBack = { currentScreen = "alarm" },
+                                    com.nemuria.miya.ui.settings.SettingsHost(
+                                        onSignedOut = { currentScreen = "login" },
+                                        onNavigateToThemes = { currentScreen = "gallery" },
                                     )
                                 }
                             }

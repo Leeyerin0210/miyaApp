@@ -1,0 +1,108 @@
+package com.nemuria.miya.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import com.nemuria.miya.ui.components.MiyaTopBar
+import com.nemuria.miya.ui.components.TopBarGap
+import com.nemuria.miya.ui.theme.MiyaTheme
+
+private data class SettingsEntry(
+    val route: SettingsRoute,
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+)
+
+private val Entries = listOf(
+    SettingsEntry(
+        SettingsRoute.Account,
+        "계정",
+        "계정 정보, 비밀번호 변경, 로그아웃",
+        Icons.Default.Person,
+    ),
+    SettingsEntry(
+        SettingsRoute.Alarm,
+        "알람",
+        "스누즈, 볼륨, 진동, 자동 종료, 기본 목소리",
+        Icons.Outlined.Alarm,
+    ),
+    SettingsEntry(
+        SettingsRoute.Broadcast,
+        "방송 알림",
+        "알림 켬/끔, 알림 목소리, 방해금지 시간",
+        Icons.Outlined.Campaign,
+    ),
+    SettingsEntry(
+        SettingsRoute.Permission,
+        "권한",
+        "알림, 정확한 알람, 전체 화면 알림, 배터리 최적화",
+        Icons.Default.Shield,
+    ),
+    SettingsEntry(
+        SettingsRoute.Storage,
+        "저장 공간",
+        "목소리 용량, 삭제",
+        Icons.Default.Storage,
+    ),
+    SettingsEntry(
+        SettingsRoute.Display,
+        "화면",
+        "다크모드, 테마",
+        Icons.Default.Palette,
+    ),
+    SettingsEntry(
+        SettingsRoute.Info,
+        "정보",
+        "버전, 개인정보처리방침, 이용약관, 문의하기",
+        Icons.Outlined.Info,
+    ),
+)
+
+/** 설정 첫 화면. 묶음으로 들어가는 문 일곱 개만 둔다. */
+@Composable
+fun SettingsScreen(onOpen: (SettingsRoute) -> Unit) {
+    val colors = MiyaTheme.colors
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding(),
+    ) {
+        item {
+            MiyaTopBar(title = "설정", modifier = Modifier.padding(horizontal = 20.dp))
+            Spacer(Modifier.height(TopBarGap))
+        }
+
+        items(Entries.size) { index ->
+            val entry = Entries[index]
+            SettingsRow(
+                title = entry.title,
+                description = entry.description,
+                icon = entry.icon,
+                showArrow = true,
+                onClick = { onOpen(entry.route) },
+            )
+        }
+
+        // 하단 탭에 마지막 줄이 가리지 않게 띄운다.
+        item { Spacer(Modifier.height(120.dp)) }
+    }
+}

@@ -80,6 +80,12 @@ abstract class RepositoryModule {
     abstract fun bindBroadcastSettingsRepository(
         impl: com.nemuria.miya.data.repository.BroadcastSettingsRepositoryImpl,
     ): com.nemuria.miya.domain.repository.BroadcastSettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAppSettingsRepository(
+        impl: com.nemuria.miya.data.repository.AppSettingsRepositoryImpl,
+    ): com.nemuria.miya.domain.repository.AppSettingsRepository
 }
 
 @Module

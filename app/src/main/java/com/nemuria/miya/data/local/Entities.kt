@@ -75,6 +75,31 @@ data class BroadcastSettingsEntity(
     val voiceId: String,
 )
 
+/**
+ * 앱 전역 설정. 한 행만 존재한다([id] = 0).
+ *
+ * 방송 알림만 다루는 [BroadcastSettingsEntity]와 따로 둔다. 저 테이블은 방송 도메인의
+ * 것이고, 이쪽은 알람 동작·화면·수집 동의처럼 성격이 다른 값들이 모인다.
+ */
+@Entity(tableName = "app_settings")
+data class AppSettingsEntity(
+    @PrimaryKey val id: Int = 0,
+    /** 스누즈 간격(분). 0이면 스누즈를 쓰지 않는다. */
+    val snoozeMinutes: Int = 5,
+    /** 스누즈 최대 반복 횟수. */
+    val snoozeCount: Int = 3,
+    /** 알람 소리 크기 0~100. */
+    val alarmVolume: Int = 80,
+    val vibrate: Boolean = true,
+    /** 끄지 않았을 때 알람이 스스로 멈추는 시간(분). */
+    val autoStopMinutes: Int = 10,
+    /** 새 알람을 만들 때 미리 선택될 목소리. 비어 있으면 지정 안 함. */
+    val defaultVoiceId: String = "",
+    /** null이면 시스템 설정을 따른다. 유저가 스위치를 건드리면 그때부터 명시값이 된다. */
+    val darkMode: Boolean? = null,
+    val analyticsEnabled: Boolean = true,
+)
+
 @Entity(tableName = "dnd_windows")
 data class DndWindowEntity(
     @PrimaryKey val dayOfWeek: Int, // 1=월 .. 7=일 (java.time.DayOfWeek.value)
