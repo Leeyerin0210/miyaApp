@@ -15,8 +15,10 @@ android {
         applicationId = "com.nemuria.miya"
         minSdk = 26
         targetSdk = 36
+        // versionCode는 스토어에 올릴 때마다 반드시 하나씩 올린다. 같은 값으로는
+        // 두 번 올릴 수 없다. 아직 올린 적이 없으므로 첫 업로드는 1이다.
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
