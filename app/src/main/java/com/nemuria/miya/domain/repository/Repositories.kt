@@ -1,5 +1,6 @@
 package com.nemuria.miya.domain.repository
 
+import com.nemuria.miya.domain.model.AppSettings
 import com.nemuria.miya.domain.model.BroadcastAlarmSettings
 import com.nemuria.miya.domain.model.DndWindow
 import com.nemuria.miya.domain.model.MiyaAlarm
@@ -61,6 +62,25 @@ interface VoiceRepository {
 
     /** 암호화 파일을 메모리에서 복호화. 실패 시 null. */
     suspend fun getVoiceBytes(voiceId: String): ByteArray?
+
+    /** 기기에 저장된 암호화 목소리 파일이 차지하는 바이트 수. 설정의 저장 공간 화면이 쓴다. */
+    suspend fun getStoredBytes(): Long
+
+    /** 저장된 목소리 파일을 모두 지운다. 서버에는 남아 있어 다시 받을 수 있다. */
+    suspend fun clearStoredVoices()
+}
+
+/**
+ * 앱 전역 설정. 화면이 값 하나만 바꿔도 나머지는 그대로 두도록,
+ * 갱신은 현재 값을 받아 새 값을 돌려주는 형태로 받는다.
+ */
+interface AppSettingsRepository {
+    fun getSettings(): Flow<AppSettings>
+
+    /** 알람이 울리는 순간처럼 Flow를 구독할 수 없는 곳에서 한 번만 읽는다. */
+    suspend fun getSettingsOnce(): AppSettings
+
+    suspend fun update(transform: (AppSettings) -> AppSettings)
 }
 
 interface BroadcastSettingsRepository {

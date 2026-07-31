@@ -20,14 +20,17 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.nemuria.miya.MainActivity
 import com.nemuria.miya.R
+import com.nemuria.miya.domain.repository.AppSettingsRepository
 import com.nemuria.miya.domain.repository.VoiceRepository
 import com.nemuria.miya.ui.alarm.AlarmActivity
 import com.nemuria.miya.util.RootCheckUtil
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.ByteArrayInputStream
 import javax.inject.Inject
@@ -37,6 +40,7 @@ class AlarmService : Service() {
 
     @Inject lateinit var voiceRepository: VoiceRepository
     @Inject lateinit var rootCheckUtil: RootCheckUtil
+    @Inject lateinit var appSettingsRepository: AppSettingsRepository
 
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
@@ -44,6 +48,10 @@ class AlarmService : Service() {
     private var audioFocusRequest: AudioFocusRequest? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var videoWatchdog: VideoPlaybackWatchdog? = null
+
+    /** 설정 화면의 알람 볼륨(0~100)을 MediaPlayer 배율로 바꾼 값. */
+    private var playbackVolume: Float = 1f
+    private var autoStopJob: Job? = null
 
     companion object {
         const val CHANNEL_ID = "alarm_channel"
@@ -100,16 +108,24 @@ class AlarmService : Service() {
         val videoId = intent?.getStringExtra(EXTRA_ALARM_VIDEO)
 
         startForeground(NOTIFICATION_ID, buildNotification(alarmTitle, alarmId, videoId))
-        startVibration()
 
-        if (!videoId.isNullOrBlank()) {
-            // 소리는 AlarmActivity가 영상과 함께 낸다. 여기서는 화면이 뜨는지만 감시한다.
-            requestAudioFocus()
-            videoWatchdog = VideoPlaybackWatchdog(serviceScope, VIDEO_WATCHDOG_MS) {
-                serviceScope.launch(Dispatchers.IO) { playSystemAlarmSound() }
-            }.also { it.start() }
-        } else {
-            requestAudioFocusAndPlay(voiceId)
+        // 설정은 DB에 있어 그 자리에서 읽을 수 없다. 포그라운드 승격만 먼저 끝내고
+        // 소리·진동은 값을 읽은 뒤에 시작한다. 승격이 늦으면 시스템이 서비스를 죽인다.
+        serviceScope.launch {
+            val settings = appSettingsRepository.getSettingsOnce()
+            playbackVolume = settings.alarmVolume.coerceIn(0, 100) / 100f
+            if (settings.vibrate) startVibration()
+            scheduleAutoStop(settings.autoStopMinutes)
+
+            if (!videoId.isNullOrBlank()) {
+                // 소리는 AlarmActivity가 영상과 함께 낸다. 여기서는 화면이 뜨는지만 감시한다.
+                requestAudioFocus()
+                videoWatchdog = VideoPlaybackWatchdog(serviceScope, VIDEO_WATCHDOG_MS) {
+                    serviceScope.launch(Dispatchers.IO) { playSystemAlarmSound() }
+                }.also { it.start() }
+            } else {
+                requestAudioFocusAndPlay(voiceId)
+            }
         }
 
         return START_NOT_STICKY
@@ -196,6 +212,7 @@ class AlarmService : Service() {
                 isLooping = true
                 // IO 스레드에서 호출 중이므로 blocking prepare() 사용 가능
                 prepare()
+                setVolume(playbackVolume, playbackVolume)
                 start()
             }
         }.onFailure { e ->
@@ -225,7 +242,23 @@ class AlarmService : Service() {
             setDataSource(ctx, alarmUri)
             isLooping = true
             prepare()
+            setVolume(playbackVolume, playbackVolume)
             start()
+        }
+    }
+
+    /**
+     * 설정한 시간이 지나면 스스로 멈춘다. 0이면 끌 때까지 계속 울린다.
+     *
+     * 알람을 못 끄는 상황(집에 없는데 울림)에서 배터리와 이웃을 지키는 장치다.
+     */
+    private fun scheduleAutoStop(minutes: Int) {
+        autoStopJob?.cancel()
+        if (minutes <= 0) return
+        autoStopJob = serviceScope.launch {
+            delay(minutes * 60_000L)
+            stopAlarm()
+            stopSelf()
         }
     }
 
@@ -262,6 +295,8 @@ class AlarmService : Service() {
     }
 
     private fun stopAlarm() {
+        autoStopJob?.cancel()
+        autoStopJob = null
         videoWatchdog?.cancel()
         videoWatchdog = null
         releaseMediaPlayer()

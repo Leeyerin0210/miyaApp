@@ -60,6 +60,16 @@ interface SettingsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDndWindow(window: DndWindowEntity)
+
+    @Query("SELECT * FROM app_settings WHERE id = 0")
+    fun getAppSettings(): Flow<AppSettingsEntity?>
+
+    /** 부분 수정을 위해 현재 값을 한 번 읽어야 할 때 쓴다. */
+    @Query("SELECT * FROM app_settings WHERE id = 0")
+    suspend fun getAppSettingsOnce(): AppSettingsEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAppSettings(settings: AppSettingsEntity)
 }
 
 @Database(
@@ -69,8 +79,9 @@ interface SettingsDao {
         StreamScheduleEntity::class,
         BroadcastSettingsEntity::class,
         DndWindowEntity::class,
+        AppSettingsEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = false,
 )
 @TypeConverters(MiyaTypeConverters::class)

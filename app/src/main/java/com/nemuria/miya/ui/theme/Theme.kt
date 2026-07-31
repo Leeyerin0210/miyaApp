@@ -20,9 +20,11 @@ fun MiyaTheme(
     primaryLightHex: String = DefaultPrimaryLightHex,
     primaryDarkHex: String = DefaultPrimaryDarkHex,
     fontType: MiyaFontType = MiyaFontType.DEFAULT,
+    /** 설정 화면의 다크 모드 스위치. null이면 시스템 설정을 따른다. */
+    darkModeOverride: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = darkModeOverride ?: isSystemInDarkTheme()
     val targetColors = if (isDark) {
         buildMiyaColors(primaryDarkHex.toColor(), isDark = true)
     } else {

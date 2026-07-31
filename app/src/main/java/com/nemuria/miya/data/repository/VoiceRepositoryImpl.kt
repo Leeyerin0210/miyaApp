@@ -99,4 +99,14 @@ class VoiceRepositoryImpl @Inject constructor(
         if (!encryptedFile.exists()) return@withContext null
         encryptionUtil.decryptToByteArray(encryptedFile)
     }
+
+    override suspend fun getStoredBytes(): Long = withContext(Dispatchers.IO) {
+        voiceDir.listFiles()?.sumOf { it.length() } ?: 0L
+    }
+
+    override suspend fun clearStoredVoices() = withContext(Dispatchers.IO) {
+        // 서버에 원본이 있으니 지워도 잃는 것이 없다. 다음 알람 때 다시 받는다.
+        voiceDir.listFiles()?.forEach { it.delete() }
+        Unit
+    }
 }

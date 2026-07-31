@@ -131,4 +131,19 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun signOut() {
         firebaseAuth.signOut()
     }
+
+    override suspend fun deleteAccount(): Result<Unit> {
+        val user = firebaseAuth.currentUser
+            ?: return Result.failure(IllegalStateException("로그인 상태가 아닙니다."))
+        return try {
+            user.delete().await()
+            Result.success(Unit)
+        } catch (e: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
+            Result.failure(
+                IllegalStateException("보안을 위해 다시 로그인한 뒤 삭제할 수 있습니다."),
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
