@@ -96,7 +96,7 @@ fun PermissionSettingsScreen(onBack: () -> Unit) {
 
         SettingsRow(
             title = "배터리 최적화",
-            description = "앱 정보 → 앱 배터리 사용량에서 백그라운드 사용을 허용해 주세요. 예외가 아니면 알람이 늦거나 울리지 않을 수 있습니다.",
+            description = "목록에서 미야를 찾아 배터리 최적화를 꺼 주세요. 예외가 아니면 알람이 늦거나 울리지 않을 수 있습니다.",
             value = grantedLabel(batteryExempt),
             showArrow = true,
             onClick = { context.openBatteryOptimizationSettings() },
@@ -145,20 +145,25 @@ private fun Context.openFullScreenIntentSettings() {
 }
 
 /**
- * 이 앱의 정보 화면을 연다. 거기서 "앱 배터리 사용량 → 백그라운드 사용 허용"이 한 단계다.
+ * 배터리 최적화 목록을 연다. 유저가 목록에서 미야를 찾아 끈다.
  *
- * `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`는 설치된 앱 전체를 알파벳순으로
- * 늘어놓을 뿐이라, 유저가 백 개 중에서 미야를 찾아 내려야 한다. 그 목록을 우리 앱
- * 위치로 스크롤하거나 강조하는 방법은 없다 — `Settings.EXTRA_FRAGMENT_ARG_KEY`를
- * 실어 보내도 안드로이드 16에서 아무 일도 일어나지 않는 것을 확인했다.
+ * 아래 두 가지를 시도했고 둘 다 접었다. 다시 시도하지 않도록 남긴다.
  *
- * 앱을 곧장 예외로 넣는 시스템 다이얼로그(`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`)는
- * 한 번에 끝나지만 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 권한 선언을 요구하고,
- * 그 권한은 스토어에서 용도 소명을 받는다. 그래서 권한 없이 갈 수 있는 가장 가까운
- * 자리인 앱 정보 화면으로 보낸다.
+ * **목록을 우리 앱 위치로 스크롤·강조하는 것은 불가능하다.** 설정 앱의 하이라이트
+ * 인자(`Settings.EXTRA_FRAGMENT_ARG_KEY`, `":settings:fragment_args_key"`)를 실어
+ * 보내도 안드로이드 16에서 아무 일도 일어나지 않는다. 앱별 배터리 화면을 직접 여는
+ * `android.settings.APP_BATTERY_SETTINGS`는 아예 해석되지 않는다.
+ *
+ * **앱 정보 화면(`ACTION_APPLICATION_DETAILS_SETTINGS`)으로 보내는 쪽도 아니다.**
+ * 우리 앱 페이지가 바로 열려서 좋아 보이지만, 배터리와 무관한 줄이 일곱 개고
+ * 삭제·강제 중지가 맨 위에 있어 무엇을 하러 왔는지가 흐려진다. 화면 전체가 배터리
+ * 얘기인 목록 쪽이 덜 헷갈린다.
+ *
+ * 한 번에 끝내는 길은 시스템 다이얼로그(`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`)
+ * 뿐인데, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 권한 선언과 스토어 용도 소명이 따른다.
  */
 private fun Context.openBatteryOptimizationSettings() {
-    startActivitySafely(appDetailsIntent())
+    startActivitySafely(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
 }
 
 private fun Context.appDetailsIntent() =
