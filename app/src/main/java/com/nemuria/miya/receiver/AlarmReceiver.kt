@@ -31,8 +31,13 @@ class AlarmReceiver : BroadcastReceiver() {
         val voiceId = intent.getStringExtra(AlarmService.EXTRA_ALARM_VOICE) ?: "default"
         val alarmTitle = intent.getStringExtra(AlarmService.EXTRA_ALARM_TITLE) ?: ""
         val isBroadcast = intent.getBooleanExtra("IS_BROADCAST", false)
+        // 미뤄서 울린 알람이면 몇 번째인지 실려 온다. 0이면 원래 시각에 처음 울린 것이다.
+        val snoozeUsedCount = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_COUNT, 0)
 
-        Log.d("MiyaAlarm", "Alarm Received: ID=$alarmId, Voice=$voiceId, isBroadcast=$isBroadcast")
+        Log.d(
+            "MiyaAlarm",
+            "Alarm Received: ID=$alarmId, Voice=$voiceId, isBroadcast=$isBroadcast, snooze=$snoozeUsedCount",
+        )
 
         val pendingResult = goAsync()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -51,13 +56,14 @@ class AlarmReceiver : BroadcastReceiver() {
                         return@launch
                     }
                     // 방송 알람은 영상을 쓰지 않는다.
-                    startAlarmService(context, alarmId, alarmTitle, voiceId, videoId = null)
+                    startAlarmService(context, alarmId, alarmTitle, voiceId, videoId = null, snoozeUsedCount = 0)
                 } else {
                     // 영상 알람 여부는 저장된 알람에서 읽는다.
                     // 예약 인텐트에 싣지 않으므로 AlarmScheduler를 건드릴 필요가 없다.
                     val videoId = alarmRepository.getAlarmById(alarmId)?.videoId
-                    startAlarmService(context, alarmId, alarmTitle, voiceId, videoId)
-                    rescheduleIfRepeating(alarmId)
+                    startAlarmService(context, alarmId, alarmTitle, voiceId, videoId, snoozeUsedCount)
+                    // 미뤄서 울린 것이면 다음 회차는 원래 시각에 이미 잡혀 있다.
+                    if (snoozeUsedCount == 0) rescheduleIfRepeating(alarmId)
                 }
             } finally {
                 pendingResult.finish()
@@ -71,6 +77,7 @@ class AlarmReceiver : BroadcastReceiver() {
         title: String,
         voiceId: String,
         videoId: String?,
+        snoozeUsedCount: Int,
     ) {
         // 안드로이드 10 이상부터 화면이 꺼진 Background 상황에서 Receiver가
         // startActivity를 강제 호출하면 보안제약에 걸려 무시되거나 에러(BAL 제약)가 납니다.
@@ -81,6 +88,7 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra(AlarmService.EXTRA_ALARM_TITLE, title)
             putExtra(AlarmService.EXTRA_ALARM_VOICE, voiceId)
             putExtra(AlarmService.EXTRA_ALARM_VIDEO, videoId)
+            putExtra(AlarmService.EXTRA_SNOOZE_COUNT, snoozeUsedCount)
         }
         context.startForegroundService(serviceIntent)
     }

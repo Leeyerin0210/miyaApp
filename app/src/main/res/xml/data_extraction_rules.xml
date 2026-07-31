@@ -1,19 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+   API 31 이상의 클라우드 백업과 기기 간 전송에서 뺄 것들.
+   빼는 이유는 backup_rules.xml의 주석과 같다.
+
+   기기 간 전송(device-transfer)에서도 같이 뺀다. 새 폰으로 옮겨도 Keystore 키는
+   따라가지 않아 암호문만 남고, 알람 예약도 다시 걸어야 한다.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="file" path="voices" />
+        <exclude domain="file" path="videos" />
+        <exclude domain="database" path="miya_database" />
+        <exclude domain="database" path="miya_database-shm" />
+        <exclude domain="database" path="miya_database-wal" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="voices" />
+        <exclude domain="file" path="videos" />
+        <exclude domain="database" path="miya_database" />
+        <exclude domain="database" path="miya_database-shm" />
+        <exclude domain="database" path="miya_database-wal" />
     </device-transfer>
-    -->
 </data-extraction-rules>

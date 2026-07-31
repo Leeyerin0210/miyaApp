@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +34,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import com.nemuria.miya.domain.model.SnoozePolicy
+import com.nemuria.miya.domain.repository.AppSettingsRepository
 import com.nemuria.miya.domain.repository.VideoRepository
 import com.nemuria.miya.service.AlarmService
 import com.nemuria.miya.ui.theme.MiyaTheme
@@ -43,6 +48,7 @@ class AlarmActivity : ComponentActivity() {
 
     @Inject lateinit var videoRepository: VideoRepository
     @Inject lateinit var rootCheckUtil: RootCheckUtil
+    @Inject lateinit var appSettingsRepository: AppSettingsRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,9 +84,17 @@ class AlarmActivity : ComponentActivity() {
 
         val alarmTitle = intent.getStringExtra(AlarmService.EXTRA_ALARM_TITLE) ?: "알람"
         val videoId = intent.getStringExtra(AlarmService.EXTRA_ALARM_VIDEO)
+        val snoozeUsed = intent.getIntExtra(AlarmService.EXTRA_SNOOZE_COUNT, 0)
 
         setContent {
             MiyaTheme {
+                // 설정을 읽기 전에는 버튼을 그리지 않는다. 미룰 수 없는데 버튼이
+                // 잠깐 보였다 사라지는 편보다 낫다.
+                var snoozeRemaining by remember { mutableStateOf(0) }
+                LaunchedEffect(Unit) {
+                    val settings = appSettingsRepository.getSettingsOnce()
+                    snoozeRemaining = SnoozePolicy.remaining(settings, snoozeUsed)
+                }
                 // null이 아니면 영상 재생 준비 완료, 아니면 기존 알람 화면.
                 var videoBytes by remember { mutableStateOf<ByteArray?>(null) }
                 var videoRejected by remember { mutableStateOf(false) }
@@ -119,6 +133,13 @@ class AlarmActivity : ComponentActivity() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Bottom,
                         ) {
+                            if (snoozeRemaining > 0) {
+                                SnoozeButton(
+                                    remaining = snoozeRemaining,
+                                    onClick = { snoozeAlarmAndFinish() },
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
                             Button(
                                 onClick = { stopAlarmAndFinish() },
                                 modifier = Modifier
@@ -169,6 +190,14 @@ class AlarmActivity : ComponentActivity() {
 
                     Spacer(modifier = Modifier.height(64.dp))
 
+                    if (snoozeRemaining > 0) {
+                        SnoozeButton(
+                            remaining = snoozeRemaining,
+                            onClick = { snoozeAlarmAndFinish() },
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
                     Button(
                         onClick = { stopAlarmAndFinish() },
                         modifier = Modifier
@@ -202,5 +231,30 @@ class AlarmActivity : ComponentActivity() {
         }
         startService(stopIntent)
         finish()
+    }
+
+    /** 다시 예약하는 일은 서비스가 한다. 화면은 신호만 보낸다. */
+    private fun snoozeAlarmAndFinish() {
+        val snoozeIntent = Intent(this, AlarmService::class.java).apply {
+            action = AlarmService.ACTION_SNOOZE_ALARM
+        }
+        startService(snoozeIntent)
+        finish()
+    }
+}
+
+/** 알람을 끄는 버튼보다 약하게 보이도록 테두리만 있는 버튼으로 둔다. */
+@Composable
+private fun SnoozeButton(remaining: Int, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MiyaTheme.colors.primary),
+        border = BorderStroke(1.dp, MiyaTheme.colors.primary.copy(alpha = 0.6f)),
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Text("다시 울림 (${remaining}번 남음)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }

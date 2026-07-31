@@ -20,9 +20,11 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.nemuria.miya.MainActivity
 import com.nemuria.miya.R
+import com.nemuria.miya.domain.model.SnoozePolicy
 import com.nemuria.miya.domain.repository.AppSettingsRepository
 import com.nemuria.miya.domain.repository.VoiceRepository
 import com.nemuria.miya.ui.alarm.AlarmActivity
+import com.nemuria.miya.util.AlarmScheduler
 import com.nemuria.miya.util.RootCheckUtil
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +43,7 @@ class AlarmService : Service() {
     @Inject lateinit var voiceRepository: VoiceRepository
     @Inject lateinit var rootCheckUtil: RootCheckUtil
     @Inject lateinit var appSettingsRepository: AppSettingsRepository
+    @Inject lateinit var alarmScheduler: AlarmScheduler
 
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
@@ -53,6 +56,12 @@ class AlarmService : Service() {
     private var playbackVolume: Float = 1f
     private var autoStopJob: Job? = null
 
+    // 미룰 때 같은 알람으로 다시 예약해야 해서, 지금 울리는 알람의 정보를 들고 있는다.
+    private var currentAlarmId: Int = -1
+    private var currentTitle: String = ""
+    private var currentVoiceId: String = ""
+    private var currentSnoozeUsed: Int = 0
+
     companion object {
         const val CHANNEL_ID = "alarm_channel"
         const val NOTIFICATION_ID = 1001
@@ -61,6 +70,12 @@ class AlarmService : Service() {
         const val EXTRA_ALARM_TITLE = "ALARM_TITLE"
         const val EXTRA_ALARM_VOICE = "ALARM_VOICE"
         const val EXTRA_ALARM_VIDEO = "ALARM_VIDEO"
+
+        /** 지금까지 미룬 횟수. 알람 화면이 남은 횟수를 보여줄 때 쓴다. */
+        const val EXTRA_SNOOZE_COUNT = "SNOOZE_COUNT"
+
+        /** 알람 화면의 "다시 울림" 버튼과 알림의 같은 동작이 함께 보낸다. */
+        const val ACTION_SNOOZE_ALARM = "com.nemuria.miya.SNOOZE_ALARM"
 
         /** AlarmActivity가 영상 재생을 시작했음을 알린다 → 워치독 해제 */
         const val ACTION_VIDEO_STARTED = "com.nemuria.miya.VIDEO_STARTED"
@@ -90,6 +105,10 @@ class AlarmService : Service() {
                 stopAlarm()
                 return START_NOT_STICKY
             }
+            ACTION_SNOOZE_ALARM -> {
+                snoozeAlarm()
+                return START_NOT_STICKY
+            }
             // 영상이 실제로 나오기 시작했다. 폴백을 취소한다.
             ACTION_VIDEO_STARTED -> {
                 videoWatchdog?.onVideoStarted()
@@ -106,8 +125,14 @@ class AlarmService : Service() {
         val alarmTitle = intent?.getStringExtra(EXTRA_ALARM_TITLE) ?: ""
         val voiceId = intent?.getStringExtra(EXTRA_ALARM_VOICE) ?: ""
         val videoId = intent?.getStringExtra(EXTRA_ALARM_VIDEO)
+        val snoozeUsed = intent?.getIntExtra(EXTRA_SNOOZE_COUNT, 0) ?: 0
 
-        startForeground(NOTIFICATION_ID, buildNotification(alarmTitle, alarmId, videoId))
+        currentAlarmId = alarmId
+        currentTitle = alarmTitle
+        currentVoiceId = voiceId
+        currentSnoozeUsed = snoozeUsed
+
+        startForeground(NOTIFICATION_ID, buildNotification(alarmTitle, alarmId, videoId, snoozeUsed, canSnooze = false))
 
         // 설정은 DB에 있어 그 자리에서 읽을 수 없다. 포그라운드 승격만 먼저 끝내고
         // 소리·진동은 값을 읽은 뒤에 시작한다. 승격이 늦으면 시스템이 서비스를 죽인다.
@@ -116,6 +141,16 @@ class AlarmService : Service() {
             playbackVolume = settings.alarmVolume.coerceIn(0, 100) / 100f
             if (settings.vibrate) startVibration()
             scheduleAutoStop(settings.autoStopMinutes)
+
+            // 미룰 수 있는지는 설정을 읽어야 안다. 알 수 있게 된 뒤에 알림을 갈아 끼워
+            // 잠금화면에서도 앱을 열지 않고 미룰 수 있게 한다.
+            if (SnoozePolicy.canSnooze(settings, snoozeUsed)) {
+                val manager = getSystemService(NotificationManager::class.java)
+                manager.notify(
+                    NOTIFICATION_ID,
+                    buildNotification(alarmTitle, alarmId, videoId, snoozeUsed, canSnooze = true),
+                )
+            }
 
             if (!videoId.isNullOrBlank()) {
                 // 소리는 AlarmActivity가 영상과 함께 낸다. 여기서는 화면이 뜨는지만 감시한다.
@@ -294,6 +329,33 @@ class AlarmService : Service() {
         }
     }
 
+    /**
+     * 알람을 끄고 설정한 시간 뒤에 같은 알람을 다시 예약한다.
+     *
+     * 미룰 수 없는 상태(스누즈 끔, 횟수 소진)에서 들어오면 그냥 끈다. 버튼을 그리지
+     * 않지만, 알림 동작이 남아 있거나 설정이 그사이 바뀌었을 수 있다.
+     */
+    private fun snoozeAlarm() {
+        serviceScope.launch {
+            val settings = appSettingsRepository.getSettingsOnce()
+            val plan = SnoozePolicy.plan(settings, currentSnoozeUsed, System.currentTimeMillis())
+            if (plan != null && currentAlarmId >= 0) {
+                alarmScheduler.scheduleSnooze(
+                    alarmId = currentAlarmId,
+                    triggerAtMillis = plan.triggerAtMillis,
+                    voiceId = currentVoiceId,
+                    title = currentTitle,
+                    snoozeUsedCount = plan.nextUsedCount,
+                )
+                android.util.Log.d(
+                    "MiyaAlarm",
+                    "스누즈: ID=$currentAlarmId, ${settings.snoozeMinutes}분 뒤, ${plan.nextUsedCount}/${settings.snoozeCount}",
+                )
+            }
+            stopAlarm()
+        }
+    }
+
     private fun stopAlarm() {
         autoStopJob?.cancel()
         autoStopJob = null
@@ -316,7 +378,13 @@ class AlarmService : Service() {
         mediaPlayer = null
     }
 
-    private fun buildNotification(title: String, alarmId: Int, videoId: String?): Notification {
+    private fun buildNotification(
+        title: String,
+        alarmId: Int,
+        videoId: String?,
+        snoozeUsed: Int,
+        canSnooze: Boolean,
+    ): Notification {
         val stopIntent = Intent(this, AlarmService::class.java).apply {
             action = ACTION_STOP_ALARM
         }
@@ -331,12 +399,20 @@ class AlarmService : Service() {
             putExtra(EXTRA_ALARM_ID, alarmId)
             putExtra(EXTRA_ALARM_TITLE, title)
             putExtra(EXTRA_ALARM_VIDEO, videoId)
+            putExtra(EXTRA_SNOOZE_COUNT, snoozeUsed)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val fullScreenPendingIntent = PendingIntent.getActivity(
             this,
             alarmId + 1000,
             alarmActivityIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val snoozePendingIntent = PendingIntent.getService(
+            this,
+            alarmId + 2000,
+            Intent(this, AlarmService::class.java).apply { action = ACTION_SNOOZE_ALARM },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -350,6 +426,7 @@ class AlarmService : Service() {
             .setContentIntent(fullScreenPendingIntent)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .addAction(0, "알람 끄기", stopPendingIntent)
+            .apply { if (canSnooze) addAction(0, "다시 울림", snoozePendingIntent) }
             .setAutoCancel(false)
             .setOngoing(true)
             .build()
