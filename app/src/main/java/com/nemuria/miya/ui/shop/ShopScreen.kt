@@ -111,7 +111,14 @@ fun ShopScreen(
                 value = uiState.searchQuery,
                 onValueChange = viewModel::onSearchQueryChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("테마 이름으로 검색...", color = colors.primary.copy(alpha = 0.5f)) },
+                placeholder = {
+                    // 지금 보고 있는 종류를 자리표시자가 그대로 말해준다.
+                    val hint = when (uiState.filter) {
+                        GalleryFilter.SKIN -> "테마 이름으로 검색..."
+                        GalleryFilter.VOICE_PACK -> "보이스팩 이름으로 검색..."
+                    }
+                    Text(hint, color = colors.primary.copy(alpha = 0.5f))
+                },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.primary) },
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -125,18 +132,67 @@ fun ShopScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3), // 옵션 이미지처럼 썸네일을 작고 많이 보여주게 3열
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(uiState.filteredThemes) { theme ->
-                    ShopThemeCard(theme = theme, onClick = { viewModel.selectTheme(theme) })
+            // 스킨은 표지를 보고 고르고, 보이스팩은 목소리 개수를 보고 고른다.
+            // 판단 기준이 달라서 본문 자체를 다르게 그린다.
+            when (uiState.filter) {
+                GalleryFilter.SKIN -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3), // 옵션 이미지처럼 썸네일을 작고 많이 보여주게 3열
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(uiState.filteredThemes) { theme ->
+                            ShopThemeCard(theme = theme, onClick = { viewModel.selectTheme(theme) })
+                        }
+                        item { Spacer(modifier = Modifier.height(100.dp)) }
+                        item { Spacer(modifier = Modifier.height(100.dp)) }
+                        item { Spacer(modifier = Modifier.height(100.dp)) }
+                    }
                 }
-                item { Spacer(modifier = Modifier.height(100.dp)) }
-                item { Spacer(modifier = Modifier.height(100.dp)) }
-                item { Spacer(modifier = Modifier.height(100.dp)) }
+
+                GalleryFilter.VOICE_PACK -> {
+                    if (uiState.filteredThemes.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (uiState.searchQuery.isBlank()) {
+                                    "아직 받을 수 있는 보이스팩이 없어요"
+                                } else {
+                                    "\"${uiState.searchQuery.trim()}\"와 맞는 보이스팩이 없어요"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.inkMuted,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            items(uiState.filteredThemes) { pack ->
+                                val voices = uiState.voicesByPack[pack.id].orEmpty()
+                                // 대표 목소리를 지정하는 필드가 없어서 목록의 첫 항목으로
+                                // 갈음한다. voices 질의에 orderBy가 없어 순서는 문서 id 순이다.
+                                val first = voices.firstOrNull()
+                                val isThisRow = first != null && uiState.currentlyPlayingAssetId == first.id
+                                VoicePackRow(
+                                    pack = pack,
+                                    voiceCount = voices.size,
+                                    isBuffering = isThisRow && uiState.isBuffering,
+                                    isPlaying = isThisRow && uiState.isPlaying,
+                                    onClick = { viewModel.selectTheme(pack) },
+                                    onUnlock = { viewModel.unlockTheme(pack.id) },
+                                    onPlay = first?.let { voice ->
+                                        { viewModel.playVoice(voice.id, voice.audioUrl) }
+                                    },
+                                )
+                            }
+                            // 바텀 탭이 마지막 행을 가리지 않게 띄운다.
+                            item { Spacer(modifier = Modifier.height(100.dp)) }
+                        }
+                    }
+                }
             }
         }
 
@@ -204,7 +260,7 @@ fun ShopThemeCard(
                 contentScale = ContentScale.Crop
             )
         } else {
-            // 보이스팩은 표지가 없을 수 있다. 빈 칸으로 두면 그리드가 깨져 보이므로
+            // 표지가 없을 수 있다. 빈 칸으로 두면 그리드가 깨져 보이므로
             // 그 테마의 강조색으로 카드를 직접 그린다.
             Box(
                 modifier = Modifier
@@ -217,17 +273,7 @@ fun ShopThemeCard(
                             ),
                         )
                     ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (theme.kind == ThemeKind.VOICE_PACK) {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = theme.primaryHex.toColor(),
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
-            }
+            )
         }
 
         // 텍스트 가독성을 위한 하단 블랙 그라데이션 오버레이
@@ -241,23 +287,6 @@ fun ShopThemeCard(
                     )
                 )
         )
-
-        // 표지가 있는 보이스팩은 배지가 없으면 스킨 테마와 구분되지 않는다.
-        if (theme.kind == ThemeKind.VOICE_PACK) {
-            Surface(
-                color = colors.primary,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-            ) {
-                Text(
-                    text = "보이스",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onPrimary,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-        }
 
         // 테마 이름
         Column(
@@ -274,12 +303,139 @@ fun ShopThemeCard(
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+/**
+ * 보이스팩 한 줄.
+ *
+ * 팩은 표지가 없을 때가 많고 "적용"도 없다. 그리드 카드로 그리면 누르면 적용되는
+ * 물건처럼 보이는데다 정작 판단 기준인 목소리 개수가 들어갈 자리가 없다. 그래서
+ * 세로 목록 행으로 따로 그린다.
+ *
+ * [onPlay]가 null이면 재생할 목소리가 없다는 뜻이라 ▶를 그리지 않는다.
+ */
+@Composable
+fun VoicePackRow(
+    pack: Theme,
+    voiceCount: Int,
+    isBuffering: Boolean,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    onUnlock: () -> Unit,
+    onPlay: (() -> Unit)?,
+) {
+    val colors = MiyaTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surfaceMuted)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(pack.primaryHex.toColor().copy(alpha = 0.2f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (pack.imageUrl != null) {
+                AsyncImage(
+                    model = pack.imageUrl,
+                    contentDescription = pack.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = null,
+                    tint = pack.primaryHex.toColor(),
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = pack.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.ink,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Voices",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.7f)
+                // 아직 목소리가 안 올라온 팩을 "목소리 0개"라고 쓰면 고장처럼 읽힌다.
+                text = if (voiceCount == 0) "목소리 준비 중" else "목소리 ${voiceCount}개",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkMuted,
             )
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        // 오른쪽 버튼은 행과 별개의 클릭 대상이다. 자체 clickable이 행의 클릭을
+        // 삼켜서, 버튼을 눌렀을 때 상세 시트가 같이 열리지 않는다.
+        when {
+            !pack.isUnlocked -> {
+                Surface(
+                    color = colors.primary,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.clickable { onUnlock() },
+                ) {
+                    Text(
+                        text = "받기",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onPrimary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            onPlay != null -> {
+                // 상세 시트의 VoiceAssetRow와 같은 시각 언어를 쓴다.
+                Surface(
+                    shape = CircleShape,
+                    color = colors.secondary.copy(alpha = 0.15f),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable { onPlay() },
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        if (isBuffering) {
+                            CircularProgressIndicator(
+                                color = colors.secondary,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else if (isPlaying) {
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .background(colors.secondary, RoundedCornerShape(2.dp))
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = "미리듣기",
+                                tint = colors.secondary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            // 개방했는데 재생할 목소리가 없으면 오른쪽을 비운다.
         }
     }
 }

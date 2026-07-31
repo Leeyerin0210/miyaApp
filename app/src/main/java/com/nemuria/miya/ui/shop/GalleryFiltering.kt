@@ -3,9 +3,13 @@ package com.nemuria.miya.ui.shop
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.ThemeKind
 
-/** 갤러리 상단 필터 칩. */
+/**
+ * 갤러리 상단 필터 칩.
+ *
+ * `전체`가 있던 시절에는 스킨과 보이스팩이 같은 격자에 섞여, 표지 없는 보이스팩이
+ * 고장난 테마 카드처럼 보였다. 한 번에 한 종류만 두어 섞일 일을 없앤다.
+ */
 enum class GalleryFilter(val label: String) {
-    ALL("전체"),
     SKIN("테마"),
     VOICE_PACK("보이스팩"),
 }
@@ -21,7 +25,6 @@ internal fun applyGalleryFilter(
     filter: GalleryFilter,
 ): List<Theme> {
     val byKind = when (filter) {
-        GalleryFilter.ALL -> themes
         GalleryFilter.SKIN -> themes.filter { it.kind == ThemeKind.SKIN }
         GalleryFilter.VOICE_PACK -> themes.filter { it.kind == ThemeKind.VOICE_PACK }
     }
