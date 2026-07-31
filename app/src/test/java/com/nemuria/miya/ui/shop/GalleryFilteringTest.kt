@@ -14,8 +14,8 @@ class GalleryFilteringTest {
     private val all = listOf(skinA, skinB, packA, packB)
 
     @Test
-    fun `전체는 종류를 가리지 않는다`() {
-        assertEquals(all, applyGalleryFilter(all, "", GalleryFilter.ALL))
+    fun `칩은 테마와 보이스팩 둘뿐이다`() {
+        assertEquals(listOf(GalleryFilter.SKIN, GalleryFilter.VOICE_PACK), GalleryFilter.entries)
     }
 
     @Test
@@ -37,16 +37,17 @@ class GalleryFilteringTest {
     @Test
     fun `검색어는 대소문자를 가리지 않고 앞뒤 공백을 무시한다`() {
         val english = Theme(id = "e", name = "Halloween Miya")
-        assertEquals(listOf(english), applyGalleryFilter(listOf(english), "  halloween ", GalleryFilter.ALL))
+        assertEquals(listOf(english), applyGalleryFilter(listOf(english), "  halloween ", GalleryFilter.SKIN))
     }
 
     @Test
     fun `공백만 있는 검색어는 아무것도 걸러내지 않는다`() {
-        assertEquals(all, applyGalleryFilter(all, "   ", GalleryFilter.ALL))
+        assertEquals(listOf(skinA, skinB), applyGalleryFilter(all, "   ", GalleryFilter.SKIN))
+        assertEquals(listOf(packA, packB), applyGalleryFilter(all, "   ", GalleryFilter.VOICE_PACK))
     }
 
     @Test
     fun `걸리는 것이 없으면 빈 목록이다`() {
-        assertEquals(emptyList<Theme>(), applyGalleryFilter(all, "없는이름", GalleryFilter.ALL))
+        assertEquals(emptyList<Theme>(), applyGalleryFilter(all, "없는이름", GalleryFilter.SKIN))
     }
 }
