@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "firebase emulators:exec --project miya-rules-test --only firestore \"node --test --test-reporter=spec rules.test.mjs\""
+    "_comment": "두 테스트 파일은 같은 에뮬레이터 프로젝트를 공유한다. 병렬로 돌리면 서로의 시드 데이터와 규칙 토글이 얽혀 무작위로 깨지므로 순차 실행한다.",
+    "test": "firebase emulators:exec --project miya-rules-test --only firestore,storage \"node --test --test-concurrency=1 --test-reporter=spec rules.test.mjs storage-rules.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.1",

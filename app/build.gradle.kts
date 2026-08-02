@@ -120,6 +120,7 @@ dependencies {
     // Coil
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
+    implementation(libs.okhttp)
 
     // Firebase
     implementation(platform(libs.firebase.bom))
@@ -127,6 +128,7 @@ dependencies {
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.auth)
     implementation(libs.firebase.functions)
+    implementation(libs.firebase.storage)
 
     // Credential Manager (Google Sign-In)
     implementation(libs.androidx.credentials)

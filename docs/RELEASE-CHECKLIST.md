@@ -64,13 +64,22 @@ firebase deploy --only functions:deleteAccount
 - **앱 아이콘·스크린샷·설명문**
 - 앱 서명 등록, 콘텐츠 등급, 대상 연령
 
-### 1-5. Firestore 보안 규칙 배포 확인
+### 1-5. 보안 규칙 배포 + Storage 토큰 폐기
 
-`firestore.rules`가 저장소 것과 실제 프로젝트에 올라간 것이 같은지 확인한다. 코드 전용 테마 은폐가 이 규칙에 걸려 있다.
+`firestore.rules`·`storage.rules`가 저장소 것과 실제 프로젝트에 올라간 것이 같은지 확인한다. 코드 전용 테마 은폐가 이 두 규칙에 걸려 있다.
 
 ```bash
-firebase deploy --only firestore:rules
+firebase deploy --only firestore:rules,storage
 ```
+
+**Storage는 규칙 배포만으로 끝나지 않는다.** 예전에 발급된 `?token=` URL은 규칙을 우회하므로, 앱·어드민을 먼저 배포한 뒤 마지막에 토큰을 폐기해야 한다.
+
+```bash
+cd scripts && npm run revoke-tokens:dry   # 확인
+cd scripts && npm run revoke-tokens       # 폐기
+```
+
+순서(앱 → 어드민 → 규칙 → 폐기)와 이유는 `scripts/README.md`에 적어 뒀다. 순서를 어기면 옛 버전 앱에서 목소리·이미지가 받아지지 않는다.
 
 ---
 

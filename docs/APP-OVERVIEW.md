@@ -70,7 +70,7 @@
 
 - **방해금지 시간**: 월~일 7행 + 요일 일괄 설정.
 - (방송 알림·알림 목소리 설정은 알람 화면으로 옮겨졌다.)
-- **로그아웃·계정 관리는 아직 없다** — `AuthRepository.signOut()`은 있으나 어느 화면도 부르지 않는다.
+- 로그아웃·계정 삭제는 설정 → 계정(`ui/settings/AccountSettingsScreen.kt`)에 있다. 계정 삭제는 Cloud Function `deleteAccount`를 부르므로 **함수를 배포해야 동작한다**.
 
 ### 2.7 알람 발동 화면 (`ui/alarm/AlarmActivity.kt`) — 별도 Activity
 
@@ -157,9 +157,9 @@ Firestore `themes/{id}`에서 내려오는 것은 **`primaryLight`(라이트 모
 
 | 대상 | 명령 |
 |---|---|
-| 앱 단위 테스트 (69개) | `./gradlew :app:testDebugUnitTest` |
+| 앱 단위 테스트 (104개) | `./gradlew :app:testDebugUnitTest` |
 | 앱 빌드 | `./gradlew :app:assembleDebug` |
-| 보안 규칙 (28개, 에뮬레이터) | `cd tests && npm test` — Java 필요, `tests/README.md` 참고 |
+| 보안 규칙 (38개 — Firestore 22 + Storage 16, 에뮬레이터) | `cd tests && npm test` — Java 필요, `tests/README.md` 참고 |
 | Cloud Function (8개) | `cd functions && npm test` |
 | 관리자 웹 | `cd admin && npm run build && npm run lint` |
 
@@ -218,9 +218,8 @@ docs/superpowers/specs|plans/    # 설계 문서·구현 플랜
 
 ## 8. 알려진 상태 / 미완성
 
-- **프로필에 로그아웃·계정 관리가 없다.** 이메일 로그인이 붙은 지금 계정 전환이 불가능하다.
 - 홈의 `LIVE` 배지는 고정 라벨이다. 실시간 방송 상태 연동은 안 돼 있다.
-- **Storage 파일은 여전히 공개다**(`storage.rules` 전부 `allow read: if true`). 파일 URL은 Firestore 문서에만 있어 문서가 가려지면 URL도 가려지지만, URL이 다른 경로로 유출되면 방어가 없다.
+- **Storage 파일은 Firestore와 같은 규칙으로 닫혔다**(2026-08-02). `storage.rules`가 `firestore.get()`으로 소속 테마를 짚어 개방 여부를 판정한다. 앱은 목소리·영상을 Storage SDK로 받고, 이미지는 Coil 인터셉터가 `Authorization` 헤더를 붙인다. **남은 일: `scripts/revoke-storage-tokens.mjs`를 아직 돌리지 않았다면 예전 `?token=` URL이 살아 있어 규칙이 무력하다** — 배포 순서는 `scripts/README.md` 참고.
 - 무료 보이스팩을 내리는 수단이 없다. 코드 전용 팩은 코드를 비활성화하면 되지만, 무료 팩은 테마 문서를 지워야 한다.
 - 미디어 갤러리(로드맵)는 미착수.
 - **iOS 확장**: Apple의 `AlarmKit`(iOS 26)으로 기술적으로는 가능하나, 시스템이 파일 경로로 사운드를 재생해 앱을 깨우지 않으므로 **목소리를 평문으로 디스크에 둬야 한다** — 현재 암호화 모델과 충돌한다. 착수 전 제품 결정이 필요하다.

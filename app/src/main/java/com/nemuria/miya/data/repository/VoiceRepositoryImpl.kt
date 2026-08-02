@@ -3,6 +3,7 @@ package com.nemuria.miya.data.repository
 import android.content.Context
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
+import com.google.firebase.storage.FirebaseStorage
 import com.nemuria.miya.di.ApplicationScope
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.domain.repository.VoiceRepository
@@ -19,15 +20,16 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.net.URL
 import javax.inject.Inject
 
 class VoiceRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val encryptionUtil: MediaEncryptionUtil,
     private val firestore: FirebaseFirestore,
+    private val storage: FirebaseStorage,
     private val accessibleThemes: AccessibleThemes,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : VoiceRepository {
@@ -80,12 +82,19 @@ class VoiceRepositoryImpl @Inject constructor(
     /**
      * 서버에서 보이스 파일을 다운로드하여 AES-256/GCM으로 암호화 저장.
      * 이미 암호화 파일이 존재하면 스킵.
+     *
+     * 예전에는 `URL(audioUrl).openStream()`으로 그냥 열었다. 그 요청에는 인증이
+     * 붙지 않아 storage.rules가 판정할 수 없었고, 대신 URL에 박힌 다운로드
+     * 토큰이 권한을 대신했다 — URL이 새면 누구나 받을 수 있었다는 뜻이다.
+     * Storage SDK를 거치면 로그인 토큰이 실려 규칙이 개방 여부를 본다.
      */
     override suspend fun downloadAndStoreVoice(voice: VoiceAsset) = withContext(Dispatchers.IO) {
         val encryptedFile = File(voiceDir, "${voice.id}.enc")
         if (encryptedFile.exists()) return@withContext
 
-        URL(voice.audioUrl).openStream().use { inputStream ->
+        // getReferenceFromUrl은 URL에서 버킷과 경로만 취한다. 문서에 남아 있는
+        // 옛 토큰 URL도 그대로 받아들이므로 데이터 이관을 기다릴 필요가 없다.
+        storage.getReferenceFromUrl(voice.audioUrl).stream.await().stream.use { inputStream ->
             encryptionUtil.encrypt(inputStream, encryptedFile)
         }
     }

@@ -3,6 +3,7 @@ import { collection, deleteDoc, doc, onSnapshot, orderBy, query, setDoc, updateD
 import { db } from '../firebase'
 import { deleteStorageFileIfUnused } from '../storageCleanup'
 import { ImageUploader } from '../components/ImageUploader'
+import { StorageImage } from '../components/StorageImage'
 import { useToast } from '../components/Toast'
 import { applyOccurrenceToken, nextOccurrence, occurrenceNumber } from './ddayText'
 
@@ -253,7 +254,7 @@ export function DDaysPage() {
                     {remaining === 0 ? <em>D-DAY</em> : ddayLabel(remaining)}
                   </span>
                   {dday.mainImage ? (
-                    <img className="log-thumb" src={dday.mainImage} alt="" />
+                    <StorageImage className="log-thumb" url={dday.mainImage} />
                   ) : (
                     <span className="log-thumb log-thumb--emoji">{dday.emoji}</span>
                   )}
