@@ -214,6 +214,10 @@ docs/superpowers/specs|plans/    # 설계 문서·구현 플랜
 
 **디자인 작업의 안전 경계**: ViewModel의 public API(uiState 필드, 콜백 시그니처)를 유지하면 화면 Composable 내부는 자유롭게 갈아엎어도 된다.
 
+**관리자 웹(`admin/`) 탭**: 테마 · 목소리 / 방송 스케줄 / 스케줄표 이미지 / D-Day. **스케줄표 이미지**(`/schedule-image`, `admin/src/schedule-image/`)는 `schedules` 컬렉션을 읽어 주간 편성표 PNG를 만들어 로컬로 내려받기만 한다 — Firestore에도 Storage에도 아무것도 쓰지 않는다. 카드 문구는 화면에서 고칠 수 있지만 그 수정은 이미지에만 반영되고, 실제 일정 데이터는 바뀌지 않는다.
+
+배경·카드 PNG(`admin/src/schedule-image/assets/*.png`, `positions.json`)는 **생성물이다.** PSD에서 `scripts/extract-schedule-assets.mjs`로 뽑아낸 것이라 손으로 고치면 안 된다. 디자인이 바뀌면 PSD를 고친 뒤 스크립트를 다시 돌려서 에셋을 갱신한다(사용법은 `scripts/README.md`). 폰트(`assets/fonts/*.otf`, `*.ttf`)는 woff2로 바꾸지 않고 원본을 그대로 커밋해 뒀다 — 산돌 어그로체 라이선스가 임베딩은 허용해도 폰트 파일 자체의 수정은 금지하기 때문이다.
+
 ---
 
 ## 8. 알려진 상태 / 미완성

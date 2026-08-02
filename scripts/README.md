@@ -54,3 +54,30 @@ Firestore 문서는 손대지 않아도 된다. 문서에 남은 옛 URL의 `?to
 
 버킷 이름은 `STORAGE_BUCKET` 환경변수로 넘길 수 있다. 없으면 서비스 계정의
 `project_id`에서 `<project>.firebasestorage.app`으로 유추한다.
+
+---
+
+## 스케줄표 이미지 에셋 추출 (`extract-schedule-assets.mjs`)
+
+관리자 웹의 "스케줄표 이미지" 탭(`admin/src/schedule-image/`)이 합성에 쓰는 배경·카드
+PNG와 좌표 정보를 PSD에서 뽑아낸다. **서비스 계정 키는 필요 없다** — Firestore·Storage를
+전혀 건드리지 않고 로컬 PSD 파일만 읽는다.
+
+**디자인이 바뀔 때만 돌린다.** 관리자 웹은 이 스크립트가 미리 뽑아 둔 정적 PNG를
+그대로 읽어 화면에서 합성할 뿐, 실행 중에 PSD를 열지 않는다.
+
+```
+node extract-schedule-assets.mjs "C:/경로/미야 스케쥴표.psd"
+```
+
+PSD 경로를 첫 인자로 받는다. 배경 1장 + 오버레이 1장 + 요일별 카드(ON/OFF) 14장 +
+영수증 1장, 이렇게 PNG 17장과 카드 위치·글자 색상·폰트 크기를 담은 `positions.json`을
+`admin/src/schedule-image/assets/`에 쓴다.
+
+레이어 이름이나 구조가 바뀌어 찾는 레이어가 없거나 여러 개 걸리면, 무엇이 문제인지
+짚어 주는 에러를 내고 바로 멈춘다. 배경 그레이디언트가 회전돼 있으면(이 스크립트는
+가로 방향 그레이디언트만 계산할 줄 안다) 역시 멈춘다 — 조용히 틀린 그림을 만드는
+대신 사람이 보게 한다.
+
+**산출물은 생성물이다.** `admin/src/schedule-image/assets/`의 PNG를 손으로 고치지
+말 것. 디자인을 바꾸려면 PSD를 고친 뒤 이 스크립트를 다시 돌린다.
