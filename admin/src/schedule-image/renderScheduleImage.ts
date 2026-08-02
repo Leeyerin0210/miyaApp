@@ -113,30 +113,38 @@ export async function renderScheduleImage(input: RenderInput): Promise<RenderRes
 
   // 아트는 multiply로 얹힌다. 배경 그러데이션이 아트를 왼쪽으로 어둡게 녹이는
   // 역할을 하므로, 이 합성 모드를 빼면 그림이 전혀 달라진다.
+  // scale이 0이면 drawImage가 크기 0 이미지를 거부해 던질 수 있다 — 그때도
+  // 캔버스 상태(globalCompositeOperation)가 multiply에 남지 않도록 finally로 되돌린다.
   if (art) {
     ctx.globalCompositeOperation = 'multiply'
-    ctx.drawImage(art, artPlacement.x, artPlacement.y,
-      art.width * artPlacement.scale, art.height * artPlacement.scale)
-    ctx.globalCompositeOperation = 'source-over'
+    try {
+      ctx.drawImage(art, artPlacement.x, artPlacement.y,
+        art.width * artPlacement.scale, art.height * artPlacement.scale)
+    } finally {
+      ctx.globalCompositeOperation = 'source-over'
+    }
   }
 
   ctx.drawImage(overlayImg, positions.overlay.x, positions.overlay.y)
 
   const shrunk: string[] = []
 
-  for (const card of model.cards) {
+  // 카드 7장을 순서대로 기다리면 지연이 쌓인다. 서로 의존하지 않으니 먼저 다 같이 불러온다.
+  const cardImages = await Promise.all(
+    model.cards.map((card) => loadImage(card.on ? CARD_SRC[card.day].on : CARD_SRC[card.day].off)))
+
+  model.cards.forEach((card, i) => {
     const box = positions.cards[card.day]
-    const img = await loadImage(card.on ? CARD_SRC[card.day].on : CARD_SRC[card.day].off)
-    ctx.drawImage(img, box.x, box.y)
-    if (!card.on) continue
+    ctx.drawImage(cardImages[i], box.x, box.y)
+    if (!card.on) return
     if (drawFitted(ctx, card.title, box.title, 'BMJUA')) shrunk.push(`${DAY_LABEL[card.day]} 제목`)
     if (drawFitted(ctx, card.subtitle, box.subtitle, 'BMJUA')) shrunk.push(`${DAY_LABEL[card.day]} 부제`)
-    drawFitted(ctx, card.time, box.time, 'BMJUA')
-  }
+    if (drawFitted(ctx, card.time, box.time, 'BMJUA')) shrunk.push(`${DAY_LABEL[card.day]} 시간`)
+  })
 
   ctx.drawImage(receiptImg, positions.receipt.x, positions.receipt.y)
 
-  drawFitted(ctx, dateRange, positions.dateRange, 'BMJUA')
+  if (drawFitted(ctx, dateRange, positions.dateRange, 'BMJUA')) shrunk.push('날짜 범위')
   if (drawFitted(ctx, pictureBy, positions.pictureBy, 'BlackHanSans')) shrunk.push('PICTURE BY')
 
   // 인사말은 여러 줄이다. 줄바꿈은 사용자가 넣은 그대로 따른다.
