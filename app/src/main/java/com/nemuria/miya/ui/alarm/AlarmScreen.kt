@@ -121,15 +121,9 @@ fun AlarmScreen(
         }
     }
 
-    // 이전 시간 알람 → 다음 날 자동 조정 시 Toast 표시
     LaunchedEffect(Unit) {
-        viewModel.pastTimeEvent.collect {
-            Toast
-                .makeText(
-                    context,
-                    "이전 시간 알람은 작성할 수 없습니다\n다음 날로 자동 변경되었습니다",
-                    Toast.LENGTH_LONG,
-                ).show()
+        viewModel.message.collect { text ->
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         }
     }
 

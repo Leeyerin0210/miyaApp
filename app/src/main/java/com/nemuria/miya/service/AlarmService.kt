@@ -62,6 +62,16 @@ class AlarmService : Service() {
     private var currentVoiceId: String = ""
     private var currentSnoozeUsed: Int = 0
 
+    /**
+     * 알람을 이미 껐는지.
+     *
+     * 목소리는 복호화를 거쳐야 해서 준비가 즉시 끝나지 않는다. 그사이 유저가 알람을
+     * 끄면 준비가 끝난 뒤에 재생이 시작돼, 서비스는 이미 죽었는데 소리만 남는다.
+     * 끌 방법이 없는 소리다. 재생을 시작하기 직전에 이 값을 본다.
+     */
+    @Volatile
+    private var stopped = false
+
     companion object {
         const val CHANNEL_ID = "alarm_channel"
         const val NOTIFICATION_ID = 1001
@@ -90,14 +100,12 @@ class AlarmService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        
-        val ctx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            createAttributionContext("MiyaAlarm")
-        } else {
-            this
-        }
-        audioManager = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audioManager = attributionContext().getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
+
+    /** AppOps(진동·미디어) 로그 스팸을 줄이려고 태그를 단 컨텍스트. */
+    private fun attributionContext(): Context =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) createAttributionContext("MiyaAlarm") else this
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -106,6 +114,9 @@ class AlarmService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_SNOOZE_ALARM -> {
+                // 서비스가 자동 종료된 뒤 알림·알람 화면에서 들어올 수 있다. 그때는
+                // 필드가 비어 있으므로 인텐트에 실려 온 값으로 채운다.
+                restoreAlarmContext(intent)
                 snoozeAlarm()
                 return START_NOT_STICKY
             }
@@ -131,6 +142,8 @@ class AlarmService : Service() {
         currentTitle = alarmTitle
         currentVoiceId = voiceId
         currentSnoozeUsed = snoozeUsed
+        // 서비스 인스턴스는 재사용된다. 앞선 알람을 끄고 남은 값을 물려받지 않게 한다.
+        stopped = false
 
         startForeground(NOTIFICATION_ID, buildNotification(alarmTitle, alarmId, videoId, snoozeUsed, canSnooze = false))
 
@@ -166,38 +179,28 @@ class AlarmService : Service() {
         return START_NOT_STICKY
     }
 
-    /**
-     * 오디오 포커스를 요청한 후 보이스를 재생합니다.
-     * 루팅된 기기면 시스템 기본 알람음으로 폴백합니다.
-     */
+    /** 알람 소리는 무음 모드와 볼륨 슬라이더를 알람 채널로 따라간다. */
+    private fun alarmAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+        .build()
+
     private fun requestAudioFocus() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build(),
-                )
+                .setAudioAttributes(alarmAudioAttributes())
                 .build()
             audioFocusRequest = focusRequest
             audioManager?.requestAudioFocus(focusRequest)
         }
     }
 
+    /**
+     * 오디오 포커스를 요청한 후 보이스를 재생합니다.
+     * 루팅된 기기면 시스템 기본 알람음으로 폴백합니다.
+     */
     private fun requestAudioFocusAndPlay(voiceId: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build(),
-                )
-                .build()
-            audioFocusRequest = focusRequest
-            audioManager?.requestAudioFocus(focusRequest)
-        }
+        requestAudioFocus()
 
         serviceScope.launch(Dispatchers.IO) {
             if (rootCheckUtil.isDeviceRooted()) {
@@ -223,63 +226,98 @@ class AlarmService : Service() {
      * 디스크에 평문 파일을 절대 생성하지 않습니다.
      */
     private fun playVoiceBytes(bytes: ByteArray) {
-        releaseMediaPlayer()
-        runCatching {
-            mediaPlayer = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build(),
-                )
-                // ParcelFileDescriptor 파이프는 lseek 불가 → MediaPlayer가 항상 실패함.
-                // MediaDataSource는 ByteArray를 직접 메모리에서 제공 → 파이프/FD 불필요.
-                setDataSource(object : android.media.MediaDataSource() {
-                    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-                        if (position >= bytes.size) return -1
-                        val len = minOf(size, (bytes.size - position).toInt())
-                        System.arraycopy(bytes, position.toInt(), buffer, offset, len)
-                        return len
-                    }
-                    override fun getSize(): Long = bytes.size.toLong()
-                    override fun close() {}
-                })
-                isLooping = true
-                // IO 스레드에서 호출 중이므로 blocking prepare() 사용 가능
-                prepare()
-                setVolume(playbackVolume, playbackVolume)
-                start()
-            }
-        }.onFailure { e ->
-            android.util.Log.e("MiyaAlarm", "playVoiceBytes failed: ${e.message}, fallback to system sound")
-            playSystemAlarmSound()
+        if (stopped) return
+        val player = preparePlayer {
+            // ParcelFileDescriptor 파이프는 lseek 불가 → MediaPlayer가 항상 실패함.
+            // MediaDataSource는 ByteArray를 직접 메모리에서 제공 → 파이프/FD 불필요.
+            setDataSource(object : android.media.MediaDataSource() {
+                override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+                    if (position >= bytes.size) return -1
+                    val len = minOf(size, (bytes.size - position).toInt())
+                    System.arraycopy(bytes, position.toInt(), buffer, offset, len)
+                    return len
+                }
+                override fun getSize(): Long = bytes.size.toLong()
+                override fun close() {}
+            })
         }
+        if (player == null) {
+            android.util.Log.e("MiyaAlarm", "목소리 재생 실패 — 시스템 알람음으로 넘어간다")
+            playSystemAlarmSound()
+            return
+        }
+        startPrepared(player)
     }
 
-    /** 시스템 기본 알람음을 재생합니다 (루팅 감지 또는 보이스 없을 때 폴백). */
+    /**
+     * 시스템 기본 알람음을 재생한다 (루팅 감지·보이스 없음·재생 실패 폴백).
+     *
+     * 이 경로는 마지막 보루라 무엇도 밖으로 던지지 않는다. 여기서 예외가 나면
+     * 알람이 안 울리는 데서 그치지 않고 IO 코루틴을 타고 나가 앱을 죽인다.
+     */
     private fun playSystemAlarmSound() {
-        val ctx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            createAttributionContext("MiyaAlarm")
-        } else {
-            this
-        }
+        if (stopped) return
+        val ctx = attributionContext()
 
-        releaseMediaPlayer()
+        // 알람음을 "없음"으로 둔 기기에서는 TYPE_ALARM이 null이다. 벨소리까지 훑는다.
         val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        mediaPlayer = MediaPlayer().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build(),
-            )
-            setDataSource(ctx, alarmUri)
-            isLooping = true
-            prepare()
-            setVolume(playbackVolume, playbackVolume)
-            start()
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        if (alarmUri == null) {
+            android.util.Log.e("MiyaAlarm", "기기에 쓸 수 있는 알람음이 없다")
+            vibrateAsLastResort()
+            return
         }
+
+        val player = preparePlayer { setDataSource(ctx, alarmUri) }
+        if (player == null) {
+            vibrateAsLastResort()
+            return
+        }
+        startPrepared(player)
+    }
+
+    /**
+     * 재생 직전까지 준비된 MediaPlayer. 준비에 실패하면 자원을 반납하고 null.
+     *
+     * IO 스레드에서 호출 중이므로 blocking prepare()를 쓴다.
+     */
+    private fun preparePlayer(setSource: MediaPlayer.() -> Unit): MediaPlayer? {
+        val player = MediaPlayer()
+        return runCatching {
+            player.setAudioAttributes(alarmAudioAttributes())
+            player.setSource()
+            player.isLooping = true
+            player.prepare()
+            player.setVolume(playbackVolume, playbackVolume)
+            player
+        }.onFailure { e ->
+            android.util.Log.e("MiyaAlarm", "알람음 준비 실패: ${e.message}")
+            runCatching { player.release() }
+        }.getOrNull()
+    }
+
+    /**
+     * 준비된 소리를 실제로 튼다.
+     *
+     * 준비하는 사이 알람이 꺼졌으면 소리 없이 반납한다. [stopAlarm]의 정리와
+     * 같은 잠금을 써서, 검사와 재생 사이에 알람이 꺼지는 틈을 없앤다.
+     */
+    @Synchronized
+    private fun startPrepared(player: MediaPlayer) {
+        if (stopped) {
+            runCatching { player.release() }
+            return
+        }
+        releaseMediaPlayer()
+        mediaPlayer = player
+        runCatching { player.start() }
+    }
+
+    /** 소리를 전혀 낼 수 없을 때. 조용히 지나가는 것보다 진동이라도 낫다. */
+    private fun vibrateAsLastResort() {
+        if (stopped || vibrator != null) return
+        runCatching { startVibration() }
     }
 
     /**
@@ -298,11 +336,7 @@ class AlarmService : Service() {
     }
 
     private fun startVibration() {
-        val ctx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            createAttributionContext("MiyaAlarm")
-        } else {
-            this
-        }
+        val ctx = attributionContext()
 
         vibrator = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             val vibratorManager = ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
@@ -327,6 +361,21 @@ class AlarmService : Service() {
             @Suppress("DEPRECATION")
             vibrator?.vibrate(pattern, 0)
         }
+    }
+
+    /**
+     * 알람 정보를 인텐트에서 되살린다.
+     *
+     * 자동 종료 시간이 지나 서비스가 스스로 멈춘 뒤에도 알림과 알람 화면은 남아
+     * 있다. 거기서 "다시 울림"을 누르면 새 인스턴스가 뜨는데, 필드가 비어 있어
+     * 아무 예약도 못 하고 조용히 끝나 버렸다.
+     */
+    private fun restoreAlarmContext(intent: Intent) {
+        if (currentAlarmId >= 0) return
+        currentAlarmId = intent.getIntExtra(EXTRA_ALARM_ID, -1)
+        currentTitle = intent.getStringExtra(EXTRA_ALARM_TITLE) ?: ""
+        currentVoiceId = intent.getStringExtra(EXTRA_ALARM_VOICE) ?: ""
+        currentSnoozeUsed = intent.getIntExtra(EXTRA_SNOOZE_COUNT, 0)
     }
 
     /**
@@ -357,6 +406,8 @@ class AlarmService : Service() {
     }
 
     private fun stopAlarm() {
+        // 소리를 준비하던 코루틴이 뒤늦게 재생을 시작하지 못하게 먼저 막는다.
+        stopped = true
         autoStopJob?.cancel()
         autoStopJob = null
         videoWatchdog?.cancel()
@@ -366,14 +417,23 @@ class AlarmService : Service() {
             audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
         }
         vibrator?.cancel()
+        vibrator = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
+    /**
+     * 재생을 멈추고 자원을 반납한다.
+     *
+     * 오류 상태의 MediaPlayer는 [MediaPlayer.isPlaying]과 [MediaPlayer.stop]에서
+     * IllegalStateException을 던진다. 알람을 끄는 길목이라 여기서 예외가 나면
+     * 나머지 정리가 통째로 건너뛰어진다.
+     */
+    @Synchronized
     private fun releaseMediaPlayer() {
-        mediaPlayer?.apply {
-            if (isPlaying) stop()
-            release()
+        mediaPlayer?.let { player ->
+            runCatching { if (player.isPlaying) player.stop() }
+            runCatching { player.release() }
         }
         mediaPlayer = null
     }
@@ -398,6 +458,7 @@ class AlarmService : Service() {
         val alarmActivityIntent = Intent(this, AlarmActivity::class.java).apply {
             putExtra(EXTRA_ALARM_ID, alarmId)
             putExtra(EXTRA_ALARM_TITLE, title)
+            putExtra(EXTRA_ALARM_VOICE, currentVoiceId)
             putExtra(EXTRA_ALARM_VIDEO, videoId)
             putExtra(EXTRA_SNOOZE_COUNT, snoozeUsed)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -409,10 +470,17 @@ class AlarmService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        // 서비스가 이미 멈춘 뒤에 눌릴 수 있다. 다시 예약하는 데 필요한 값을 실어 둔다.
         val snoozePendingIntent = PendingIntent.getService(
             this,
             alarmId + 2000,
-            Intent(this, AlarmService::class.java).apply { action = ACTION_SNOOZE_ALARM },
+            Intent(this, AlarmService::class.java).apply {
+                action = ACTION_SNOOZE_ALARM
+                putExtra(EXTRA_ALARM_ID, alarmId)
+                putExtra(EXTRA_ALARM_TITLE, title)
+                putExtra(EXTRA_ALARM_VOICE, currentVoiceId)
+                putExtra(EXTRA_SNOOZE_COUNT, snoozeUsed)
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -448,6 +516,7 @@ class AlarmService : Service() {
     }
 
     override fun onDestroy() {
+        stopped = true
         videoWatchdog?.cancel()
         videoWatchdog = null
         releaseMediaPlayer()

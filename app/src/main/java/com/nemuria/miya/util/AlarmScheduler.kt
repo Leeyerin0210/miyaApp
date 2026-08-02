@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.nemuria.miya.domain.model.AlarmTimes
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.receiver.AlarmReceiver
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -128,31 +129,29 @@ class AlarmScheduler
             alarmManager.cancel(pendingIntent)
         }
 
-        fun schedule(alarm: MiyaAlarm) {
+        /**
+         * 알람을 다음 회차에 예약한다.
+         *
+         * @return 실제로 예약했으면 true. 꺼져 있거나 이미 지난 일회성 알람이면 false다.
+         *   목록의 스위치가 "켜짐"인데 예약은 없는 상태로 갈리지 않게, 호출자가 이
+         *   값을 보고 저장할 상태를 정한다.
+         */
+        fun schedule(alarm: MiyaAlarm): Boolean {
             if (!alarm.isEnabled) {
                 cancel(alarm)
-                return
+                return false
             }
 
-            val now = LocalDateTime.now()
-            var scheduledTime = LocalDateTime.of(now.toLocalDate(), alarm.time)
+            // 지난 일회성 알람. 예전 예약이 남아 있으면 시각을 바꿔 저장한 뒤에도
+            // 옛 시각에 울리므로 여기서 지운다.
+            val scheduledTime = AlarmTimes.nextTrigger(alarm, LocalDateTime.now())
+                ?: run {
+                    cancel(alarm)
+                    return false
+                }
 
-            if (alarm.date != null) {
-                scheduledTime = LocalDateTime.of(alarm.date, alarm.time)
-                if (scheduledTime.isBefore(now)) {
-                    return
-                }
-            } else if (alarm.repeatDays.isNotEmpty()) {
-                var nextTime = scheduledTime
-                while (nextTime.isBefore(now) || !alarm.repeatDays.contains(nextTime.dayOfWeek)) {
-                    nextTime = nextTime.plusDays(1)
-                }
-                scheduledTime = nextTime
-            } else {
-                if (scheduledTime.isBefore(now)) {
-                    scheduledTime = scheduledTime.plusDays(1)
-                }
-            }
+            // 시각이 바뀌었을 수 있다. 미뤄둔 예약은 더 이상 이 알람의 것이 아니다.
+            cancelSnooze(alarm.id)
 
             val timeInMillis = scheduledTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
             scheduleExact(
@@ -162,6 +161,7 @@ class AlarmScheduler
                 title = alarm.title ?: "",
                 isBroadcast = false,
             )
+            return true
         }
 
         fun cancel(alarm: MiyaAlarm) {
