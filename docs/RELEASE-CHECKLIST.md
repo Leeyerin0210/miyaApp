@@ -80,7 +80,7 @@ firebase deploy --only firestore:rules
 |---|---|---|
 | release 빌드 (R8 난독화·리소스 축소) | 통과 | `./gradlew :app:bundleRelease` |
 | lint (전체 / 치명) | 오류 0 | `./gradlew :app:lintRelease` |
-| 단위 테스트 | 99개 통과 | `./gradlew :app:testDebugUnitTest` |
+| 단위 테스트 | 104개 통과 | `./gradlew :app:testDebugUnitTest` |
 | DB 마이그레이션 전략 | 정해짐 | 파괴적 폴백 제거, 스키마를 `app/schemas/`에 커밋 |
 | 서명 설정 배관 | 준비됨 | `keystore.properties`만 채우면 동작 |
 | 백업에서 민감 파일 제외 | 완료 | `backup_rules.xml`, `data_extraction_rules.xml` |
@@ -129,5 +129,5 @@ firebase deploy --only firestore:rules
 
 - **`WAKE_LOCK`은 앱 매니페스트에서 뺐지만 최종 앱에는 남는다.** Firebase가 자체 매니페스트에 선언해 병합된다. 스토어 권한 목록에도 그대로 보인다.
 - **`ACCESS_ADSERVICES_*`도 firebase-analytics가 끌고 온다.** 광고 ID 권한과 달리 이건 남겼다. 빼면 Analytics 동작에 영향이 갈 수 있어서다.
-- **미뤄둔 알람은 재부팅하면 사라진다.** `BootReceiver`가 DB의 알람만 복구하는데 스누즈는 DB에 없다.
+- **미뤄둔 알람은 재부팅해도 남지만, 한참 지난 것은 버린다.** 부팅에 걸린 시간만큼 늦은 것(5분 안쪽)은 켜지자마자 울리고, 그보다 오래된 것은 뜬금없이 울리지 않도록 버린다. 기준값은 `SnoozeRestore.LATE_GRACE_MILLIS`.
 - **DB 스키마를 바꾸려면 이관을 써야 한다.** 파괴적 마이그레이션을 뺐으므로(2절 참고), 버전만 올리고 `MiyaDatabase.MIGRATIONS`를 비워 두면 앱이 켜질 때 예외로 죽는다. 조용히 알람이 지워지는 것보다 낫다는 판단이다. 절차는 `Database.kt`의 `MIGRATIONS` 주석에 적어 뒀다.

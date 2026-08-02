@@ -4,8 +4,10 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.nemuria.miya.data.local.SnoozeStore
 import com.nemuria.miya.domain.model.AlarmTimes
 import com.nemuria.miya.domain.model.MiyaAlarm
+import com.nemuria.miya.domain.model.PendingSnooze
 import com.nemuria.miya.receiver.AlarmReceiver
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalDateTime
@@ -18,6 +20,7 @@ class AlarmScheduler
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
+        private val snoozeStore: SnoozeStore,
     ) {
         private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
@@ -74,10 +77,22 @@ class AlarmScheduler
                 AlarmManager.AlarmClockInfo(triggerAtMillis, showPendingIntent()),
                 pendingIntent,
             )
+            // AlarmManager의 예약은 재부팅하면 사라진다. BootReceiver가 되살릴 수
+            // 있도록 같은 내용을 기기에도 남긴다.
+            snoozeStore.put(
+                PendingSnooze(
+                    alarmId = alarmId,
+                    triggerAtMillis = triggerAtMillis,
+                    voiceId = voiceId,
+                    title = title,
+                    usedCount = snoozeUsedCount,
+                ),
+            )
         }
 
         /** 알람을 껐을 때 미뤄둔 예약도 같이 지운다. 남아 있으면 끈 알람이 다시 울린다. */
         fun cancelSnooze(alarmId: Int) {
+            snoozeStore.remove(alarmId)
             val pendingIntent = PendingIntent.getBroadcast(
                 context,
                 SNOOZE_REQUEST_OFFSET + alarmId,
