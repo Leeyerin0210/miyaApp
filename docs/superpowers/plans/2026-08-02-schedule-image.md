@@ -912,7 +912,9 @@ export function ScheduleImagePage() {
     const { canvas, shrunk: tooLong } = await renderScheduleImage({
       model: editedModel, greeting, dateRange, pictureBy, art, artPlacement: placement,
     })
-    setShrunk(tooLong)
+    // 내용이 같으면 이전 배열을 그대로 둔다. 매번 새 배열을 넣으면 상태가
+    // 바뀐 것으로 보여 다시 그리고, 그리면 또 상태가 바뀌어 무한히 돈다.
+    setShrunk((prev) => (prev.join('|') === tooLong.join('|') ? prev : tooLong))
     const host = previewRef.current
     if (!host) return
     host.replaceChildren(canvas)
@@ -920,7 +922,11 @@ export function ScheduleImagePage() {
     canvas.style.height = 'auto'
   }
 
-  useEffect(() => { void draw() })
+  // 의존성을 명시한다. 배열을 빼면 렌더마다 다시 그리게 되고, 그리기가 상태를
+  // 건드리므로 멈추지 않는다.
+  useEffect(() => {
+    void draw()
+  }, [editedModel, greeting, dateRange, pictureBy, art, placement])
 
   async function download() {
     setBusy(true)
