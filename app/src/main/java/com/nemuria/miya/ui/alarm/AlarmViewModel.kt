@@ -116,9 +116,14 @@ class AlarmViewModel @Inject constructor(
     private val _editingAlarm = MutableStateFlow<MiyaAlarm?>(null)
     val editingAlarm: StateFlow<MiyaAlarm?> = _editingAlarm.asStateFlow()
 
-    /** 이전 시간 알람이 다음 날로 자동 변경되었을 때 발행 */
-    private val _pastTimeEvent = MutableSharedFlow<Unit>()
-    val pastTimeEvent: SharedFlow<Unit> = _pastTimeEvent.asSharedFlow()
+    /**
+     * 화면에 한 번 띄우고 사라질 안내 문구.
+     *
+     * 예전에는 "다음 날로 자동 변경" 한 가지 경우만 있었는데 그 동작이 없어지면서
+     * 아무도 발행하지 않는 신호로 남았다. 문구를 실어 보내 쓰임을 되살린다.
+     */
+    private val _message = MutableSharedFlow<String>()
+    val message: SharedFlow<String> = _message.asSharedFlow()
 
     /** 개방된 모든 테마의 목소리를 테마별로 그룹핑한 맵. */
     val themeVoicesMap: StateFlow<Map<Theme, List<VoiceAsset>>> = combine(
@@ -287,13 +292,18 @@ class AlarmViewModel @Inject constructor(
                 // 목소리와 영상은 배타적이다.
                 videoId = videoId?.takeIf { it.isNotBlank() },
             )
-            if (alarmToSave.id == 0) {
-                val newId = repository.insertAlarm(alarmToSave)
-                scheduler.schedule(alarmToSave.copy(id = newId))
-
+            val saved = if (alarmToSave.id == 0) {
+                alarmToSave.copy(id = repository.insertAlarm(alarmToSave))
             } else {
                 repository.updateAlarm(alarmToSave)
-                scheduler.schedule(alarmToSave)
+                alarmToSave
+            }
+
+            // 지난 시각으로 저장할 수 있다. 예약이 안 잡히면 목록에서도 꺼진 것으로
+            // 보여야 한다. 켜진 채 두면 울릴 줄 알고 잠든다. [toggleAlarm]과 같은 규칙.
+            if (!scheduler.schedule(saved)) {
+                repository.updateAlarm(saved.copy(isEnabled = false))
+                _message.emit(PAST_ALARM_MESSAGE)
             }
             stopEditing()
         }
@@ -302,12 +312,16 @@ class AlarmViewModel @Inject constructor(
     fun toggleAlarm(alarm: MiyaAlarm) {
         val updated = alarm.copy(isEnabled = !alarm.isEnabled)
         viewModelScope.launch {
-            repository.updateAlarm(updated)
-            if (updated.isEnabled) {
-                scheduler.schedule(updated)
-            } else {
+            if (!updated.isEnabled) {
+                repository.updateAlarm(updated)
                 scheduler.cancel(updated)
+                return@launch
             }
+            // 이미 지난 일회성 알람은 켤 수가 없다. 스위치만 켜진 채로 두면
+            // 울릴 것처럼 보이므로, 예약에 실패하면 꺼진 상태 그대로 남긴다.
+            val scheduled = scheduler.schedule(updated)
+            repository.updateAlarm(updated.copy(isEnabled = scheduled))
+            if (!scheduled) _message.emit(PAST_ALARM_MESSAGE)
         }
     }
 
@@ -321,4 +335,8 @@ class AlarmViewModel @Inject constructor(
         }
     }
 
+    companion object {
+        /** 예약이 잡히지 않은 이유는 하나뿐이라, 저장과 켜기가 같은 문구를 쓴다. */
+        private const val PAST_ALARM_MESSAGE = "이미 지난 알람입니다\n시간을 다시 정해 주세요"
+    }
 }

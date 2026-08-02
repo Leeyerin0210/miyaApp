@@ -42,8 +42,14 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 val enabledAlarms = alarmRepository.getEnabledAlarms()
                 enabledAlarms.forEach { alarm ->
-                    alarmScheduler.schedule(alarm)
-                    Log.d("MiyaAlarm", "알람 재등록: ID=${alarm.id}, 시간=${alarm.time}")
+                    if (alarmScheduler.schedule(alarm)) {
+                        Log.d("MiyaAlarm", "알람 재등록: ID=${alarm.id}, 시간=${alarm.time}")
+                    } else {
+                        // 기기가 꺼져 있는 사이 시각이 지난 일회성 알람. 다시 울릴 일이
+                        // 없으니 목록에도 꺼진 것으로 보여야 한다.
+                        alarmRepository.updateAlarm(alarm.copy(isEnabled = false))
+                        Log.d("MiyaAlarm", "지난 일회성 알람 정리: ID=${alarm.id}")
+                    }
                 }
                 Log.d("MiyaAlarm", "총 ${enabledAlarms.size}개 알람 재등록 완료")
                 broadcastAlarmScheduler.sync()

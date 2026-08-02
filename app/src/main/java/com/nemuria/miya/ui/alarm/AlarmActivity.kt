@@ -243,10 +243,19 @@ class AlarmActivity : ComponentActivity() {
         finish()
     }
 
-    /** 다시 예약하는 일은 서비스가 한다. 화면은 신호만 보낸다. */
+    /**
+     * 다시 예약하는 일은 서비스가 한다. 화면은 신호만 보낸다.
+     *
+     * 다만 서비스가 자동 종료된 뒤라면 새 인스턴스에는 알람 정보가 없다. 화면이
+     * 들고 있는 값을 같이 보내 그 경우에도 예약이 되게 한다.
+     */
     private fun snoozeAlarmAndFinish() {
         val snoozeIntent = Intent(this, AlarmService::class.java).apply {
             action = AlarmService.ACTION_SNOOZE_ALARM
+            putExtra(AlarmService.EXTRA_ALARM_ID, intent.getIntExtra(AlarmService.EXTRA_ALARM_ID, -1))
+            putExtra(AlarmService.EXTRA_ALARM_TITLE, intent.getStringExtra(AlarmService.EXTRA_ALARM_TITLE) ?: "")
+            putExtra(AlarmService.EXTRA_ALARM_VOICE, intent.getStringExtra(AlarmService.EXTRA_ALARM_VOICE) ?: "")
+            putExtra(AlarmService.EXTRA_SNOOZE_COUNT, intent.getIntExtra(AlarmService.EXTRA_SNOOZE_COUNT, 0))
         }
         startService(snoozeIntent)
         finish()

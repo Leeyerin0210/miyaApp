@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.nemuria.miya.domain.model.AlarmTimes
 import com.nemuria.miya.domain.repository.AlarmRepository
 import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
 import com.nemuria.miya.service.AlarmService
@@ -63,7 +64,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     val videoId = alarmRepository.getAlarmById(alarmId)?.videoId
                     startAlarmService(context, alarmId, alarmTitle, voiceId, videoId, snoozeUsedCount)
                     // 미뤄서 울린 것이면 다음 회차는 원래 시각에 이미 잡혀 있다.
-                    if (snoozeUsedCount == 0) rescheduleIfRepeating(alarmId)
+                    if (snoozeUsedCount == 0) advanceSchedule(alarmId)
                 }
             } finally {
                 pendingResult.finish()
@@ -93,15 +94,27 @@ class AlarmReceiver : BroadcastReceiver() {
         context.startForegroundService(serviceIntent)
     }
 
-    /** 반복요일 유저 알람이 발동한 뒤, 다음 해당 요일로 재예약한다(버그 수정: 기존엔 1회만 울리고 끝났음). */
-    private suspend fun rescheduleIfRepeating(alarmId: Int) {
+    /**
+     * 울린 뒤의 뒷정리.
+     *
+     * 반복 알람이면 다음 해당 요일로 재예약한다(기존엔 1회만 울리고 끝났음).
+     * 한 번만 울리는 알람이면 스스로 끈다. 끄지 않으면 목록에는 켜져 있는데
+     * 예약은 없는 상태로 남아, 유저는 내일도 울릴 줄 알고 잠든다.
+     */
+    private suspend fun advanceSchedule(alarmId: Int) {
         val alarm = alarmRepository.getAlarmById(alarmId) ?: return
-        if (!alarm.isEnabled || alarm.repeatDays.isEmpty()) return
+        if (!alarm.isEnabled) return
 
-        var nextTime = LocalDateTime.of(LocalDateTime.now().toLocalDate(), alarm.time).plusDays(1)
-        while (!alarm.repeatDays.contains(nextTime.dayOfWeek)) {
-            nextTime = nextTime.plusDays(1)
+        if (alarm.repeatDays.isEmpty()) {
+            alarmRepository.updateAlarm(alarm.copy(isEnabled = false))
+            Log.d("MiyaAlarm", "일회성 알람 종료: ID=$alarmId")
+            return
         }
+
+        // 알람이 예정보다 조금 일찍 전달되는 기기가 있다. 지금 시각 그대로 물으면
+        // 오늘 회차가 다시 걸려 곧바로 한 번 더 울린다. 1분 여유를 두고 묻는다.
+        // 반복 알람의 다음 회차는 최소 하루 뒤라 이 여유로 건너뛰는 일은 없다.
+        val nextTime = AlarmTimes.nextTrigger(alarm, LocalDateTime.now().plusMinutes(1)) ?: return
         val triggerAtMillis = nextTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         alarmScheduler.scheduleExact(
             requestCode = alarm.id,
