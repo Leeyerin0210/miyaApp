@@ -23,6 +23,17 @@ object DatabaseModule {
         return FirebaseFirestore.getInstance()
     }
 
+    /**
+     * 알람 DB.
+     *
+     * 유저의 알람은 서버에 사본이 없다. 기기에서 지워지면 그걸로 끝이고, 알람이
+     * 사라졌다는 사실은 울리지 않은 다음 날 아침에야 알게 된다. 그래서 스키마를
+     * 바꿀 때는 반드시 [MIGRATIONS]에 이관을 적는다. 빠뜨리면 앱이 켜질 때
+     * 예외로 알려 준다 — 조용히 지워지는 것보다 낫다.
+     *
+     * 버전을 되돌린 앱(내부 테스트에서 옛 APK를 까는 경우)만 예외로 둔다. 그때는
+     * 이관할 방법이 없어, 지우지 않으면 켤 때마다 죽어 아무것도 못 하게 된다.
+     */
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): MiyaDatabase {
@@ -31,7 +42,8 @@ object DatabaseModule {
             MiyaDatabase::class.java,
             "miya_database",
         )
-            .fallbackToDestructiveMigration()
+            .addMigrations(*MiyaDatabase.MIGRATIONS)
+            .fallbackToDestructiveMigrationOnDowngrade()
             .build()
     }
 
