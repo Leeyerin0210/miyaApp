@@ -16,6 +16,7 @@ hilt = "2.55"
 room = "2.6.1"
 navigation = "2.8.8"
 coil = "2.7.0"
+okhttp = "4.12.0"
 lifecycle = "2.8.7"
 firebaseBom = "33.9.0"
 calendarCompose = "2.0.0"
@@ -62,7 +63,11 @@ firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics-ktx" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth-ktx" }
 firebase-functions = { group = "com.google.firebase", name = "firebase-functions-ktx" }
+firebase-storage = { group = "com.google.firebase", name = "firebase-storage-ktx" }
 calendar-compose = { module = "com.kizitonwose.calendar:compose", version.ref = "calendarCompose" }
+
+# OkHttp — Coil이 전이 의존으로 이미 끌고 오지만, 인터셉터를 직접 쓰므로 명시한다.
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 
 # Credential Manager
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }

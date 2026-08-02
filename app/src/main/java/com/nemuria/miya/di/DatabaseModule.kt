@@ -3,6 +3,7 @@ package com.nemuria.miya.di
 import android.content.Context
 import androidx.room.Room
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.FirebaseStorage
 import com.nemuria.miya.data.local.AlarmDao
 import com.nemuria.miya.data.local.MiyaDatabase
 import com.nemuria.miya.data.local.SettingsDao
@@ -21,6 +22,19 @@ object DatabaseModule {
     @Singleton
     fun provideFirestore(): FirebaseFirestore {
         return FirebaseFirestore.getInstance()
+    }
+
+    /**
+     * 목소리·영상 파일을 받아 오는 통로.
+     *
+     * 생 HTTP로 URL을 여는 대신 이 SDK를 거치는 이유는 인증이다. SDK는 요청에
+     * 로그인 토큰을 붙여 주고, 그래야 storage.rules가 개방 여부를 보고 판정할 수
+     * 있다. URL을 직접 열면 규칙이 적용되지 않는다.
+     */
+    @Provides
+    @Singleton
+    fun provideFirebaseStorage(): FirebaseStorage {
+        return FirebaseStorage.getInstance()
     }
 
     /**

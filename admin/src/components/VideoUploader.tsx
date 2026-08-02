@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from 'react'
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
+import { ref, uploadBytes } from 'firebase/storage'
 import { storage, STORAGE_CACHE_CONTROL } from '../firebase'
+import { buildStorageUrl } from '../storageUrl'
 
 /** 앱의 VideoAlarmLimits와 같은 값이어야 한다. */
 export const MAX_DURATION_SEC = 30
@@ -65,8 +66,8 @@ export function VideoUploader({ storagePath, currentUrl, onUploaded }: VideoUplo
         cacheControl: STORAGE_CACHE_CONTROL,
         ...(file.type ? { contentType: file.type } : {}),
       })
-      const url = await getDownloadURL(fileRef)
-      onUploaded(url, durationSec)
+      // 토큰을 발급하지 않는다(buildStorageUrl 참고).
+      onUploaded(buildStorageUrl(fileRef), durationSec)
     } catch (err) {
       setError(err instanceof Error ? err.message : '업로드에 실패했습니다.')
     } finally {

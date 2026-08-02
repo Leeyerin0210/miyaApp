@@ -1,7 +1,9 @@
 import { useState, type ChangeEvent } from 'react'
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
+import { ref, uploadBytes } from 'firebase/storage'
 import { storage, STORAGE_CACHE_CONTROL } from '../firebase'
 import { describeResize, resizeForUpload } from '../imageResize'
+import { buildStorageUrl } from '../storageUrl'
+import { StorageImage } from './StorageImage'
 
 interface ImageUploaderProps {
   storagePath: string // 예: "themes/theme123/main"
@@ -46,8 +48,9 @@ export function ImageUploader({
         cacheControl: STORAGE_CACHE_CONTROL,
         ...(upload.type ? { contentType: upload.type } : {}),
       })
-      const url = await getDownloadURL(fileRef)
-      onUploaded(url)
+      // getDownloadURL()을 부르지 않는다. 그 호출이 곧 다운로드 토큰 발급이고,
+      // 토큰이 박힌 URL은 보안 규칙을 우회한다. 자세한 사정은 buildStorageUrl 참고.
+      onUploaded(buildStorageUrl(fileRef))
     } catch (e) {
       // 예전에는 원인을 버리고 "실패했습니다"만 띄웠다. 용량 때문인지 권한
       // 때문인지 알 수 없어 손댈 수가 없었다.
@@ -63,7 +66,7 @@ export function ImageUploader({
   return (
     <div className="uploader">
       {currentUrl && accept.startsWith('image') && (
-        <img className="uploader-preview" src={currentUrl} alt="" />
+        <StorageImage className="uploader-preview" url={currentUrl} />
       )}
       <span className={`btn btn--sm uploader-btn${uploading ? ' is-busy' : ''}`}>
         {uploading ? '올리는 중' : currentUrl ? '교체' : label}

@@ -1,25 +1,82 @@
 rules_version = '2';
+
+// Storage 판정은 firestore.rules와 같은 규칙을 따라야 한다. 여기서 갈라지면
+// Firestore로는 가려진 테마의 파일이 Storage로는 그대로 열린다.
+//
+// 이 규칙이 효력을 가지려면 요청이 인증을 달고 와야 한다. 다운로드 토큰이 붙은
+// URL(`?alt=media&token=...`)은 규칙을 아예 통과하지 않으므로, 어드민은 토큰을
+// 발급하지 않고(getDownloadURL 미사용) 앱은 Authorization 헤더를 실어 보낸다.
+// 이미 발급된 토큰은 scripts/revoke-storage-tokens.mjs로 폐기한다.
 service firebase.storage {
   match /b/{bucket}/o {
-    match /themes/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.auth != null &&
+
+    function isAdmin() {
+      return request.auth != null &&
         firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
     }
-    match /voices/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.auth != null &&
-        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
+
+    function isUnlocked(themeId) {
+      return request.auth != null &&
+        firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)/unlocks/$(themeId));
     }
-    match /videos/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.auth != null &&
-        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
+
+    // 규칙 안의 firestore.get()은 Firestore 보안 규칙을 우회해 읽는다.
+    // 그래서 클라이언트에게 가려진 테마도 여기서는 판정할 수 있다.
+    function isFreeTheme(themeId) {
+      return firestore.get(/databases/(default)/documents/themes/$(themeId)).data.unlockMethod != 'code';
     }
-    match /ddays/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.auth != null &&
-        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
+
+    // 로그인을 먼저 요구한다. isFreeTheme만으로는 비인증 요청도 통과해서,
+    // 유출된 URL이 그대로 살아 있던 예전과 다를 바 없어진다. firestore.rules는
+    // 무료 테마를 비인증에게도 열어 주지만(앱이 로그인 전에 목록을 그린다),
+    // 파일은 로그인 뒤에만 필요하므로 여기서는 더 좁게 잡는다.
+    //
+    // 이어지는 순서에는 비용이 걸려 있다. 개방 기록 확인(exists)이 테마 문서
+    // 조회(get)보다 싸고, 개방한 유저는 첫 항에서 끝난다. 관리자 확인은 마지막에
+    // 둔다 — 관리자는 소수고, 일반 유저가 매 파일마다 그 비용을 낼 이유가 없다.
+    function canReadTheme(themeId) {
+      return request.auth != null &&
+        (isUnlocked(themeId) || isFreeTheme(themeId) || isAdmin());
+    }
+
+    // 목소리·영상은 경로에 themeId가 없다(`voices/{voiceId}/audio.mp3`).
+    // 문서를 한 번 더 짚어 소속 테마를 얻는다.
+    function themeIdOfVoice(voiceId) {
+      return firestore.get(/databases/(default)/documents/voices/$(voiceId)).data.themeId;
+    }
+
+    function themeIdOfVideo(videoId) {
+      return firestore.get(/databases/(default)/documents/videos/$(videoId)).data.themeId;
+    }
+
+    // 테마 메인 이미지. 경로에 themeId가 있어 문서를 짚을 필요가 없다.
+    // 숨김 테마의 표지가 열려 있으면 그 테마의 존재 자체가 드러난다.
+    match /themes/{themeId}/{file=**} {
+      allow read: if canReadTheme(themeId);
+      allow write: if isAdmin();
+    }
+
+    match /voices/{voiceId}/{file=**} {
+      allow read: if canReadTheme(themeIdOfVoice(voiceId));
+      allow write: if isAdmin();
+    }
+
+    match /videos/{videoId}/{file=**} {
+      allow read: if canReadTheme(themeIdOfVideo(videoId));
+      allow write: if isAdmin();
+    }
+
+    // D-Day 이미지는 모든 유저에게 같은 것이 보인다(firestore.rules의 ddays도
+    // 공개다). 다만 로그인은 요구한다 — 앱은 로그인 뒤에만 홈을 그린다.
+    match /ddays/{ddayId}/{file=**} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
+    // 위에 걸리지 않은 경로는 모두 막는다. 새 기능이 규칙을 잊고 올라가면
+    // 열린 채로 나가는 것이 아니라 동작하지 않는 쪽으로 실패해야 한다.
+    match /{allPaths=**} {
+      allow read, write: if false;
     }
   }
 }
