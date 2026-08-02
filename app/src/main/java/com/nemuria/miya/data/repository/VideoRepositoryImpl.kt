@@ -3,6 +3,7 @@ package com.nemuria.miya.data.repository
 import android.content.Context
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
+import com.google.firebase.storage.FirebaseStorage
 import com.nemuria.miya.di.ApplicationScope
 import com.nemuria.miya.domain.model.VideoAlarmLimits
 import com.nemuria.miya.domain.model.VideoAsset
@@ -20,9 +21,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.net.URL
 import javax.inject.Inject
 
 /**
@@ -35,6 +36,7 @@ class VideoRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val encryptionUtil: MediaEncryptionUtil,
     private val firestore: FirebaseFirestore,
+    private val storage: FirebaseStorage,
     private val accessibleThemes: AccessibleThemes,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : VideoRepository {
@@ -108,7 +110,10 @@ class VideoRepositoryImpl @Inject constructor(
             }
 
             try {
-                URL(video.videoUrl).openStream().use { input ->
+                // 생 URL을 여는 대신 Storage SDK를 거친다. 요청에 로그인 토큰이
+                // 실려야 storage.rules가 개방 여부를 보고 판정할 수 있다.
+                // 자세한 사정은 VoiceRepositoryImpl.downloadAndStoreVoice 참고.
+                storage.getReferenceFromUrl(video.videoUrl).stream.await().stream.use { input ->
                     encryptionUtil.encrypt(input, encryptedFile)
                 }
                 // 다운로드가 끝나야 실제 크기를 알 수 있다. 상한을 넘으면 남기지 않는다.

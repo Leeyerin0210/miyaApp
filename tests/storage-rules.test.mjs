@@ -1,0 +1,172 @@
+/**
+ * storage.rules 검증.
+ *
+ * Firestore가 숨김 테마를 가려도 파일이 열려 있으면 은폐가 아니다. 이 파일은
+ * 그 두 층이 같은 판정을 하는지를 고정한다.
+ *
+ * 특히 확인할 것: 목소리·영상 경로에는 themeId가 없어서 규칙이
+ * `voices/{id}` 문서를 짚어 소속 테마를 얻은 뒤, 다시 테마 문서를 본다.
+ * Storage 규칙의 Firestore 조회 연쇄가 실제로 성립하는지가 여기서 판가름난다.
+ *
+ * 실행: npm test (firestore + storage 에뮬레이터를 함께 띄운다)
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, before, describe, it } from "node:test";
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+} from "@firebase/rules-unit-testing";
+import { doc, setDoc } from "firebase/firestore";
+import { getBytes, ref, uploadBytes } from "firebase/storage";
+
+const FREE_THEME = "free_theme";
+const HIDDEN_THEME = "hidden_theme";
+
+/** 아무것도 개방하지 않은 유저 */
+const ALICE = "alice";
+/** 숨김 테마를 개방한 유저 */
+const BOB = "bob";
+/** 관리자 */
+const ADMIN = "admin_uid";
+
+const FREE_VOICE = "voices/v_free/audio.mp3";
+const HIDDEN_VOICE = "voices/v_hidden/audio.mp3";
+const HIDDEN_VIDEO = "videos/vid_hidden/source.mp4";
+const FREE_THEME_IMAGE = `themes/${FREE_THEME}/main.png`;
+const HIDDEN_THEME_IMAGE = `themes/${HIDDEN_THEME}/main.png`;
+const DDAY_IMAGE = "ddays/dday1/main.png";
+
+const BYTES = new Uint8Array([1, 2, 3, 4]);
+
+let testEnv;
+
+before(async () => {
+  testEnv = await initializeTestEnvironment({
+    projectId: "miya-rules-test",
+    firestore: {
+      rules: readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"),
+      host: "127.0.0.1",
+      port: 8080,
+    },
+    storage: {
+      rules: readFileSync(new URL("../storage.rules", import.meta.url), "utf8"),
+      host: "127.0.0.1",
+      port: 9199,
+    },
+  });
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "themes", FREE_THEME), { unlockMethod: "free", kind: "skin" });
+    await setDoc(doc(db, "themes", HIDDEN_THEME), { unlockMethod: "code", kind: "voicePack" });
+    await setDoc(doc(db, "voices", "v_free"), { themeId: FREE_THEME });
+    await setDoc(doc(db, "voices", "v_hidden"), { themeId: HIDDEN_THEME });
+    await setDoc(doc(db, "videos", "vid_hidden"), { themeId: HIDDEN_THEME });
+    await setDoc(doc(db, "users", BOB, "unlocks", HIDDEN_THEME), { via: "code" });
+    await setDoc(doc(db, "admins", ADMIN), { grantedAt: 0 });
+
+    // 규칙을 끈 채로 파일을 심는다. 이후 테스트는 읽기 판정만 본다.
+    const storage = ctx.storage();
+    for (const path of [
+      FREE_VOICE,
+      HIDDEN_VOICE,
+      HIDDEN_VIDEO,
+      FREE_THEME_IMAGE,
+      HIDDEN_THEME_IMAGE,
+      DDAY_IMAGE,
+    ]) {
+      await uploadBytes(ref(storage, path), BYTES);
+    }
+  });
+});
+
+after(async () => {
+  await testEnv?.cleanup();
+});
+
+const anon = () => testEnv.unauthenticatedContext().storage();
+const alice = () => testEnv.authenticatedContext(ALICE).storage();
+const bob = () => testEnv.authenticatedContext(BOB).storage();
+const admin = () => testEnv.authenticatedContext(ADMIN).storage();
+
+describe("목소리 파일 접근", () => {
+  it("1. 비인증은 무료 테마 목소리도 받을 수 없다", async () => {
+    await assertFails(getBytes(ref(anon(), FREE_VOICE)));
+  });
+
+  it("2. 로그인 유저는 무료 테마 목소리를 받을 수 있다", async () => {
+    const bytes = await assertSucceeds(getBytes(ref(alice(), FREE_VOICE)));
+    assert.equal(bytes.byteLength, BYTES.length);
+  });
+
+  it("3. 미개방 유저는 숨김 테마 목소리를 받을 수 없다", async () => {
+    await assertFails(getBytes(ref(alice(), HIDDEN_VOICE)));
+  });
+
+  it("4. 개방한 유저는 숨김 테마 목소리를 받을 수 있다", async () => {
+    const bytes = await assertSucceeds(getBytes(ref(bob(), HIDDEN_VOICE)));
+    assert.equal(bytes.byteLength, BYTES.length);
+  });
+
+  it("5. 관리자는 숨김 테마 목소리를 받을 수 있다", async () => {
+    await assertSucceeds(getBytes(ref(admin(), HIDDEN_VOICE)));
+  });
+});
+
+describe("영상 파일 접근", () => {
+  it("6. 미개방 유저는 숨김 테마 영상을 받을 수 없다", async () => {
+    await assertFails(getBytes(ref(alice(), HIDDEN_VIDEO)));
+  });
+
+  it("7. 개방한 유저는 숨김 테마 영상을 받을 수 있다", async () => {
+    await assertSucceeds(getBytes(ref(bob(), HIDDEN_VIDEO)));
+  });
+});
+
+describe("테마 이미지 접근", () => {
+  it("8. 로그인 유저는 무료 테마 이미지를 받을 수 있다", async () => {
+    await assertSucceeds(getBytes(ref(alice(), FREE_THEME_IMAGE)));
+  });
+
+  it("9. 미개방 유저는 숨김 테마 이미지를 받을 수 없다", async () => {
+    // 표지가 열려 있으면 그 테마가 존재한다는 사실이 드러난다.
+    await assertFails(getBytes(ref(alice(), HIDDEN_THEME_IMAGE)));
+  });
+
+  it("10. 개방한 유저는 숨김 테마 이미지를 받을 수 있다", async () => {
+    await assertSucceeds(getBytes(ref(bob(), HIDDEN_THEME_IMAGE)));
+  });
+});
+
+describe("D-Day 이미지 접근", () => {
+  it("11. 비인증은 받을 수 없다", async () => {
+    await assertFails(getBytes(ref(anon(), DDAY_IMAGE)));
+  });
+
+  it("12. 로그인 유저는 받을 수 있다", async () => {
+    await assertSucceeds(getBytes(ref(alice(), DDAY_IMAGE)));
+  });
+});
+
+describe("쓰기 권한", () => {
+  it("13. 일반 유저는 목소리를 올릴 수 없다", async () => {
+    await assertFails(uploadBytes(ref(bob(), "voices/v_free/audio.mp3"), BYTES));
+  });
+
+  it("14. 관리자는 목소리를 올릴 수 있다", async () => {
+    await assertSucceeds(uploadBytes(ref(admin(), "voices/v_free/audio.mp3"), BYTES));
+  });
+
+  it("15. 비인증은 아무것도 올릴 수 없다", async () => {
+    await assertFails(uploadBytes(ref(anon(), FREE_THEME_IMAGE), BYTES));
+  });
+});
+
+describe("규칙에 없는 경로", () => {
+  it("16. 정의되지 않은 경로는 로그인해도 막힌다", async () => {
+    await assertFails(getBytes(ref(alice(), "misc/whatever.bin")));
+    await assertFails(uploadBytes(ref(alice(), "misc/whatever.bin"), BYTES));
+  });
+});

@@ -6,7 +6,10 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
+import com.google.firebase.auth.FirebaseAuth
+import com.nemuria.miya.util.FirebaseStorageAuthInterceptor
 import dagger.hilt.android.HiltAndroidApp
+import okhttp3.OkHttpClient
 
 @HiltAndroidApp
 class MiyaApplication : Application(), ImageLoaderFactory {
@@ -27,14 +30,24 @@ class MiyaApplication : Application(), ImageLoaderFactory {
                 add(GifDecoder.Factory())
             }
         }
+        // 테마·D-Day 이미지는 storage.rules가 로그인과 개방 여부를 보고 내준다.
+        // Coil은 Storage SDK를 타지 않고 URL을 직접 열기 때문에, 인증을 실어
+        // 보내지 않으면 전부 403이 된다.
+        .okHttpClient {
+            OkHttpClient.Builder()
+                .addInterceptor(FirebaseStorageAuthInterceptor(FirebaseAuth.getInstance()))
+                .build()
+        }
         // Storage는 cacheControl을 지정하지 않은 파일에 private, max-age=0으로
         // 응답한다. 그러면 Coil이 이미 받아 둔 이미지도 매번 서버에 재검증을 걸어,
         // 테마 이미지가 화면을 열 때마다 한 박자 늦게 떴다. 업로드 쪽에서 캐시
         // 헤더를 붙이도록 고쳤지만(admin STORAGE_CACHE_CONTROL), 그 전에 올라간
         // 파일도 있으므로 여기서도 헤더에 기대지 않는다.
         //
-        // 낡은 이미지가 남을 걱정은 없다. 파일을 교체하면 다운로드 토큰이 새로
-        // 발급돼 URL이 통째로 달라지므로 캐시 키부터 서로 다르다.
+        // 캐시 키는 Coil에 넘긴 URL 문자열이다. 예전에는 파일을 교체하면 다운로드
+        // 토큰이 새로 발급돼 URL이 저절로 달라졌지만, 이제 토큰을 쓰지 않으므로
+        // 그 효과가 없다. 대신 어드민이 업로드할 때 `?v=<업로드 시각>`을 붙여
+        // 교체한 파일이 새 키를 갖게 한다(admin buildStorageUrl).
         .respectCacheHeaders(false)
         .crossfade(true)
         .build()

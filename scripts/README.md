@@ -1,15 +1,56 @@
-# Firestore 시드 스크립트
+# 운영 스크립트
+
+두 스크립트 모두 서비스 계정 키가 필요하다.
 
 ## 준비
-1. Firebase 콘솔 → 프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성.
+1. Firebase 콘솔에서 **`miya-app-42753`** 프로젝트를 연다 → 프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성.
 2. 받은 JSON을 `scripts/service-account.json`으로 저장 (커밋 금지, .gitignore 처리됨).
-3. `seed-data.json`의 `REPLACE_ME` URL(mainImage/audioUrl)을 실제 Storage URL로 교체.
+3. `npm install`
 
-## 실행
-```
-cd scripts
-npm install
-npm run seed
-```
+> 이 키는 보안 규칙을 전부 우회한다. 저장소에 들어가면 그 프로젝트 전체가 열린다.
+
+**프로젝트를 반드시 확인할 것.** 콘솔에 프로젝트가 여러 개면 다른 프로젝트의 키를 받기 쉽다.
+실제로 그런 적이 있어서 `revoke-storage-tokens.mjs`는 `app/google-services.json`의 프로젝트와
+대조해 어긋나면 멈춘다(`--force`로만 넘어간다). 버킷 안에 미야가 쓰지 않는 경로가 보여도 멈춘다.
+토큰 폐기는 되돌릴 수 없다.
+
+---
+
+## Firestore 시드 (`npm run seed`)
+
+`seed-data.json`의 `REPLACE_ME` URL(mainImage/audioUrl)을 실제 Storage URL로 교체한 뒤 실행한다.
 
 `merge` 방식이라 여러 번 실행해도 안전하다. 테마/목소리/코드를 추가하려면 `seed-data.json`에 항목을 넣고 다시 실행한다.
+
+---
+
+## Storage 다운로드 토큰 폐기 (`npm run revoke-tokens`)
+
+**한 번만 돌리는 마이그레이션이다.** 예전 어드민이 `getDownloadURL()`로 발급한
+`?token=` URL을 무효화한다. 그 토큰은 storage.rules를 통째로 우회하므로,
+살아 있는 동안에는 규칙을 아무리 조여도 유출된 URL이 그대로 동작한다.
+
+```
+npm run revoke-tokens:dry    # 무엇이 바뀌는지만 본다
+npm run revoke-tokens        # 실제로 폐기한다
+```
+
+### 순서를 지켜야 한다
+
+토큰을 먼저 지우면 **옛 앱이 깨진다** — 옛 앱은 인증 없이 토큰 URL을 여는 것
+말고는 파일을 받을 방법이 없다.
+
+1. 앱 새 버전 배포 (Storage SDK 다운로드 + Coil 인증 인터셉터)
+2. 어드민 배포 (`firebase deploy --only hosting`) — 더 이상 토큰을 발급하지 않는다
+3. 규칙 배포 (`firebase deploy --only storage`)
+4. **그 다음에** 이 스크립트
+
+강제 업데이트 장치가 없으므로, 옛 버전을 쓰는 유저가 남아 있는 동안 4번을 돌리면
+그 유저들의 목소리·이미지가 받아지지 않는다. 배포 후 충분히 기다렸다가 돌린다.
+
+Firestore 문서는 손대지 않아도 된다. 문서에 남은 옛 URL의 `?token=`은 죽은 값이
+되지만, 앱은 URL에서 버킷과 경로만 취하고(`getReferenceFromUrl`) Coil 인터셉터는
+그 파라미터를 떼어 내므로 그대로 동작한다.
+
+버킷 이름은 `STORAGE_BUCKET` 환경변수로 넘길 수 있다. 없으면 서비스 계정의
+`project_id`에서 `<project>.firebasestorage.app`으로 유추한다.
