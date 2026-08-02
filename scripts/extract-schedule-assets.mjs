@@ -201,6 +201,10 @@ const greeting = findUnique(
   receiptTexts, (l) => l.text.style.font.name === "SBAggroL",
   '"영수증" 그룹의 SBAggroL 폰트 텍스트(인사말)',
 );
+// lineHeight만 손으로 넣는다. PSD가 기록한 leading(125.35)은 텍스트 레이어의 변형
+// 이전 좌표계 값이라 캔버스 위 줄 간격으로 그대로 쓸 수 없다. 대신 레이어 상자에서
+// 되짚었다 — 세 줄이 높이 110px에 들어가므로 줄 간격은 (110 - 글자높이) / 2 ≈ 41이다.
+// 인사말 줄 간격이 눈에 띄게 어긋나면 이 값을 먼저 의심할 것.
 positions.greeting = { ...textBox(greeting), lineHeight: 41 };
 
 const pictureBy = findUnique(

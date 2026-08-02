@@ -30,6 +30,31 @@ const CARD_SRC: Record<DayKey, { on: string; off: string }> = {
   sun: { on: cardSunOn, off: cardSunOff },
 }
 
+/**
+ * 카드 안쪽 좌우 여백.
+ *
+ * positions.json의 텍스트 상자 폭(w)은 "쓸 수 있는 폭"이 아니라 디자이너가 PSD에
+ * 실제로 쳐 넣은 샘플 문구의 잉크 폭이다. 그대로 기준으로 삼으면 같은 제목이
+ * 화요일(상자 237)에는 원래 크기로, 목요일(상자 169)에는 75%로 나온다.
+ *
+ * 카드는 어느 요일이든 269px이고 샘플 제목 상자 중 가장 넓은 것이 237px(화요일)이다.
+ * 269 - 237 = 32 — 좌우 16px씩이 디자인이 의도한 여백으로 보인다.
+ */
+const CARD_TEXT_INSET = 16
+
+/**
+ * 날짜 범위 글자가 쓸 수 있는 폭.
+ *
+ * 날짜칸은 영수증 그림(receipt.png)에 인쇄돼 있어 PSD 좌표로는 잴 수 없다 —
+ * positions.dateRange.w(34)는 샘플 문구 "1~7"의 잉크 폭일 뿐이라 못 쓴다. 그래서
+ * receipt.png의 픽셀을 직접 훑어 칸 좌우 장식 사이의 빈 자리를 쟀다: 캔버스
+ * x 234~333, 즉 100px이고 가운데가 283.5라 기록된 상자 중심(283)과 맞아떨어진다.
+ *
+ * 달을 넘는 주의 라벨("10/29~11/4" 109.1px)은 이 폭을 넘어 8%쯤 줄어든다. 장식과
+ * 겹치느니 조금 줄어드는 편이 낫다. 그림에서 잰 값이라 눈으로 한 번 확인이 필요하다.
+ */
+export const DATE_RANGE_FIT_WIDTH = 100
+
 export interface ArtPlacement { x: number; y: number; scale: number }
 
 export interface RenderInput {
@@ -71,25 +96,68 @@ export function fitFontSize(
     size -= 0.5
     ctx.font = `${size}px ${family}`
   }
-  return size
+  // 0.5씩 내려오다 보면 하한을 한 칸 지나칠 수 있다. baseSize가 33이면 정확히
+  // 16.5에 떨어지지만 20.83이면 10.415를 지나 10.33까지 내려간다. 하한은 하한이라야
+  // 하므로 여기서 되돌린다.
+  return Math.max(size, floor)
+}
+
+/** positions.json이 기록한 텍스트 상자. */
+export interface TextBox { x: number; y: number; w: number; size: number; color: string }
+
+/**
+ * 한 줄을 어디에 얼마나 넓게 그릴지.
+ *
+ * 가운데(centerX)와 기준 폭(maxWidth)을 따로 받는다. 기록된 상자는 중심은 맞지만
+ * (샘플 문구가 칸 가운데에 놓여 있다 — 카드 중심과 2px 안쪽으로 일치한다) 폭은
+ * 샘플 문구의 잉크 폭이라 못 믿는다. 둘을 한 상자에서 같이 꺼내 쓰던 것이 문제였다.
+ */
+export interface TextSpec {
+  centerX: number
+  /** 상자 위쪽 y(PSD 좌표). 기준선은 여기서 글자 크기만큼 내린다. */
+  top: number
+  maxWidth: number
+  size: number
+  color: string
+}
+
+/** 기록된 상자 → 그리기 지시. 기준 폭을 주지 않으면 상자 폭을 그대로 쓴다. */
+function specOf(box: TextBox, maxWidth: number = box.w): TextSpec {
+  return { centerX: box.x + box.w / 2, top: box.y, maxWidth, size: box.size, color: box.color }
+}
+
+/**
+ * 카드 안에서 그 글자가 좌우로 뻗을 수 있는 최대 폭.
+ *
+ * 카드 폭(269)에서 여백을 뺀 237을 그냥 주면 안 된다. 시간 칸은 카드 한가운데가
+ * 아니라 오른쪽으로 54px쯤 치우쳐 있어서(카드 그림에 인쇄된 아이콘 자리) 237을
+ * 주면 긴 시간 문구가 카드 밖으로 나간다. 가운데에서 가까운 쪽 모서리까지 거리의
+ * 두 배가 실제로 쓸 수 있는 폭이다 — 가운데 정렬이라 좌우로 같이 자라기 때문이다.
+ * 제목·부제는 중심이 카드 중심과 거의 같으므로 이 계산이 231~236을 준다.
+ */
+export function cardFitWidth(card: { x: number; w: number }, box: TextBox): number {
+  const centerX = box.x + box.w / 2
+  const left = card.x + CARD_TEXT_INSET
+  const right = card.x + card.w - CARD_TEXT_INSET
+  return 2 * Math.min(centerX - left, right - centerX)
 }
 
 /** 그리고, 칸을 넘겨 줄였으면 true를 돌려준다. */
-function drawFitted(
+export function drawFitted(
   ctx: CanvasRenderingContext2D,
   text: string,
-  box: { x: number; y: number; w: number; size: number; color: string },
+  spec: TextSpec,
   family: string,
 ): boolean {
   if (!text) return false
-  const size = fitFontSize(ctx, text, family, box.size, box.w)
+  const size = fitFontSize(ctx, text, family, spec.size, spec.maxWidth)
   ctx.font = `${size}px ${family}`
-  ctx.fillStyle = box.color
+  ctx.fillStyle = spec.color
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
   // PSD 좌표는 텍스트 상자의 좌상단이다. 세로 기준선을 글자 크기만큼 내린다.
-  ctx.fillText(text, box.x + box.w / 2, box.y + size)
-  return size < box.size
+  ctx.fillText(text, spec.centerX, spec.top + size)
+  return size < spec.size
 }
 
 export interface RenderResult {
@@ -137,20 +205,28 @@ export async function renderScheduleImage(input: RenderInput): Promise<RenderRes
     const box = positions.cards[card.day]
     ctx.drawImage(cardImages[i], box.x, box.y)
     if (!card.on) return
-    if (drawFitted(ctx, card.title, box.title, 'BMJUA')) shrunk.push(`${DAY_LABEL[card.day]} 제목`)
-    if (drawFitted(ctx, card.subtitle, box.subtitle, 'BMJUA')) shrunk.push(`${DAY_LABEL[card.day]} 부제`)
-    if (drawFitted(ctx, card.time, box.time, 'BMJUA')) shrunk.push(`${DAY_LABEL[card.day]} 시간`)
+    // 세 줄 모두 기준 폭을 카드에서 구한다 — 기록된 상자 폭은 샘플 문구의 잉크 폭이다.
+    const draw = (text: string, textBox: TextBox) =>
+      drawFitted(ctx, text, specOf(textBox, cardFitWidth(box, textBox)), 'BMJUA')
+    if (draw(card.title, box.title)) shrunk.push(`${DAY_LABEL[card.day]} 제목`)
+    if (draw(card.subtitle, box.subtitle)) shrunk.push(`${DAY_LABEL[card.day]} 부제`)
+    if (draw(card.time, box.time)) shrunk.push(`${DAY_LABEL[card.day]} 시간`)
   })
 
   ctx.drawImage(receiptImg, positions.receipt.x, positions.receipt.y)
 
-  if (drawFitted(ctx, dateRange, positions.dateRange, 'BMJUA')) shrunk.push('날짜 범위')
-  if (drawFitted(ctx, pictureBy, positions.pictureBy, 'BlackHanSans')) shrunk.push('PICTURE BY')
+  if (drawFitted(ctx, dateRange, specOf(positions.dateRange, DATE_RANGE_FIT_WIDTH), 'BMJUA')) {
+    shrunk.push('날짜 범위')
+  }
+  // PICTURE BY와 인사말은 상자 폭을 그대로 쓴다. 이 둘은 PSD의 샘플 문구가 곧 화면의
+  // 기본값이라(카드·날짜칸과 달리 자리 채우기용 문구가 아니다) 잉크 폭이 실제로
+  // 디자이너가 자리를 잡아 둔 폭이다.
+  if (drawFitted(ctx, pictureBy, specOf(positions.pictureBy), 'BlackHanSans')) shrunk.push('PICTURE BY')
 
   // 인사말은 여러 줄이다. 줄바꿈은 사용자가 넣은 그대로 따른다.
-  const g = positions.greeting
+  const { lineHeight, ...g } = positions.greeting
   greeting.split('\n').forEach((line, i) => {
-    if (drawFitted(ctx, line, { ...g, y: g.y + i * g.lineHeight }, 'SBAggroL')) {
+    if (drawFitted(ctx, line, specOf({ ...g, y: g.y + i * lineHeight }), 'SBAggroL')) {
       shrunk.push(`인사말 ${i + 1}번째 줄`)
     }
   })

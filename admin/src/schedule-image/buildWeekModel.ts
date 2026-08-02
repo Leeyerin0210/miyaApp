@@ -31,15 +31,47 @@ export interface WeekModel {
 }
 
 /** "2026-08-03" → Date (자정, 로컬). 시간대 때문에 하루씩 밀리지 않게 직접 만든다. */
-function parseIso(iso: string): Date {
+export function parseIso(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number)
   return new Date(y, m - 1, d)
 }
 
-function toIso(date: Date): string {
+/** Date → "2026-08-03". 로컬 달력 기준이다 — toISOString()은 UTC라 쓰면 안 된다. */
+export function toIso(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, '0')
   const d = String(date.getDate()).padStart(2, '0')
   return `${date.getFullYear()}-${m}-${d}`
+}
+
+/** 그 날이 속한 주의 월요일로 옮긴다. 일요일이면 엿새 전이 월요일이다. */
+function toMonday(date: Date): Date {
+  const monday = new Date(date)
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
+  return monday
+}
+
+/**
+ * 주어진 날짜가 속한 주의 월요일. 날짜로 읽히지 않으면 null이다.
+ *
+ * `<input type="date">`는 크롬에서 비울 수 있고, 그때 값은 빈 문자열이다. 막지 않으면
+ * "NaN-NaN-NaN"이 나와 카드 일곱 장과 날짜 범위에 그대로 찍힌 PNG가 만들어진다.
+ * 부르는 쪽은 null이면 이전 값을 그대로 두면 된다.
+ */
+export function mondayOf(iso: string): string | null {
+  const date = parseIso(iso)
+  if (Number.isNaN(date.getTime())) return null
+  return toIso(toMonday(date))
+}
+
+/**
+ * 오늘이 속한 주의 월요일. 화면의 초기값이다.
+ *
+ * new Date().toISOString()으로 오늘 날짜를 만들면 안 된다. 그건 UTC 날짜라
+ * KST 월요일 오전 0~9시에는 아직 일요일이고, 그러면 초기값이 지난주가 된다.
+ * parseIso가 로컬로 읽는 것과 짝이 맞아야 한다.
+ */
+export function currentMonday(): string {
+  return toIso(toMonday(new Date()))
 }
 
 export function formatTime(hhmm: string): string {

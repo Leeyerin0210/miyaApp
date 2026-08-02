@@ -1,8 +1,10 @@
 # 운영 스크립트
 
-두 스크립트 모두 서비스 계정 키가 필요하다.
+Firebase를 건드리는 두 스크립트(`seed-firestore.mjs`, `revoke-storage-tokens.mjs`)는
+서비스 계정 키가 필요하다. **`extract-schedule-assets.mjs`는 키가 필요 없다** — 로컬
+PSD 파일만 읽는다.
 
-## 준비
+## 준비 (Firebase 스크립트에만 해당)
 1. Firebase 콘솔에서 **`miya-app-42753`** 프로젝트를 연다 → 프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성.
 2. 받은 JSON을 `scripts/service-account.json`으로 저장 (커밋 금지, .gitignore 처리됨).
 3. `npm install`
@@ -81,3 +83,8 @@ PSD 경로를 첫 인자로 받는다. 배경 1장 + 오버레이 1장 + 요일�
 
 **산출물은 생성물이다.** `admin/src/schedule-image/assets/`의 PNG를 손으로 고치지
 말 것. 디자인을 바꾸려면 PSD를 고친 뒤 이 스크립트를 다시 돌린다.
+
+**원본 PSD는 저장소에 없다.** 36MB짜리라 커밋하지 않았고, 미야가 로컬에 들고 있다
+(작성 시점 기준 `C:/Users/user/Downloads/미야 스케쥴표.psd`). 즉 PSD를 가진 사람만
+에셋을 다시 뽑을 수 있다. 파일을 잃으면 지금 커밋된 PNG로 되돌아갈 방법이 없으므로
+별도로 보관해 둘 것.

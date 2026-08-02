@@ -1,5 +1,16 @@
-import { describe, expect, test } from 'vitest'
-import { buildDateRange, buildWeekModel, formatTime } from './buildWeekModel'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import {
+  buildDateRange, buildWeekModel, currentMonday, formatTime, mondayOf, parseIso,
+} from './buildWeekModel'
+
+// 이 파일이 검증하는 것 하나가 "UTC가 아니라 로컬 달력으로 읽는가"라서 시간대를 고정한다.
+// 돌리는 사람의 시간대에 따라 통과/실패가 갈리면 잡으려는 버그를 못 잡는다. 모듈은
+// 불러올 때 날짜를 만들지 않으므로, 테스트가 돌기 전에 여기서 바꿔 두면 된다.
+//
+// process.env를 직접 건드리지 않는 이유는 타입이다. 앱 tsconfig는 types를
+// ["vite/client"]로 좁혀 두어 Node 전역이 없고, 그대로 쓰면 tsc -b가 빌드에서 막는다.
+// vi.stubEnv는 vitest가 타입까지 주면서 같은 일을 한다.
+vi.stubEnv('TZ', 'Asia/Seoul')
 
 describe('formatTime', () => {
   test('오후를 PM으로 적는다', () => {
@@ -25,6 +36,53 @@ describe('buildDateRange', () => {
   })
   test('달을 넘기면 월을 함께 적는다', () => {
     expect(buildDateRange('2026-07-27')).toBe('7/27~8/2')
+  })
+  test('해를 넘겨도 12월과 1월을 그대로 적는다', () => {
+    // 연도는 적지 않는다. 영수증 날짜칸이 좁아서 넣을 자리가 없고, 스케줄표는
+    // 그 주에만 쓰는 물건이라 연도가 없어도 헷갈릴 일이 없다.
+    expect(buildDateRange('2025-12-29')).toBe('12/29~1/4')
+    expect(buildDateRange('2030-12-30')).toBe('12/30~1/5')
+  })
+})
+
+describe('mondayOf', () => {
+  test('월요일은 그대로 둔다', () => {
+    expect(mondayOf('2026-08-03')).toBe('2026-08-03')
+  })
+  test('주중은 그 주 월요일로 당긴다', () => {
+    expect(mondayOf('2026-08-06')).toBe('2026-08-03')
+  })
+  test('일요일은 엿새 전이 월요일이다', () => {
+    expect(mondayOf('2026-08-09')).toBe('2026-08-03')
+  })
+  test('해를 넘어가도 맞다', () => {
+    expect(mondayOf('2026-01-01')).toBe('2025-12-29')
+  })
+  test('빈 값이면 null이다', () => {
+    // 크롬에서 <input type="date">를 비우면 빈 문자열이 온다. 예전에는 이때
+    // "NaN-NaN-NaN"을 돌려줬고, 그 값이 카드 일곱 장에 그대로 찍힌 PNG가 나왔다.
+    expect(mondayOf('')).toBeNull()
+  })
+  test('날짜가 아니면 null이다', () => {
+    expect(mondayOf('오늘')).toBeNull()
+    expect(mondayOf('2026-08')).toBeNull()
+  })
+})
+
+describe('currentMonday', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  test('KST 월요일 새벽에도 이번 주 월요일이다', () => {
+    // UTC로는 아직 일요일(2026-08-02)인 시각. toISOString()으로 오늘을 구하면
+    // 지난주 월요일(2026-07-27)이 나온다 — 로컬 달력으로 읽어야 한다.
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-08-02T18:00:00Z'))
+    expect(new Date().toISOString().slice(0, 10)).toBe('2026-08-02')
+    expect(currentMonday()).toBe('2026-08-03')
+  })
+
+  test('언제 불러도 월요일을 돌려준다', () => {
+    expect(parseIso(currentMonday()).getDay()).toBe(1)
   })
 })
 
