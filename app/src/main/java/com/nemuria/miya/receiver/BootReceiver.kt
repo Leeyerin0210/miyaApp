@@ -4,6 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.nemuria.miya.data.local.SnoozeStore
+import com.nemuria.miya.domain.model.PendingSnooze
+import com.nemuria.miya.domain.model.SnoozeRestore
 import com.nemuria.miya.domain.repository.AlarmRepository
 import com.nemuria.miya.util.AlarmScheduler
 import dagger.hilt.android.AndroidEntryPoint
@@ -27,6 +30,7 @@ class BootReceiver : BroadcastReceiver() {
 
     @Inject lateinit var alarmRepository: AlarmRepository
     @Inject lateinit var alarmScheduler: AlarmScheduler
+    @Inject lateinit var snoozeStore: SnoozeStore
     @Inject lateinit var broadcastAlarmScheduler: com.nemuria.miya.util.BroadcastAlarmScheduler
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -40,6 +44,10 @@ class BootReceiver : BroadcastReceiver() {
 
         scope.launch {
             try {
+                // 알람을 다시 잡는 과정에서 미뤄둔 기록이 지워진다(시각이 바뀌었을 수
+                // 있어 schedule이 정리한다). 그 전에 먼저 손에 들고 시작한다.
+                val pendingSnoozes = snoozeStore.all()
+
                 val enabledAlarms = alarmRepository.getEnabledAlarms()
                 enabledAlarms.forEach { alarm ->
                     if (alarmScheduler.schedule(alarm)) {
@@ -52,11 +60,49 @@ class BootReceiver : BroadcastReceiver() {
                     }
                 }
                 Log.d("MiyaAlarm", "총 ${enabledAlarms.size}개 알람 재등록 완료")
+
+                restoreSnoozes(pendingSnoozes)
+
                 broadcastAlarmScheduler.sync()
                 Log.d("MiyaAlarm", "방송 알람 재동기화 완료")
             } finally {
                 pendingResult.finish()
             }
+        }
+    }
+
+    /**
+     * 미뤄둔 알람을 다시 예약한다.
+     *
+     * 부팅에 걸린 시간만큼 늦어져 있을 수 있다. 얼마 안 지났으면 지금 울리고,
+     * 한참 지났으면 버린다([SnoozeRestore]). 알람이 그새 꺼졌거나 지워졌으면
+     * 미뤄둔 것도 따라 없어진다.
+     */
+    private suspend fun restoreSnoozes(pendingSnoozes: List<PendingSnooze>) {
+        val now = System.currentTimeMillis()
+        pendingSnoozes.forEach { snooze ->
+            val alarm = alarmRepository.getAlarmById(snooze.alarmId)
+            if (alarm == null || !alarm.isEnabled) {
+                snoozeStore.remove(snooze.alarmId)
+                Log.d("MiyaAlarm", "미뤄둔 알람 정리 (알람 없음/꺼짐): ID=${snooze.alarmId}")
+                return@forEach
+            }
+
+            val triggerAt = SnoozeRestore.triggerAfterBoot(snooze, now)
+            if (triggerAt == null) {
+                snoozeStore.remove(snooze.alarmId)
+                Log.d("MiyaAlarm", "미뤄둔 알람 정리 (너무 늦음): ID=${snooze.alarmId}")
+                return@forEach
+            }
+
+            alarmScheduler.scheduleSnooze(
+                alarmId = snooze.alarmId,
+                triggerAtMillis = triggerAt,
+                voiceId = snooze.voiceId,
+                title = snooze.title,
+                snoozeUsedCount = snooze.usedCount,
+            )
+            Log.d("MiyaAlarm", "미뤄둔 알람 재등록: ID=${snooze.alarmId}, ${snooze.usedCount}회차")
         }
     }
 }

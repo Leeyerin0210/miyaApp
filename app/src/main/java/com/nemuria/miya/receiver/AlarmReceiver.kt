@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.nemuria.miya.data.local.SnoozeStore
 import com.nemuria.miya.domain.model.AlarmTimes
 import com.nemuria.miya.domain.repository.AlarmRepository
 import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
@@ -26,6 +27,7 @@ class AlarmReceiver : BroadcastReceiver() {
     @Inject lateinit var alarmRepository: AlarmRepository
     @Inject lateinit var broadcastSettingsRepository: BroadcastSettingsRepository
     @Inject lateinit var alarmScheduler: AlarmScheduler
+    @Inject lateinit var snoozeStore: SnoozeStore
 
     override fun onReceive(context: Context, intent: Intent) {
         val alarmId = intent.getIntExtra("ALARM_ID", -1)
@@ -63,8 +65,14 @@ class AlarmReceiver : BroadcastReceiver() {
                     // 예약 인텐트에 싣지 않으므로 AlarmScheduler를 건드릴 필요가 없다.
                     val videoId = alarmRepository.getAlarmById(alarmId)?.videoId
                     startAlarmService(context, alarmId, alarmTitle, voiceId, videoId, snoozeUsedCount)
-                    // 미뤄서 울린 것이면 다음 회차는 원래 시각에 이미 잡혀 있다.
-                    if (snoozeUsedCount == 0) advanceSchedule(alarmId)
+                    if (snoozeUsedCount == 0) {
+                        // 미뤄서 울린 것이면 다음 회차는 원래 시각에 이미 잡혀 있다.
+                        advanceSchedule(alarmId)
+                    } else {
+                        // 미뤄둔 것이 울렸다. 재부팅 대비로 남겨둔 기록은 여기서 수명이
+                        // 끝난다. 두면 다음 부팅에 지난 스누즈가 되살아난다.
+                        snoozeStore.remove(alarmId)
+                    }
                 }
             } finally {
                 pendingResult.finish()
