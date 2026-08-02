@@ -76,6 +76,15 @@ android {
         // 설정 > 정보 화면이 앱 버전을 보여주려면 BuildConfig가 필요하다.
         buildConfig = true
     }
+    // 내보낸 스키마를 기기 테스트가 읽을 수 있게 둔다. MigrationTestHelper가
+    // 여기서 옛 버전 DB를 만들어 마이그레이션을 실제로 돌려 본다.
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
+}
+
+// 스키마를 파일로 남긴다. 이 파일이 있어야 Room이 다음 버전과 무엇이 달라졌는지
+// 알고, 마이그레이션을 테스트할 수 있다. 저장소에 함께 커밋한다.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
