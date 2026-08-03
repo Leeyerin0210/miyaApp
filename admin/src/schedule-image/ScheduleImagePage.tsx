@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { collection, onSnapshot, orderBy, query } from 'firebase/firestore'
+import {
+  addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, updateDoc,
+} from 'firebase/firestore'
 import { db } from '../firebase'
-import { DAY_LABEL, buildWeekModel, currentMonday, mondayOf, type ScheduleInput } from './buildWeekModel'
+import {
+  DAY_LABEL, buildWeekModel, currentMonday, formatTime, mondayOf, type ScheduleInput,
+} from './buildWeekModel'
 import { loadScheduleFonts } from './loadFonts'
 import { renderScheduleImage, type ArtPlacement } from './renderScheduleImage'
 
@@ -29,7 +33,8 @@ export function ScheduleImagePage() {
   useEffect(() => {
     const q = query(collection(db, 'schedules'), orderBy('date'))
     return onSnapshot(q, (snap) => {
-      setSchedules(snap.docs.map((d) => d.data() as ScheduleInput))
+      // id를 함께 들고 와야 이 화면에서 고친 일정을 어느 문서에 쓸지 알 수 있다.
+      setSchedules(snap.docs.map((d) => ({ id: d.id, ...(d.data() as ScheduleInput) })))
     })
   }, [])
 
@@ -41,16 +46,85 @@ export function ScheduleImagePage() {
   }, [])
 
   const model = useMemo(() => buildWeekModel(monday, schedules), [monday, schedules])
-  // 카드 텍스트는 화면에서 고칠 수 있다. 다만 이미지에만 반영하고 Firestore에는
-  // 쓰지 않는다 — 카드 폭에 맞춰 문구를 줄이는 일 때문에 실제 일정이 바뀌면
-  // 앱에 잘못된 내용이 나간다.
-  const [edits, setEdits] = useState<Record<string, Partial<{ title: string; subtitle: string; time: string }>>>({})
+
+  // 화면에서 고친 값. 고치는 즉시 이미지에는 반영되지만 Firestore에는 저장 버튼을
+  // 눌러야 들어간다. 자동으로 쓰면 카드 폭에 맞춰 문구를 줄이던 손놀림이 그대로
+  // 실제 일정이 되어 앱에 잘못된 내용이 나간다 — 그래서 저장은 명시적으로만 한다.
+  type DayEdit = Partial<{ title: string; subtitle: string; startTime: string }>
+  const [edits, setEdits] = useState<Record<string, DayEdit>>({})
   useEffect(() => { setEdits({}) }, [monday])
 
   const editedModel = useMemo(() => ({
     ...model,
-    cards: model.cards.map((c) => ({ ...c, ...edits[c.day] })),
+    cards: model.cards.map((c) => {
+      const merged = { ...c, ...edits[c.day] }
+      // 시각은 "20:00"으로 다루고 그릴 때만 "PM 08:00"으로 바꾼다.
+      return { ...merged, time: merged.startTime ? formatTime(merged.startTime) : '' }
+    }),
   }), [model, edits])
+
+  /** 그 날에 손댄 것이 있나. 저장 버튼을 열지 말지 판단한다. */
+  function isDirty(day: string) {
+    const e = edits[day]
+    if (!e) return false
+    const card = model.cards.find((c) => c.day === day)
+    if (!card) return false
+    return (e.title ?? card.title) !== card.title
+      || (e.subtitle ?? card.subtitle) !== card.subtitle
+      || (e.startTime ?? card.startTime) !== card.startTime
+  }
+
+  const [saving, setSaving] = useState('')
+  const [saveError, setSaveError] = useState('')
+
+  /**
+   * 그 날의 일정을 Firestore에 쓴다. 문서가 있으면 고치고, 없으면 만든다.
+   *
+   * 빈 제목으로는 만들지 않는다 — 제목 없는 일정은 앱 편성표에서 빈 줄로 보인다.
+   */
+  async function saveDay(card: (typeof editedModel.cards)[number]) {
+    if (!card.title.trim()) {
+      setSaveError(`${DAY_LABEL[card.day]}요일: 제목이 비어 있어 저장하지 않았습니다.`)
+      return
+    }
+    setSaving(card.day)
+    setSaveError('')
+    try {
+      const payload = {
+        date: card.date,
+        title: card.title.trim(),
+        description: card.subtitle.trim() || null,
+        startTime: card.startTime || null,
+      }
+      if (card.id) {
+        await updateDoc(doc(db, 'schedules', card.id), payload)
+      } else {
+        await addDoc(collection(db, 'schedules'), { ...payload, category: null })
+      }
+      // 저장이 끝나면 구독이 새 값을 물어 온다. 편집분을 남겨 두면 화면이 두 번
+      // 바뀐 것처럼 깜빡이므로 여기서 지운다.
+      setEdits((s) => ({ ...s, [card.day]: {} }))
+    } catch (e) {
+      setSaveError(`${DAY_LABEL[card.day]}요일 저장에 실패했습니다: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setSaving('')
+    }
+  }
+
+  /** 그 날의 일정을 지운다. 카드가 OFF가 된다. */
+  async function deleteDay(card: (typeof editedModel.cards)[number]) {
+    if (!card.id) return
+    setSaving(card.day)
+    setSaveError('')
+    try {
+      await deleteDoc(doc(db, 'schedules', card.id))
+      setEdits((s) => ({ ...s, [card.day]: {} }))
+    } catch (e) {
+      setSaveError(`${DAY_LABEL[card.day]}요일 삭제에 실패했습니다: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setSaving('')
+    }
+  }
 
   const [dateRange, setDateRange] = useState(model.dateRange)
   useEffect(() => { setDateRange(model.dateRange) }, [model.dateRange])
@@ -144,6 +218,7 @@ export function ScheduleImagePage() {
           </p>
         )}
         {artError && <p className="error-text">{artError}</p>}
+        {saveError && <p className="error-text">{saveError}</p>}
         {model.duplicateDates.length > 0 && (
           <p className="hint-text">
             {model.duplicateDates.join(', ')}에 일정이 둘 이상이라 이른 시각만 썼습니다.
@@ -151,7 +226,8 @@ export function ScheduleImagePage() {
         )}
         {model.cards.every((c) => !c.on) && (
           <p className="hint-text">
-            이 주에는 일정이 없습니다. 일곱 칸이 모두 OFF로 나갑니다.
+            {model.cards[0].date} ~ {model.cards[6].date}에 등록된 일정이 없어 일곱 칸이 모두
+            OFF로 나갑니다. 아래 표에서 바로 넣을 수 있습니다.
           </p>
         )}
         {shrunk.length > 0 && (
@@ -159,6 +235,23 @@ export function ScheduleImagePage() {
             칸을 넘겨 글자를 줄였습니다: {shrunk.join(', ')}. 문구를 짧게 고치는 편이 낫습니다.
           </p>
         )}
+      </div>
+
+      {/*
+        미리보기는 맨 위에 둔다. 아래에 있으면 일러스트 크기·위치를 만질 때 결과가
+        화면 밖이라, 컨트롤이 있어도 없는 것과 같다.
+      */}
+      <div ref={previewRef} className="schedule-preview" />
+
+      <div className="inline-form" style={{ margin: '12px 0 20px' }}>
+        <button
+          className="btn btn--primary"
+          onClick={download}
+          disabled={busy || !fontsChecked || missing.length > 0}
+        >
+          {busy ? '만드는 중' : 'PNG 내려받기'}
+        </button>
+        <span className="hint-text">1920 × 1080 PNG로 저장됩니다.</span>
       </div>
 
       <div className="panel">
@@ -225,47 +318,55 @@ export function ScheduleImagePage() {
       </div>
 
       <div className="panel">
-        <p className="panel-title">요일별 문구</p>
-        <p className="hint">아래 수정은 이미지에만 반영됩니다. 일정 데이터는 바뀌지 않습니다.</p>
+        <p className="panel-title">요일별 일정</p>
+        <p className="hint">
+          고치면 이미지에는 바로 반영됩니다. <strong>저장</strong>을 눌러야 방송 스케줄에도
+          들어갑니다 — 카드 폭에 맞춰 문구만 줄이고 싶을 때는 저장하지 않으면 됩니다.
+          비어 있는 날에 제목을 넣고 저장하면 그 날 일정이 새로 생깁니다.
+        </p>
         <div className="log" style={{ marginTop: 12 }}>
-          {editedModel.cards.map((card) => (
-            <div key={card.day} className={`log-row${card.on ? '' : ' is-muted'}`}>
-              <span className="log-stamp" style={{ width: 28 }}>{DAY_LABEL[card.day]}</span>
-              <span className={`tag${card.on ? ' tag--solid' : ''}`}>{card.on ? 'ON' : 'OFF'}</span>
-              <div className="inline-form">
-                <input
-                  className="input" placeholder="제목"
-                  value={card.title} disabled={!card.on}
-                  onChange={(e) => setEdits((s) => ({ ...s, [card.day]: { ...s[card.day], title: e.target.value } }))}
-                />
-                <input
-                  className="input" placeholder="부제"
-                  value={card.subtitle} disabled={!card.on}
-                  onChange={(e) => setEdits((s) => ({ ...s, [card.day]: { ...s[card.day], subtitle: e.target.value } }))}
-                />
-                <input
-                  className="input" placeholder="시간"
-                  value={card.time} disabled={!card.on}
-                  onChange={(e) => setEdits((s) => ({ ...s, [card.day]: { ...s[card.day], time: e.target.value } }))}
-                />
+          {editedModel.cards.map((card) => {
+            const dirty = isDirty(card.day)
+            const busyRow = saving === card.day
+            return (
+              <div key={card.day} className={`log-row${card.on || dirty ? '' : ' is-muted'}`}>
+                <span className="log-stamp" style={{ width: 28 }}>{DAY_LABEL[card.day]}</span>
+                <span className={`tag${card.on ? ' tag--solid' : ''}`}>{card.on ? 'ON' : 'OFF'}</span>
+                <div className="inline-form">
+                  <input
+                    className="input" placeholder="제목"
+                    value={card.title}
+                    onChange={(e) => setEdits((s) => ({ ...s, [card.day]: { ...s[card.day], title: e.target.value } }))}
+                  />
+                  <input
+                    className="input" placeholder="부제"
+                    value={card.subtitle}
+                    onChange={(e) => setEdits((s) => ({ ...s, [card.day]: { ...s[card.day], subtitle: e.target.value } }))}
+                  />
+                  <input
+                    className="input" type="time" style={{ width: 130 }}
+                    value={card.startTime}
+                    onChange={(e) => setEdits((s) => ({ ...s, [card.day]: { ...s[card.day], startTime: e.target.value } }))}
+                  />
+                  <button
+                    className="btn btn--sm"
+                    onClick={() => saveDay(card)}
+                    disabled={busyRow || !dirty}
+                  >
+                    {busyRow ? '…' : '저장'}
+                  </button>
+                  {card.id && (
+                    <button className="btn btn--sm" onClick={() => deleteDay(card)} disabled={busyRow}>
+                      삭제
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
 
-      <div className="inline-form" style={{ marginTop: 16 }}>
-        <button
-          className="btn btn--primary"
-          onClick={download}
-          disabled={busy || !fontsChecked || missing.length > 0}
-        >
-          {busy ? '만드는 중' : 'PNG 내려받기'}
-        </button>
-        <span className="hint-text">1920 × 1080 PNG로 저장됩니다.</span>
-      </div>
-
-      <div ref={previewRef} className="schedule-preview" />
     </div>
   )
 }

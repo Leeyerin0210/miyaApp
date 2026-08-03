@@ -8,6 +8,8 @@ export const DAY_LABEL: Record<DayKey, string> = {
 }
 
 export interface ScheduleInput {
+  /** Firestore 문서 id. 이 화면에서 일정을 고쳐 저장할 때 어느 문서인지 알아야 한다. */
+  id?: string
   date: string          // "2026-08-03"
   startTime?: string | null  // "20:00"
   title: string
@@ -20,7 +22,16 @@ export interface DayCard {
   on: boolean
   title: string
   subtitle: string
+  /** 이미지에 그릴 문구. "PM 08:00" 꼴이다. */
   time: string
+  /**
+   * 저장할 때 쓰는 원래 시각("20:00"). 화면은 이 값을 `<input type="time">`으로
+   * 다루고, 이미지에 그릴 때만 [formatTime]으로 바꾼다. 표시용 문구를 거꾸로
+   * 되돌리려 들면 "PM 08:00"을 파싱해야 해서 사람이 아무 글자나 넣는 순간 깨진다.
+   */
+  startTime: string
+  /** 그 날에 걸린 Firestore 문서 id. 일정이 없으면 null이고, 저장하면 새로 만든다. */
+  id: string | null
 }
 
 export interface WeekModel {
@@ -104,7 +115,7 @@ export function buildWeekModel(mondayIso: string, schedules: ScheduleInput[]): W
 
     const sameDay = schedules.filter((s) => s.date === iso)
     if (sameDay.length === 0) {
-      return { day, date: iso, on: false, title: '', subtitle: '', time: '' }
+      return { day, date: iso, on: false, title: '', subtitle: '', time: '', startTime: '', id: null }
     }
     if (sameDay.length > 1) duplicateDates.push(iso)
 
@@ -120,6 +131,8 @@ export function buildWeekModel(mondayIso: string, schedules: ScheduleInput[]): W
       title: chosen.title,
       subtitle: chosen.description ?? '',
       time: chosen.startTime ? formatTime(chosen.startTime) : '',
+      startTime: chosen.startTime ?? '',
+      id: chosen.id ?? null,
     }
   })
 

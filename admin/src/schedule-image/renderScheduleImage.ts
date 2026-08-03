@@ -155,8 +155,15 @@ export function drawFitted(
   ctx.fillStyle = spec.color
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
-  // PSD 좌표는 텍스트 상자의 좌상단이다. 세로 기준선을 글자 크기만큼 내린다.
-  ctx.fillText(text, spec.centerX, spec.top + size)
+  // PSD가 기록한 top은 글자가 실제로 칠해진 영역의 윗변이다(레이어 경계 = 잉크 경계).
+  // 그래서 기준선은 top에서 "잉크 높이"만큼 내려야 한다. 글자 크기만큼 내리면
+  // 그 차이(글자 크기 - 잉크 높이)만큼 아래로 밀린다 — 검은고딕 20.83px은 잉크가
+  // 15px쯤이라 PICTURE BY가 6px 가까이 내려가 보였다.
+  //
+  // 잉크 높이를 못 재는 환경(테스트의 가짜 컨텍스트, 아주 오래된 브라우저)에서는
+  // 예전처럼 글자 크기를 쓴다. 위치가 조금 어긋날 뿐 그리기는 계속돼야 한다.
+  const ascent = ctx.measureText(text).actualBoundingBoxAscent
+  ctx.fillText(text, spec.centerX, spec.top + (Number.isFinite(ascent) ? ascent : size))
   return size < spec.size
 }
 

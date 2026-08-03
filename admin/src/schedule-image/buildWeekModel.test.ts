@@ -97,6 +97,32 @@ describe('buildWeekModel', () => {
     expect(model.cards.map((c) => c.day)).toEqual(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])
   })
 
+  // 화면에서 일정을 고쳐 저장하려면 어느 문서인지와 원래 시각을 알아야 한다.
+  // 표시용 "PM 01:00"을 거꾸로 파싱하는 길로 가면 사람이 아무 글자나 넣는 순간 깨진다.
+  test('일정이 있는 날은 문서 id와 원래 시각을 함께 들고 온다', () => {
+    const model = buildWeekModel('2026-08-03', [
+      { id: 'doc1', date: '2026-08-03', startTime: '13:00', title: '일함' },
+    ])
+    expect(model.cards[0].id).toBe('doc1')
+    expect(model.cards[0].startTime).toBe('13:00')
+    expect(model.cards[0].time).toBe('PM 01:00')
+  })
+
+  test('일정이 없는 날은 id가 null이고 시각이 비어 있다', () => {
+    const model = buildWeekModel('2026-08-03', [])
+    expect(model.cards[0].id).toBeNull()
+    expect(model.cards[0].startTime).toBe('')
+  })
+
+  test('시간 미정 일정도 id는 들고 오되 시각은 비운다', () => {
+    const model = buildWeekModel('2026-08-03', [
+      { id: 'doc2', date: '2026-08-03', startTime: null, title: '미정' },
+    ])
+    expect(model.cards[0].id).toBe('doc2')
+    expect(model.cards[0].startTime).toBe('')
+    expect(model.cards[0].time).toBe('')
+  })
+
   test('일정이 있는 날은 ON, 없는 날은 OFF다', () => {
     const model = buildWeekModel('2026-08-03', schedules)
     expect(model.cards.find((c) => c.day === 'mon')?.on).toBe(true)
