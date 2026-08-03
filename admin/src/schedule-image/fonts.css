@@ -1,0 +1,20 @@
+/*
+ * 스케줄표 전용 폰트. 어그로체 라이선스가 폰트 파일의 수정·복제·배포를 금지하므로
+ * woff2로 변환하지 않고 원본을 그대로 싣는다(임베딩은 명시적으로 허용된다).
+ * 어드민 전용이라 용량을 아낄 이유가 없다.
+ */
+@font-face {
+  font-family: 'BMJUA';
+  src: url('./assets/fonts/BMJUA_otf.otf') format('opentype');
+  font-display: block;
+}
+@font-face {
+  font-family: 'SBAggroL';
+  src: url('./assets/fonts/SBAggroL.ttf') format('truetype');
+  font-display: block;
+}
+@font-face {
+  font-family: 'BlackHanSans';
+  src: url('./assets/fonts/BlackHanSans-Regular.ttf') format('truetype');
+  font-display: block;
+}

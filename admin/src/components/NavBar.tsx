@@ -7,18 +7,22 @@ import { auth, db } from '../firebase'
 const NAV = [
   { to: '/themes', label: '테마 · 목소리', collection: 'themes' },
   { to: '/schedules', label: '방송 스케줄', collection: 'schedules' },
+  // 이 화면은 자기 컬렉션이 없다. 스케줄을 읽어 이미지를 만들 뿐이라 셀 것이 없다.
+  { to: '/schedule-image', label: '스케줄표 이미지' },
   { to: '/ddays', label: 'D-Day', collection: 'ddays' },
-] as const
+] as const satisfies readonly { to: string; label: string; collection?: string }[]
 
 export function NavBar() {
   // 항목 수는 장식이 아니라 정보다 — 들어가기 전에 컬렉션 크기를 알 수 있게 한다.
   const [counts, setCounts] = useState<Record<string, number>>({})
 
   useEffect(() => {
-    const unsubs = NAV.map((item) =>
-      onSnapshot(collection(db, item.collection), (snap) => {
-        setCounts((prev) => ({ ...prev, [item.collection]: snap.size }))
-      }),
+    const unsubs = NAV.flatMap((item) =>
+      'collection' in item
+        ? [onSnapshot(collection(db, item.collection), (snap) => {
+            setCounts((prev) => ({ ...prev, [item.collection]: snap.size }))
+          })]
+        : [],
     )
     return () => unsubs.forEach((u) => u())
   }, [])
@@ -33,7 +37,9 @@ export function NavBar() {
         {NAV.map((item) => (
           <NavLink key={item.to} to={item.to}>
             {item.label}
-            <span className="nav-count">{counts[item.collection] ?? '·'}</span>
+            {'collection' in item && (
+              <span className="nav-count">{counts[item.collection] ?? '·'}</span>
+            )}
           </NavLink>
         ))}
       </nav>

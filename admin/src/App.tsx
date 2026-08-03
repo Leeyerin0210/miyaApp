@@ -7,6 +7,7 @@ import { NavBar } from './components/NavBar'
 import { ThemeListPage } from './themes/ThemeListPage'
 import { ThemeEditPage } from './themes/ThemeEditPage'
 import { SchedulesPage } from './schedules/SchedulesPage'
+import { ScheduleImagePage } from './schedule-image/ScheduleImagePage'
 import { DDaysPage } from './ddays/DDaysPage'
 import './App.css'
 
@@ -35,6 +36,7 @@ export default function App() {
             <Route path="/themes/:themeId" element={<ThemeEditPage />} />
             <Route path="/themes/new" element={<ThemeEditPage />} />
             <Route path="/schedules" element={<SchedulesPage />} />
+            <Route path="/schedule-image" element={<ScheduleImagePage />} />
             <Route path="/ddays" element={<DDaysPage />} />
           </Routes>
         </main>

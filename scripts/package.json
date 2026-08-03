@@ -9,6 +9,8 @@
     "revoke-tokens:dry": "node revoke-storage-tokens.mjs --dry-run"
   },
   "dependencies": {
-    "firebase-admin": "^12.0.0"
+    "ag-psd": "^28.0.0",
+    "firebase-admin": "^12.0.0",
+    "pngjs": "^7.0.0"
   }
 }
