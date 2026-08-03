@@ -55,6 +55,22 @@ const CARD_TEXT_INSET = 16
  */
 export const DATE_RANGE_FIT_WIDTH = 100
 
+/**
+ * 인사말 글자 크기와 줄 간격.
+ *
+ * positions.json이 기록한 값(23.33px / 41px)을 그대로 쓰면 원본보다 눈에 띄게 작다.
+ * 그 텍스트 레이어에는 변형이 걸려 있어서 ag-psd가 변형 전 크기를 돌려준다 —
+ * 카드나 날짜칸과 달리 이 레이어만 그렇다.
+ *
+ * 그래서 원본 PNG의 픽셀을 직접 쟀다: 세 줄의 잉크 높이가 각각 29·30·29px이고
+ * 줄 간격(윗변 기준)이 39·40px이었다. 잉크 높이 29.5px을 내려면 글자 크기가
+ * 33px쯤이어야 한다.
+ *
+ * 화면에서 슬라이더로 조절할 수 있으니 이 값은 시작점일 뿐이다.
+ */
+export const GREETING_SIZE_DEFAULT = 33
+export const GREETING_LINE_HEIGHT = 39.5
+
 export interface ArtPlacement { x: number; y: number; scale: number }
 
 export interface RenderInput {
@@ -62,6 +78,8 @@ export interface RenderInput {
   greeting: string
   dateRange: string
   pictureBy: string
+  /** 인사말 글자 크기. 화면 슬라이더가 정한다. 기본값은 [GREETING_SIZE_DEFAULT]. */
+  greetingSize: number
   art: HTMLImageElement | null
   artPlacement: ArtPlacement
 }
@@ -174,7 +192,7 @@ export interface RenderResult {
 }
 
 export async function renderScheduleImage(input: RenderInput): Promise<RenderResult> {
-  const { model, greeting, dateRange, pictureBy, art, artPlacement } = input
+  const { model, greeting, greetingSize, dateRange, pictureBy, art, artPlacement } = input
   const canvas = document.createElement('canvas')
   canvas.width = positions.canvas.width
   canvas.height = positions.canvas.height
@@ -231,9 +249,13 @@ export async function renderScheduleImage(input: RenderInput): Promise<RenderRes
   if (drawFitted(ctx, pictureBy, specOf(positions.pictureBy), 'BlackHanSans')) shrunk.push('PICTURE BY')
 
   // 인사말은 여러 줄이다. 줄바꿈은 사용자가 넣은 그대로 따른다.
-  const { lineHeight, ...g } = positions.greeting
+  // 크기와 줄 간격은 positions.json이 아니라 실측값을 쓴다(GREETING_SIZE_DEFAULT 주석 참고).
+  // 줄 간격은 크기에 비례해 늘린다 — 글자만 키우면 줄끼리 붙는다.
+  const g = positions.greeting
+  const lineHeight = GREETING_LINE_HEIGHT * (greetingSize / GREETING_SIZE_DEFAULT)
   greeting.split('\n').forEach((line, i) => {
-    if (drawFitted(ctx, line, specOf({ ...g, y: g.y + i * lineHeight }), 'SBAggroL')) {
+    const spec = specOf({ ...g, y: g.y + i * lineHeight, size: greetingSize })
+    if (drawFitted(ctx, line, spec, 'SBAggroL')) {
       shrunk.push(`인사말 ${i + 1}번째 줄`)
     }
   })

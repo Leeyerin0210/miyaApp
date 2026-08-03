@@ -7,7 +7,9 @@ import {
   DAY_LABEL, buildWeekModel, currentMonday, formatTime, mondayOf, type ScheduleInput,
 } from './buildWeekModel'
 import { loadScheduleFonts } from './loadFonts'
-import { renderScheduleImage, type ArtPlacement } from './renderScheduleImage'
+import {
+  GREETING_SIZE_DEFAULT, renderScheduleImage, type ArtPlacement,
+} from './renderScheduleImage'
 
 // 일러스트의 기본 자리. PSD에서 보이던 캐릭터 아트 레이어가 (399, 0)에 놓여 있어
 // 그 값을 그대로 쓴다 — 새 그림도 대개 같은 자리에서 시작하는 것이 맞다.
@@ -17,6 +19,7 @@ export function ScheduleImagePage() {
   const [monday, setMonday] = useState(currentMonday)
   const [schedules, setSchedules] = useState<ScheduleInput[]>([])
   const [greeting, setGreeting] = useState('미야 잉간 조아!\n요즘 멘헤라가 너무\n심해서 미안해!')
+  const [greetingSize, setGreetingSize] = useState(GREETING_SIZE_DEFAULT)
   const [pictureBy, setPictureBy] = useState('PICTURE BY :                       MIYA')
   const [art, setArt] = useState<HTMLImageElement | null>(null)
   const [artError, setArtError] = useState('')
@@ -141,7 +144,7 @@ export function ScheduleImagePage() {
 
     async function draw() {
       const { canvas, shrunk: tooLong } = await renderScheduleImage({
-        model: editedModel, greeting, dateRange, pictureBy, art, artPlacement: placement,
+        model: editedModel, greeting, greetingSize, dateRange, pictureBy, art, artPlacement: placement,
       })
       if (stale) return
       // 내용이 같으면 이전 배열을 그대로 둔다. 매번 새 배열을 넣으면 상태가
@@ -156,13 +159,13 @@ export function ScheduleImagePage() {
 
     void draw()
     return () => { stale = true }
-  }, [editedModel, greeting, dateRange, pictureBy, art, placement])
+  }, [editedModel, greeting, greetingSize, dateRange, pictureBy, art, placement])
 
   async function download() {
     setBusy(true)
     try {
       const { canvas } = await renderScheduleImage({
-        model: editedModel, greeting, dateRange, pictureBy, art, artPlacement: placement,
+        model: editedModel, greeting, greetingSize, dateRange, pictureBy, art, artPlacement: placement,
       })
       const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
       if (!blob) return
@@ -282,6 +285,13 @@ export function ScheduleImagePage() {
             <span>인사말 · 줄바꿈 그대로 들어갑니다</span>
             <textarea rows={3} value={greeting} onChange={(e) => setGreeting(e.target.value)} />
           </label>
+          <label className="field span-2">
+            <span>인사말 크기 {greetingSize.toFixed(0)}px</span>
+            <input
+              type="range" min="16" max="56" step="1" value={greetingSize}
+              onChange={(e) => setGreetingSize(Number(e.target.value))}
+            />
+          </label>
         </div>
       </div>
 
@@ -304,15 +314,45 @@ export function ScheduleImagePage() {
               onChange={(e) => setPlacement((p) => ({ ...p, scale: Number(e.target.value) }))}
             />
           </label>
-          <label className="field">
-            <span>가로 위치</span>
-            <input type="number" value={placement.x}
-              onChange={(e) => setPlacement((p) => ({ ...p, x: Number(e.target.value) }))} />
+          {/*
+            슬라이더로 끌면서 미리보기를 보는 것이 숫자를 타이핑하는 것보다 훨씬 빠르다.
+            다만 슬라이더는 한 칸이 10px이라 미세 조정이 안 되므로, 옆에 숫자 칸을 함께 둔다.
+            범위는 캔버스(1920×1080) 밖까지 열어 둔다 — 그림을 크게 키워 일부만 보이게
+            두는 배치가 실제로 자주 쓰인다.
+          */}
+          <label className="field span-2">
+            <span>가로 위치 {placement.x}px</span>
+            <div className="inline-form">
+              <input
+                type="range" min="-1200" max="1920" step="10" style={{ flex: 1 }}
+                value={placement.x}
+                onChange={(e) => setPlacement((p) => ({ ...p, x: Number(e.target.value) }))}
+              />
+              <input
+                className="input" type="number" style={{ width: 90 }} value={placement.x}
+                onChange={(e) => setPlacement((p) => ({ ...p, x: Number(e.target.value) }))}
+              />
+            </div>
           </label>
-          <label className="field">
-            <span>세로 위치</span>
-            <input type="number" value={placement.y}
-              onChange={(e) => setPlacement((p) => ({ ...p, y: Number(e.target.value) }))} />
+          <label className="field span-2">
+            <span>세로 위치 {placement.y}px</span>
+            <div className="inline-form">
+              <input
+                type="range" min="-1200" max="1080" step="10" style={{ flex: 1 }}
+                value={placement.y}
+                onChange={(e) => setPlacement((p) => ({ ...p, y: Number(e.target.value) }))}
+              />
+              <input
+                className="input" type="number" style={{ width: 90 }} value={placement.y}
+                onChange={(e) => setPlacement((p) => ({ ...p, y: Number(e.target.value) }))}
+              />
+            </div>
+          </label>
+          <label className="field span-full">
+            <span>배치 되돌리기</span>
+            <button className="btn btn--sm" onClick={() => setPlacement(DEFAULT_ART_PLACEMENT)}>
+              기본 자리로
+            </button>
           </label>
         </div>
       </div>
