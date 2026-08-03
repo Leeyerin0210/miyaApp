@@ -395,11 +395,17 @@ export function ScheduleImagePage() {
                   >
                     {busyRow ? '…' : '저장'}
                   </button>
-                  {card.id && (
-                    <button className="btn btn--sm" onClick={() => deleteDay(card)} disabled={busyRow}>
-                      삭제
-                    </button>
-                  )}
+                  {/*
+                    일정이 없는 날에도 버튼을 자리에 둔다. 있을 때만 그리면 행마다
+                    칸 수가 달라져 일곱 줄의 열이 어긋나 보인다.
+                  */}
+                  <button
+                    className="btn btn--sm"
+                    onClick={() => deleteDay(card)}
+                    disabled={busyRow || !card.id}
+                  >
+                    삭제
+                  </button>
                 </div>
               </div>
             )
