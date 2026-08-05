@@ -497,9 +497,30 @@
   white-space: nowrap;
 }
 
+/* 누를 수 있는 태그 — 스케줄표 화면의 ON/OFF 토글이 쓴다.
+ * <button>의 기본 배경과 폰트를 지워 태그 모양만 남긴다. .tag--solid보다 위에
+ * 두어야 켜진 태그의 잉크 배경이 여기 background에 덮이지 않는다. */
+.tag--button {
+  background: none;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.tag--button:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
 .tag--solid {
   background: var(--ink);
   border-color: var(--ink);
+  color: var(--on-ink);
+}
+
+.tag--solid.tag--button:hover {
+  background: var(--ink-2);
+  border-color: var(--ink-2);
   color: var(--on-ink);
 }
 

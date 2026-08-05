@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
-  buildDateRange, buildWeekModel, currentMonday, formatTime, mondayOf, parseIso,
+  buildDateRange, buildWeekLabel, buildWeekModel, currentMonday, formatTime, mondayOf, parseIso,
 } from './buildWeekModel'
 
 // 이 파일이 검증하는 것 하나가 "UTC가 아니라 로컬 달력으로 읽는가"라서 시간대를 고정한다.
@@ -42,6 +42,26 @@ describe('buildDateRange', () => {
     // 그 주에만 쓰는 물건이라 연도가 없어도 헷갈릴 일이 없다.
     expect(buildDateRange('2025-12-29')).toBe('12/29~1/4')
     expect(buildDateRange('2030-12-30')).toBe('12/30~1/5')
+  })
+})
+
+describe('buildWeekLabel', () => {
+  test('그 달 첫 주는 1주다', () => {
+    expect(buildWeekLabel('2026-08-03')).toBe('2026 8월 1주')
+  })
+  test('주가 넘어가면 주차가 오른다', () => {
+    expect(buildWeekLabel('2026-08-10')).toBe('2026 8월 2주')
+    expect(buildWeekLabel('2026-08-24')).toBe('2026 8월 4주')
+  })
+  test('달을 걸친 주는 나흘 이상 걸친 달로 센다', () => {
+    // 7/27~8/2는 닷새가 7월이라 7월의 마지막 주고,
+    // 6/29~7/5는 닷새가 7월이라 6월 5주가 아니라 7월 1주다.
+    expect(buildWeekLabel('2026-07-27')).toBe('2026 7월 5주')
+    expect(buildWeekLabel('2026-06-29')).toBe('2026 7월 1주')
+  })
+  test('해를 걸친 주는 새해 1주다', () => {
+    expect(buildWeekLabel('2025-12-29')).toBe('2026 1월 1주')
+    expect(buildWeekLabel('2030-12-30')).toBe('2031 1월 1주')
   })
 })
 
