@@ -104,6 +104,24 @@ export function buildDateRange(mondayIso: string): string {
   return `${start.getMonth() + 1}/${start.getDate()}~${end.getMonth() + 1}/${end.getDate()}`
 }
 
+/**
+ * 그 주를 부르는 이름. "2026 8월 1주" 꼴이고 내려받는 파일 이름에 쓴다.
+ *
+ * 달을 걸친 주는 목요일이 있는 달의 주로 센다. 목요일은 월~일의 한가운데라
+ * 그 달에 나흘 이상 걸친 쪽이 반드시 이긴다 — 7/27~8/2는 "7월 5주"고,
+ * 6/29~7/5는 이레 중 닷새가 7월이라 "7월 1주"다. 월요일이 속한 달로 세면
+ * 뒤쪽이 "6월 5주"가 되어 7월 첫 주 스케줄표가 6월 파일로 떨어진다.
+ *
+ * 주차는 그 달 1일이 낀 주가 1주다. 한 달의 목요일은 1~7일 사이에서 시작해
+ * 이레마다 오므로 목요일 날짜를 7로 나눠 올리면 그대로 주차가 된다.
+ */
+export function buildWeekLabel(mondayIso: string): string {
+  const thursday = parseIso(mondayIso)
+  thursday.setDate(thursday.getDate() + 3)
+  const week = Math.ceil(thursday.getDate() / 7)
+  return `${thursday.getFullYear()} ${thursday.getMonth() + 1}월 ${week}주`
+}
+
 export function buildWeekModel(mondayIso: string, schedules: ScheduleInput[]): WeekModel {
   const monday = parseIso(mondayIso)
   const duplicateDates: string[] = []

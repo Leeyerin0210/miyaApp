@@ -2,6 +2,7 @@ import { Fragment, type FormEvent, useEffect, useMemo, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useToast } from '../components/Toast'
+import { DEFAULT_START_TIME } from './defaults'
 
 interface ScheduleDoc {
   id: string
@@ -12,7 +13,11 @@ interface ScheduleDoc {
   category?: string
 }
 
-const EMPTY_FORM = { date: '', startTime: '', title: '', description: '', category: '' }
+// 시작 시각만 비워 두지 않는다. 휴방이 아닌 날은 대개 오후 8시라, 새 일정 칸에
+// 미리 넣어 두면 그대로 저장하면 되고 다른 시각이면 고치면 된다.
+const EMPTY_FORM = {
+  date: '', startTime: DEFAULT_START_TIME, title: '', description: '', category: '',
+}
 
 function monthLabel(date: string) {
   const [y, m] = date.split('-')
@@ -107,7 +112,7 @@ export function SchedulesPage() {
             />
           </label>
           <label className="field">
-            <span>시작 시간 · 비우면 휴방</span>
+            <span>시작 시간 · 기본 오후 8시, 비우면 휴방</span>
             <input
               type="time"
               value={form.startTime}
