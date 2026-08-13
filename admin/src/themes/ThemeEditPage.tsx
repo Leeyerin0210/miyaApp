@@ -101,10 +101,30 @@ export function ThemeEditPage() {
         navigate(`/themes/${draftId}`)
       } else {
         await setDoc(doc(db, 'themes', themeId!), theme, { merge: true })
+        await syncAssetUnlockMethod(themeId!, theme.unlockMethod)
         showToast('테마를 저장했습니다')
       }
     } finally {
       setSaving(false)
+    }
+  }
+
+  /**
+   * 테마의 개방 방식을 그 테마의 목소리·영상 문서에도 복사한다.
+   *
+   * Storage 규칙은 에셋 파일을 판정할 때 테마 문서를 짚지 않는다 — Firestore를
+   * 두 번까지만 볼 수 있어 에셋 문서에서 바로 읽어야 한다(storage.rules 주석).
+   * 그래서 여기서 갱신하지 않으면 무료로 바꾼 테마의 파일이 계속 막히고,
+   * 반대로 잠근 테마의 파일이 계속 열린다.
+   */
+  async function syncAssetUnlockMethod(id: string, unlockMethod: ThemeDoc['unlockMethod']) {
+    for (const name of ['voices', 'videos']) {
+      const snap = await getDocs(query(collection(db, name), where('themeId', '==', id)))
+      await Promise.all(
+        snap.docs
+          .filter((d) => d.get('unlockMethod') !== unlockMethod)
+          .map((d) => setDoc(d.ref, { unlockMethod }, { merge: true })),
+      )
     }
   }
 
@@ -124,7 +144,14 @@ export function ThemeEditPage() {
 
   async function handleAddVoice() {
     if (!themeId || !newVoiceName.trim()) return
-    await addDoc(collection(db, 'voices'), { themeId, name: newVoiceName.trim(), audioUrl: '' })
+    // unlockMethod를 함께 박는다. Storage 규칙이 테마 문서를 다시 짚지 않고
+    // 판정할 수 있어야 조회 한도(2회) 안에 든다 — storage.rules 주석 참고.
+    await addDoc(collection(db, 'voices'), {
+      themeId,
+      unlockMethod: theme.unlockMethod,
+      name: newVoiceName.trim(),
+      audioUrl: '',
+    })
     setNewVoiceName('')
     await refreshVoices()
   }
@@ -155,6 +182,7 @@ export function ThemeEditPage() {
     if (!themeId || !newVideoName.trim()) return
     await addDoc(collection(db, 'videos'), {
       themeId,
+      unlockMethod: theme.unlockMethod,
       name: newVideoName.trim(),
       videoUrl: '',
       durationSec: 0,
