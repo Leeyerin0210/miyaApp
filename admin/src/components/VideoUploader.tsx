@@ -13,15 +13,26 @@ interface VideoUploaderProps {
   onUploaded: (url: string, durationSec: number) => void
 }
 
-/** 파일에서 재생 길이(초)를 읽는다. 메타데이터를 못 읽으면 reject. */
-function readDuration(file: File): Promise<number> {
+interface VideoMeta {
+  durationSec: number
+  /** 재인코딩 목표 해상도 계산에 쓴다. 못 읽으면 0. */
+  width: number
+  height: number
+}
+
+/** 파일에서 길이와 크기를 읽는다. 메타데이터를 못 읽으면 reject. */
+function readMeta(file: File): Promise<VideoMeta> {
   return new Promise((resolve, reject) => {
     const el = document.createElement('video')
     el.preload = 'metadata'
     const url = URL.createObjectURL(file)
     el.onloadedmetadata = () => {
       URL.revokeObjectURL(url)
-      resolve(Math.ceil(el.duration))
+      resolve({
+        durationSec: Math.ceil(el.duration),
+        width: el.videoWidth,
+        height: el.videoHeight,
+      })
     }
     el.onerror = () => {
       URL.revokeObjectURL(url)
@@ -45,7 +56,8 @@ function readDuration(file: File): Promise<number> {
 export function VideoUploader({ storagePath, currentUrl, onUploaded }: VideoUploaderProps) {
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [pending, setPending] = useState<{ file: File; durationSec: number } | null>(null)
+  const [pending, setPending] = useState<{ file: File; meta: VideoMeta } | null>(null)
+  const [busyLabel, setBusyLabel] = useState<string | null>(null)
 
   async function upload(file: File, durationSec: number) {
     setUploading(true)
@@ -75,20 +87,20 @@ export function VideoUploader({ storagePath, currentUrl, onUploaded }: VideoUplo
     if (!file) return
     setError(null)
 
-    let durationSec: number
+    let meta: VideoMeta
     try {
-      durationSec = await readDuration(file)
+      meta = await readMeta(file)
     } catch (err) {
       setError(err instanceof Error ? err.message : '영상 정보를 읽지 못했습니다.')
       return
     }
 
     // 자를 필요가 없으면 WASM을 부르지 않는다. 짧은 영상만 올릴 때는 받지 않는다.
-    if (!needsTrim(durationSec)) {
-      await upload(file, durationSec)
+    if (!needsTrim(meta.durationSec)) {
+      await upload(file, meta.durationSec)
       return
     }
-    setPending({ file, durationSec })
+    setPending({ file, meta })
   }
 
   async function handleTrimConfirm(startSec: number) {
@@ -97,29 +109,44 @@ export function VideoUploader({ storagePath, currentUrl, onUploaded }: VideoUplo
     if (!target) return
 
     setUploading(true)
+    setBusyLabel('자르는 중')
     try {
       // 여기서 처음 가져온다. 짧은 영상만 올리는 동안에는 ffmpeg을 받지 않는다.
       const { trimVideo } = await import('../videoTrim')
-      const trimmed = await trimVideo(target.file, startSec)
-      setUploading(false)
+      const trimmed = await trimVideo(target.file, {
+        startSec,
+        maxBytes: MAX_BYTES,
+        videoWidth: target.meta.width,
+        videoHeight: target.meta.height,
+        onProgress: ({ stage, ratio }) => {
+          // 복사는 금방 끝나지만 재인코딩은 몇 분이 걸릴 수 있다. 그동안
+          // 멈춘 것처럼 보이지 않도록 단계와 진행률을 함께 보여 준다.
+          setBusyLabel(
+            stage === 'copy' ? '자르는 중' : `용량 줄이는 중 ${Math.round(ratio * 100)}%`,
+          )
+        },
+      })
+      setBusyLabel('올리는 중')
       await upload(trimmed, MAX_DURATION_SEC)
     } catch {
+      setError('영상을 자르지 못했습니다. 다른 파일로 시도해 주세요.')
+    } finally {
       setUploading(false)
-      setError('영상을 자르지 못했습니다. 30초 이내로 잘라서 올려 주세요.')
+      setBusyLabel(null)
     }
   }
 
   return (
     <div className="uploader">
       <span className={`btn btn--sm uploader-btn${uploading ? ' is-busy' : ''}`}>
-        {uploading ? '올리는 중' : currentUrl ? '교체' : '영상 올리기'}
+        {uploading ? (busyLabel ?? '올리는 중') : currentUrl ? '교체' : '영상 올리기'}
         <input type="file" accept="video/*" onChange={handleChange} disabled={uploading} />
       </span>
       {error && <span className="error-text">{error}</span>}
       {pending && (
         <VideoTrimModal
           file={pending.file}
-          durationSec={pending.durationSec}
+          durationSec={pending.meta.durationSec}
           onConfirm={handleTrimConfirm}
           onCancel={() => setPending(null)}
         />

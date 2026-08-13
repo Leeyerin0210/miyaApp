@@ -81,3 +81,41 @@ export function needsTrim(durationSec: number): boolean {
 export function maxTrimStartSec(durationSec: number): number {
   return Math.max(0, Math.floor(durationSec - MAX_DURATION_SEC))
 }
+
+/**
+ * 재인코딩할 때 짧은 변을 여기까지 줄인다.
+ *
+ * 긴 변을 기준으로 잡으면 세로 영상이 과하게 뭉개진다. 1080×1920을 긴 변
+ * 1280으로 맞추면 폭이 720이 아니라 405가 되어, 전체화면으로 재생할 때 눈에
+ * 띄게 흐려진다. 짧은 변을 기준으로 해야 가로·세로가 같은 선예도를 갖는다.
+ */
+export const SHORT_EDGE_CAP = 720
+
+/** yuv420p는 홀수 변을 받지 못한다. 0으로 떨어지지도 않게 한다. */
+const toEven = (value: number) => Math.max(2, Math.round(value / 2) * 2)
+
+/**
+ * 재인코딩 목표 해상도.
+ *
+ * ffmpeg의 scale 표현식으로 같은 계산을 할 수 있지만 쉼표 이스케이프가 까다롭고
+ * 틀려도 런타임에야 드러난다. 여기서 숫자로 정해 넘기면 시험할 수 있다.
+ *
+ * 이미 상한보다 작으면 키우지 않는다 — 늘려 봐야 비트만 쓰고 화질은 그대로다.
+ * 크기를 못 읽었으면 상한 정사각으로 떨어진다. 인코딩을 포기하는 것보다 낫다.
+ */
+export function encodeSize(
+  videoWidth: number,
+  videoHeight: number,
+): { width: number; height: number } {
+  if (videoWidth <= 0 || videoHeight <= 0) {
+    return { width: SHORT_EDGE_CAP, height: SHORT_EDGE_CAP }
+  }
+
+  const shortEdge = Math.min(videoWidth, videoHeight)
+  if (shortEdge <= SHORT_EDGE_CAP) {
+    return { width: toEven(videoWidth), height: toEven(videoHeight) }
+  }
+
+  const scale = SHORT_EDGE_CAP / shortEdge
+  return { width: toEven(videoWidth * scale), height: toEven(videoHeight * scale) }
+}

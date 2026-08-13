@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MAX_DURATION_SEC, maxTrimStartSec } from '../videoFocus'
 
 interface VideoTrimModalProps {
@@ -17,9 +17,17 @@ interface VideoTrimModalProps {
 export function VideoTrimModal({ file, durationSec, onConfirm, onCancel }: VideoTrimModalProps) {
   const [startSec, setStartSec] = useState(0)
   const videoRef = useRef<HTMLVideoElement>(null)
-  const url = useMemo(() => URL.createObjectURL(file), [file])
+  const [url, setUrl] = useState('')
 
-  useEffect(() => () => URL.revokeObjectURL(url), [url])
+  // 만들기와 버리기를 한 이펙트 안에서 짝지어야 한다. useMemo로 만들어 두고
+  // 이펙트에서 버리면, StrictMode가 이펙트를 두 번 돌릴 때(mount→cleanup→mount)
+  // 첫 cleanup이 URL을 버린 뒤 useMemo는 다시 돌지 않아 <video>가 이미 폐기된
+  // 주소를 가리킨다. 그러면 미리보기가 아무것도 뜨지 않는다.
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(file)
+    setUrl(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [file])
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.currentTime = startSec
@@ -36,7 +44,8 @@ export function VideoTrimModal({ file, durationSec, onConfirm, onCancel }: Video
           원본이 {Math.round(durationSec)}초입니다. 고른 지점부터 {MAX_DURATION_SEC}초만 올라갑니다.
         </p>
         <div className="video-stage">
-          <video ref={videoRef} src={url} muted playsInline />
+          {/* 빈 src는 문서 주소로 해석돼 로드 에러를 낸다. 주소가 생긴 뒤에 건다. */}
+          {url && <video ref={videoRef} src={url} muted playsInline preload="metadata" />}
         </div>
         <label className="modal-range">
           시작 {startSec}초 ~ {endSec}초
