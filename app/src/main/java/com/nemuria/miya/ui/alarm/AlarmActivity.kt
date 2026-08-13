@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import com.nemuria.miya.domain.model.DEFAULT_PLAYBACK
 import com.nemuria.miya.domain.model.SnoozePolicy
 import com.nemuria.miya.domain.repository.AppSettingsRepository
 import com.nemuria.miya.domain.repository.VideoRepository
@@ -107,6 +108,7 @@ class AlarmActivity : ComponentActivity() {
                 }
                 // null이 아니면 영상 재생 준비 완료, 아니면 기존 알람 화면.
                 var videoBytes by remember { mutableStateOf<ByteArray?>(null) }
+                var videoPlayback by remember { mutableStateOf(DEFAULT_PLAYBACK) }
                 var videoRejected by remember { mutableStateOf(false) }
 
                 LaunchedEffect(videoId) {
@@ -121,6 +123,8 @@ class AlarmActivity : ComponentActivity() {
                         videoRejected = true
                         notifyService(AlarmService.ACTION_VIDEO_FAILED)
                     } else {
+                        // 문서가 아니라 기기에서 읽는다. 여기는 네트워크가 없다고 봐야 한다.
+                        videoPlayback = videoRepository.getVideoPlayback(videoId)
                         videoBytes = bytes
                     }
                 }
@@ -130,6 +134,7 @@ class AlarmActivity : ComponentActivity() {
                     Box(modifier = Modifier.fillMaxSize()) {
                         AlarmVideoPlayer(
                             videoBytes = bytes,
+                            playback = videoPlayback,
                             onStarted = { notifyService(AlarmService.ACTION_VIDEO_STARTED) },
                             onFailed = {
                                 videoRejected = true
