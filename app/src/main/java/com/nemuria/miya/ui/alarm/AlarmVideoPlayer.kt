@@ -19,7 +19,13 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.tooling.preview.Preview
+import com.nemuria.miya.R
 import com.nemuria.miya.domain.model.VideoPlayback
+import com.nemuria.miya.ui.theme.MiyaTheme
 
 /**
  * 복호화된 영상 바이트를 전체화면으로 재생한다.
@@ -35,20 +41,31 @@ import com.nemuria.miya.domain.model.VideoPlayback
  * 재생이 시작되면 [onStarted], 어떤 이유로든 실패하면 [onFailed]를 부른다.
  * 호출자는 이를 서비스에 전달해야 한다.
  */
+/**
+ * 내용물을 초점 기준으로 잘라 채우는 배치 껍데기.
+ *
+ * 안에 무엇을 넣든 같은 규칙으로 잘린다. 그래서 프리뷰에서는 영상 대신 이미지를
+ * 넣어 볼 수 있고, 그때도 실제 배치 계산이 그대로 돈다 — 프리뷰용으로 레이아웃을
+ * 따로 베껴 두면 진짜 화면과 곧 어긋난다.
+ *
+ * [contentWidth]·[contentHeight]는 내용물의 원래 픽셀 크기다. 아직 모르면 0을
+ * 넘긴다 — 그때는 크롭 없이 화면을 그대로 채운다.
+ *
+ * [content]는 받은 Modifier를 자기 자신에 그대로 붙여야 한다.
+ */
 @Composable
-fun AlarmVideoPlayer(
-    videoBytes: ByteArray,
+fun FocusCropBox(
+    contentWidth: Int,
+    contentHeight: Int,
     playback: VideoPlayback,
-    onStarted: () -> Unit,
-    onFailed: () -> Unit,
     modifier: Modifier = Modifier,
+    content: @Composable (Modifier) -> Unit,
 ) {
     var screenSize by remember { mutableStateOf(0 to 0) }
-    var videoSize by remember { mutableStateOf(0 to 0) }
 
     val placement = placeVideo(
-        videoWidth = videoSize.first,
-        videoHeight = videoSize.second,
+        videoWidth = contentWidth,
+        videoHeight = contentHeight,
         screenWidth = screenSize.first,
         screenHeight = screenSize.second,
         focusX = playback.focusX,
@@ -65,12 +82,34 @@ fun AlarmVideoPlayer(
             .clipToBounds()
             .onSizeChanged { screenSize = it.width to it.height },
     ) {
-        AndroidView(
-            modifier = with(density) {
+        content(
+            with(density) {
                 Modifier
                     .requiredSize(placement.width.toDp(), placement.height.toDp())
                     .offset(placement.offsetX.toDp(), placement.offsetY.toDp())
             },
+        )
+    }
+}
+
+@Composable
+fun AlarmVideoPlayer(
+    videoBytes: ByteArray,
+    playback: VideoPlayback,
+    onStarted: () -> Unit,
+    onFailed: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var videoSize by remember { mutableStateOf(0 to 0) }
+
+    FocusCropBox(
+        contentWidth = videoSize.first,
+        contentHeight = videoSize.second,
+        playback = playback,
+        modifier = modifier,
+    ) { placementModifier ->
+        AndroidView(
+            modifier = placementModifier,
             factory = { context ->
                 SurfaceView(context).apply {
                     layoutParams = ViewGroup.LayoutParams(
@@ -128,4 +167,49 @@ fun AlarmVideoPlayer(
             },
         )
     }
+}
+
+// =================================================================
+// 프리뷰
+//
+// 영상은 프리뷰에서 재생할 수 없지만, 잘리는 모양은 [FocusCropBox]가 정한다.
+// 그 안에 이미지를 넣으면 실제 배치 코드를 그대로 태우면서 초점이 어디로
+// 가는지 눈으로 볼 수 있다. 아래 셋은 같은 그림에 초점만 다르게 준 것이다.
+// =================================================================
+
+@Composable
+private fun CropSample(playback: VideoPlayback) {
+    // 세로로 긴 화면에 가로 그림을 넣은 상황을 흉내 낸다 — 좌우가 잘린다.
+    FocusCropBox(contentWidth = 1600, contentHeight = 900, playback = playback) { placement ->
+        Image(
+            painter = painterResource(id = R.drawable.miya_login_default),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = placement,
+        )
+    }
+}
+
+@Preview(name = "크롭 — 가운데", widthDp = 200, heightDp = 420)
+@Composable
+private fun FocusCropCenterPreview() {
+    MiyaTheme { CropSample(VideoPlayback(0.5f, 0.5f)) }
+}
+
+@Preview(name = "크롭 — 왼쪽 끝", widthDp = 200, heightDp = 420)
+@Composable
+private fun FocusCropLeftPreview() {
+    MiyaTheme { CropSample(VideoPlayback(0f, 0.5f)) }
+}
+
+@Preview(name = "크롭 — 오른쪽 끝", widthDp = 200, heightDp = 420)
+@Composable
+private fun FocusCropRightPreview() {
+    MiyaTheme { CropSample(VideoPlayback(1f, 0.5f)) }
+}
+
+@Preview(name = "크롭 — 펼친 폴드(가로)", widthDp = 420, heightDp = 320)
+@Composable
+private fun FocusCropWideScreenPreview() {
+    MiyaTheme { CropSample(VideoPlayback(0.5f, 0.5f)) }
 }
