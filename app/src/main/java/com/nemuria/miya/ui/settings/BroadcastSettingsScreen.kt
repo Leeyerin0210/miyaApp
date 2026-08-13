@@ -1,4 +1,4 @@
-package com.nemuria.miya.ui.settings
+﻿package com.nemuria.miya.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.nemuria.miya.domain.model.DndWindow
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.TopBarGap
+import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 @Composable
@@ -263,5 +264,28 @@ private fun repeatSummary(windows: List<DndWindow>): String {
         enabled == setOf(1, 2, 3, 4, 5) -> "주중"
         enabled == setOf(6, 7) -> "주말"
         else -> enabled.sorted().joinToString(", ") { DayLabels[it - 1] }
+    }
+}
+
+// =================================================================
+// 프리뷰 — 화면 자체는 ViewModel을 받아 조각만 본다.
+// =================================================================
+
+@Preview(showBackground = true, name = "요일 칩")
+@Composable
+private fun DayChipPreview() {
+    MiyaTheme {
+        Row {
+            DayChip(label = "월", selected = true, onClick = {})
+            DayChip(label = "화", selected = false, onClick = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "시각 대화상자")
+@Composable
+private fun TimeDialogPreview() {
+    MiyaTheme {
+        TimeDialog(title = "시작 시각", initialMinute = 23 * 60, onConfirm = {}, onDismiss = {})
     }
 }

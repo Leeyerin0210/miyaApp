@@ -1,4 +1,4 @@
-package com.nemuria.miya.ui.settings
+﻿package com.nemuria.miya.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.nemuria.miya.BuildConfig
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.TopBarGap
+import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 @Composable
@@ -140,4 +141,14 @@ fun NotReadyDialog(onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss) { Text("확인", color = colors.primary) }
         },
     )
+}
+
+// =================================================================
+// 프리뷰 — 화면 자체는 ViewModel을 받아 조각만 본다.
+// =================================================================
+
+@Preview(showBackground = true, name = "준비 중 안내")
+@Composable
+private fun NotReadyDialogPreview() {
+    MiyaTheme { NotReadyDialog(onDismiss = {}) }
 }

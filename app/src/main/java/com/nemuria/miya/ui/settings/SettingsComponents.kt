@@ -28,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.nemuria.miya.ui.theme.MiyaTheme
 
@@ -202,4 +204,75 @@ fun <T> SettingsChoiceDialog(
             TextButton(onClick = onDismiss) { Text("닫기", color = colors.primary) }
         },
     )
+}
+
+// =================================================================
+// 프리뷰
+//
+// 설정 화면들은 대부분 ViewModel을 받아 프리뷰할 수 없다. 대신 그 화면들이
+// 조립해 쓰는 이 부품들을 여기서 본다.
+// =================================================================
+
+@Preview(showBackground = true, name = "설정 줄 — 변형")
+@Composable
+private fun SettingsRowPreview() {
+    MiyaTheme {
+        Column(modifier = Modifier.background(MiyaTheme.colors.surface)) {
+            SettingsRow(title = "제목만")
+            SettingsRow(title = "값이 붙는 줄", value = "5분")
+            SettingsRow(title = "설명이 붙는 줄", description = "아래에 한 줄 더 들어갑니다")
+            SettingsRow(
+                title = "눌러서 들어가는 줄",
+                icon = Icons.Default.Notifications,
+                showArrow = true,
+                onClick = {},
+            )
+            SettingsRow(
+                title = "위험한 동작",
+                titleColor = MaterialTheme.colorScheme.error,
+                onClick = {},
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "스위치 줄")
+@Composable
+private fun SettingsSwitchRowPreview() {
+    MiyaTheme {
+        Column(modifier = Modifier.background(MiyaTheme.colors.surface)) {
+            SettingsSwitchRow(title = "켜짐", checked = true, onCheckedChange = {})
+            SettingsSwitchRow(
+                title = "꺼짐",
+                checked = false,
+                onCheckedChange = {},
+                description = "설명이 함께 있는 경우",
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "구역 머리글")
+@Composable
+private fun SettingsSectionHeaderPreview() {
+    MiyaTheme {
+        Column(modifier = Modifier.background(MiyaTheme.colors.background)) {
+            SettingsSectionHeader(title = "알람")
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "선택 대화상자")
+@Composable
+private fun SettingsChoiceDialogPreview() {
+    MiyaTheme {
+        SettingsChoiceDialog(
+            title = "자동 종료",
+            options = listOf(1, 3, 5, 10),
+            selected = 5,
+            label = { "${it}분" },
+            onSelect = {},
+            onDismiss = {},
+        )
+    }
 }

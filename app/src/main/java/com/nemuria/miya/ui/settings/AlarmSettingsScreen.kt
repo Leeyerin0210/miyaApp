@@ -1,4 +1,4 @@
-package com.nemuria.miya.ui.settings
+﻿package com.nemuria.miya.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -30,6 +30,7 @@ import com.nemuria.miya.domain.model.SnoozeCountOptions
 import com.nemuria.miya.domain.model.SnoozeMinuteOptions
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.TopBarGap
+import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 @Composable
@@ -247,6 +248,33 @@ private fun <T> ChoiceChips(
                     labelColor = colors.ink,
                 ),
             )
+        }
+    }
+}
+
+// =================================================================
+// 프리뷰 — 화면 자체는 ViewModel을 받아 조각만 본다.
+// =================================================================
+
+@Preview(showBackground = true, name = "볼륨 줄")
+@Composable
+private fun VolumeRowPreview() {
+    MiyaTheme { VolumeRow(volume = 70, onVolumeChange = {}) }
+}
+
+@Preview(showBackground = true, name = "스누즈 대화상자")
+@Composable
+private fun SnoozeDialogPreview() {
+    MiyaTheme { SnoozeDialog(minutes = 5, count = 3, onApply = { _, _ -> }, onDismiss = {}) }
+}
+
+@Preview(showBackground = true, name = "선택 칩")
+@Composable
+private fun ChoiceChipsPreview() {
+    MiyaTheme {
+        Column {
+            ChoiceChips(options = listOf(1, 3, 5, 10), selected = 5, label = { "${'$'}{it}분" }, onSelect = {})
+            ChoiceChips(options = listOf(1, 3, 5), selected = 3, label = { "${'$'}{it}회" }, onSelect = {}, enabled = false)
         }
     }
 }

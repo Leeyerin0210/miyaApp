@@ -1,4 +1,4 @@
-package com.nemuria.miya.ui.settings
+﻿package com.nemuria.miya.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.TopBarGap
+import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 private data class OssLibrary(val name: String, val license: String)
@@ -133,3 +134,19 @@ fun ContactScreen(onBack: () -> Unit) {
     }
 }
 
+
+// =================================================================
+// 프리뷰
+// =================================================================
+
+@Preview(showBackground = true, name = "오픈소스 라이선스", heightDp = 640)
+@Composable
+private fun LicenseScreenPreview() {
+    MiyaTheme { LicenseScreen(onBack = {}) }
+}
+
+@Preview(showBackground = true, name = "문의", heightDp = 640)
+@Composable
+private fun ContactScreenPreview() {
+    MiyaTheme { ContactScreen(onBack = {}) }
+}
