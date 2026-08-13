@@ -17,7 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nemuria.miya.ui.theme.MiyaTheme
@@ -87,5 +89,43 @@ fun MiyaTopBar(
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             content = actions,
         )
+    }
+}
+
+// =================================================================
+// 프리뷰
+//
+// 가로 여백을 일부러 갖지 않는 컴포넌트라, 프리뷰에서도 화면 컨테이너를
+// 흉내 내 20dp를 밖에서 준다.
+// =================================================================
+
+@Preview(showBackground = true, name = "상단바 — 최상위 화면")
+@Composable
+private fun MiyaTopBarPreview() {
+    MiyaTheme {
+        Row(modifier = Modifier.padding(horizontal = 20.dp)) {
+            MiyaTopBar(title = "알람")
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "상단바 — 뒤로가기와 액션")
+@Composable
+private fun MiyaTopBarWithActionsPreview() {
+    MiyaTheme {
+        Row(modifier = Modifier.padding(horizontal = 20.dp)) {
+            MiyaTopBar(
+                title = "알람 설정",
+                onBack = {},
+                actions = {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "설정",
+                        tint = MiyaTheme.colors.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                },
+            )
+        }
     }
 }

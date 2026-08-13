@@ -10,8 +10,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import com.nemuria.miya.ui.theme.MiyaTheme
 
 @Composable
 fun GradientDivider(
@@ -50,4 +56,41 @@ fun GradientDivider(
                     brush = brush,
                 ),
     )
+}
+
+// =================================================================
+// 프리뷰
+// =================================================================
+
+@Preview(showBackground = true, name = "구분선 — 가로")
+@Composable
+private fun GradientDividerPreview() {
+    MiyaTheme {
+        Column(modifier = Modifier.padding(16.dp)) {
+            GradientDivider(
+                gradientColors = listOf(
+                    Color.Transparent,
+                    MiyaTheme.colors.primary,
+                    Color.Transparent,
+                ),
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "구분선 — 세로", widthDp = 80, heightDp = 80)
+@Composable
+private fun GradientDividerVerticalPreview() {
+    MiyaTheme {
+        Row(modifier = Modifier.padding(16.dp).size(48.dp)) {
+            GradientDivider(
+                gradientColors = listOf(
+                    Color.Transparent,
+                    MiyaTheme.colors.primary,
+                    Color.Transparent,
+                ),
+                isVertical = true,
+            )
+        }
+    }
 }
