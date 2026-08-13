@@ -544,3 +544,69 @@ fun AlarmListPreview() {
         )
     }
 }
+
+// =================================================================
+// 조각 프리뷰
+//
+// AlarmScreen 자체는 hiltViewModel을 받아 프리뷰할 수 없다. 화면 전체는
+// 위의 AlarmContent로 보고, 아래는 손볼 때 쓰는 조각들이다.
+// =================================================================
+
+@Preview(showBackground = true, name = "방송 알림 — 예정 있음")
+@Composable
+private fun BroadcastAlarmCardPreview() {
+    MiyaTheme {
+        BroadcastAlarmCard(
+            broadcast = NextBroadcastAlarmUi(
+                dayText = "오늘",
+                timeText = "오후 8:00",
+                countdownText = "2시간 34분 후",
+                category = "팰월드",
+            ),
+            enabled = true,
+            onToggle = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "방송 알림 — 꺼짐")
+@Composable
+private fun BroadcastAlarmCardOffPreview() {
+    MiyaTheme {
+        BroadcastAlarmCard(broadcast = null, enabled = false, onToggle = {})
+    }
+}
+
+@Preview(showBackground = true, name = "목록 머리글")
+@Composable
+private fun AlarmListHeaderPreview() {
+    MiyaTheme {
+        Column {
+            AlarmListHeader(count = 6, isSearching = false, onSearchClick = {}, onAddClick = {})
+            AlarmListHeader(count = 0, isSearching = true, onSearchClick = {}, onAddClick = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "방해 금지 줄")
+@Composable
+private fun DndRowPreview() {
+    MiyaTheme {
+        Column {
+            DndRow(summaryText = "설정 안 함", onClick = {})
+            DndRow(summaryText = "23:00 ~ 07:00", onClick = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "빈 상태 — 알람 없음")
+@Composable
+private fun AlarmEmptyStatePreview() {
+    MiyaTheme { AlarmEmptyState(isSearchResult = false, onAddClick = {}) }
+}
+
+@Preview(showBackground = true, name = "빈 상태 — 검색 결과 없음")
+@Composable
+private fun AlarmEmptySearchPreview() {
+    MiyaTheme { AlarmEmptyState(isSearchResult = true, onAddClick = {}) }
+}

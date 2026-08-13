@@ -230,6 +230,9 @@ fun MonthHeader(daysOfWeek: List<DayOfWeek>) {
 // =================================================================
 // 1. 커스텀 휠 피커의 핵심 UI 모듈 (완전 자율 제어 가능)
 // =================================================================
+/** 휠 한 칸의 높이. 선택 띠도 같은 높이라 [MiyaTimePicker]와 나눠 쓴다. */
+private val WHEEL_ITEM_HEIGHT = 60.dp
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CustomWheelPicker(
@@ -240,7 +243,7 @@ fun CustomWheelPicker(
 ) {
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
     val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
-    val itemHeight = 60.dp // 아이템 1개의 높이 (조절 가능)
+    val itemHeight = WHEEL_ITEM_HEIGHT
 
     // 스크롤이 멈추거나 이동할 때 선택된 아이템 감지
     LaunchedEffect(listState) {
@@ -255,13 +258,7 @@ fun CustomWheelPicker(
         modifier = modifier.height(itemHeight * 3), // 위, 중간(선택), 아래 총 3개 보임
         contentAlignment = Alignment.Center,
     ) {
-        // 중앙 선택 영역 하이라이트 (테마 색상 적용)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.8f)
-                .height(itemHeight),
-        )
-
+        // 선택 띠는 세 휠 뒤에 하나로 깔린다 — MiyaTimePicker 참고.
         LazyColumn(
             state = listState,
             flingBehavior = flingBehavior,
@@ -280,14 +277,16 @@ fun CustomWheelPicker(
                 ) {
                     Text(
                         text = item,
-                        // 선택된 항목만 폰트를 키우고 진하게 표시
-                        fontSize = if (isSelected) 60.sp else 20.sp,
+                        // 선택된 항목만 키운다. 60sp는 한 칸(60dp)보다 커서 글자가
+                        // 위아래로 삐져나갔고, 그래서 휠이 아니라 떠 있는 숫자로
+                        // 보였다. 이웃도 너무 흐려 맥락이 없었다.
+                        fontSize = if (isSelected) 46.sp else 22.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = if (isSelected) {
                             MiyaTheme.colors.primary
                         } else {
                             MiyaTheme.colors.inkMuted.copy(
-                                alpha = 0.3f,
+                                alpha = 0.45f,
                             )
                         },
                         fontStyle = MaterialTheme.typography.titleLarge.fontStyle,
@@ -320,13 +319,29 @@ fun MiyaTimePicker(
     val hourItems = remember { (1..12).map { String.format("%02d", it) } }
     val minuteItems = remember { (0..59).map { String.format("%02d", it) } }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 16.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
     ) {
+        // 선택 띠. 세 휠에 각각 그리지 않고 뒤에 하나로 깔아야 가운데 줄이
+        // 끊기지 않고 이어진다.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WHEEL_ITEM_HEIGHT)
+                .background(
+                    color = MiyaTheme.colors.surfaceMuted,
+                    shape = RoundedCornerShape(18.dp),
+                ),
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
         // AM/PM 선택기
         CustomWheelPicker(
             items = amPmItems,
@@ -371,8 +386,9 @@ fun MiyaTimePicker(
                 val t = currentTime          // 항상 최신값
                 currentOnTimeChange(LocalTime.of(t.hour, index))
             },
-            modifier = Modifier.weight(1f),
-        )
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -402,7 +418,10 @@ fun AlarmEditPage(
     var voiceId by remember(alarm.id, alarm.voiceId) { mutableStateOf(alarm.voiceId) }
     // 목소리와 영상은 배타적이다. videoId가 있으면 영상 알람.
     var videoId by remember(alarm.id, alarm.videoId) { mutableStateOf(alarm.videoId) }
-    val isVideoMode = !videoId.isNullOrBlank()
+    // 빈 문자열은 "영상을 고르기로 했지만 아직 안 골랐다"는 뜻이다. 그러니
+    // 모드 판정은 null 여부만 본다 — 빈 문자열까지 목소리로 치면 영상을 눌러도
+    // 토글이 목소리에 머물러, 목록은 펼쳐졌는데 표시는 반대인 상태가 된다.
+    val isVideoMode = videoId != null
     var repeatDays by remember(alarm.id, alarm.repeatDays) { mutableStateOf(alarm.repeatDays) }
     var date by remember(alarm.id, alarm.date) { mutableStateOf(alarm.date) }
     var showCalendar by remember(alarm.id) { mutableStateOf(false) }
@@ -512,7 +531,7 @@ fun AlarmEditPage(
                     },
                 )
 
-                if (isVideoMode || videoId != null) {
+                if (isVideoMode) {
                     AlarmVideoSection(
                         themeVideosMap = themeVideosMap,
                         selectedVideoId = videoId?.takeIf { it.isNotBlank() },
@@ -780,7 +799,9 @@ private fun RepeatDayChip(
     ) {
         Text(
             text = label,
-            color = if (selected) colors.background else colors.ink,
+            // primary 위에는 onPrimary를 얹는다. background를 쓰면 밝은 테마색을
+            // 고른 유저에게 글자가 묻힌다 — MiyaColors.kt가 짚어 둔 그 실수다.
+            color = if (selected) colors.onPrimary else colors.ink,
             fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         )
@@ -1252,7 +1273,201 @@ private fun VoiceRow(
     }
 }
 
-// 기존 프리뷰 코드와 동일 (생략)
+// =================================================================
+// 프리뷰
+//
+// 화면 전체보다 조각 단위 프리뷰가 손보기 편하다. 상태를 갈아 끼워 가며
+// 봐야 하는 것들은 상태별로 따로 두었다.
+// =================================================================
+
+private val previewTheme = Theme(id = "t1", name = "기본 테마")
+
+private val previewVoices = listOf(
+    VoiceAsset(id = "v1", themeId = "t1", name = "기본 목소리", audioUrl = ""),
+    VoiceAsset(id = "v2", themeId = "t1", name = "상냥한 아침", audioUrl = "", isDownloaded = true),
+)
+
+private val previewThemeVoices = listOf(ThemeVoicesUi(previewTheme, previewVoices))
+
+@Preview(showBackground = true, name = "헤더")
+@Composable
+private fun AlarmEditHeaderPreview() {
+    MiyaTheme { AlarmEditHeader(onBack = {}) }
+}
+
+@Preview(showBackground = true, name = "시간 휠")
+@Composable
+private fun MiyaTimePickerPreview() {
+    MiyaTheme {
+        Box(modifier = Modifier.background(MiyaTheme.colors.surface)) {
+            MiyaTimePicker(time = LocalTime.of(7, 30), onTimeChange = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "휠 하나", widthDp = 120)
+@Composable
+private fun CustomWheelPickerPreview() {
+    MiyaTheme {
+        CustomWheelPicker(
+            items = (1..12).map { String.format("%02d", it) },
+            initialIndex = 6,
+            onItemSelected = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "반복 — 요일 선택")
+@Composable
+private fun AlarmScheduleSectionPreview() {
+    MiyaTheme {
+        AlarmScheduleSection(
+            date = null,
+            repeatDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
+            onOpenCalendar = {},
+            onToggleRepeatDay = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "반복 — 특정 날짜")
+@Composable
+private fun AlarmScheduleSectionDatePreview() {
+    MiyaTheme {
+        AlarmScheduleSection(
+            date = LocalDate.of(2026, 8, 15),
+            repeatDays = emptySet(),
+            onOpenCalendar = {},
+            onToggleRepeatDay = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "요일 칩")
+@Composable
+private fun RepeatDayChipPreview() {
+    MiyaTheme {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RepeatDayChip("월", selected = true, onClick = {})
+            RepeatDayChip("화", selected = false, onClick = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "메모 — 비어 있음")
+@Composable
+private fun AlarmMemoSectionEmptyPreview() {
+    MiyaTheme { AlarmMemoSection(memo = "", onMemoChange = {}) }
+}
+
+@Preview(showBackground = true, name = "메모 — 입력됨")
+@Composable
+private fun AlarmMemoSectionFilledPreview() {
+    MiyaTheme { AlarmMemoSection(memo = "오늘도 잘할 수 있어, 화이팅!", onMemoChange = {}) }
+}
+
+@Preview(showBackground = true, name = "목소리 구역")
+@Composable
+private fun AlarmVoiceSectionPreview() {
+    MiyaTheme {
+        AlarmVoiceSection(
+            themeVoicesMap = mapOf(previewTheme to previewVoices),
+            allThemeVoices = previewThemeVoices,
+            selectedVoiceId = "v1",
+            playingVoiceId = null,
+            isBuffering = false,
+            isPlaying = false,
+            onPlayToggle = { _, _ -> },
+            onOpenSelection = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "목소리 썸네일")
+@Composable
+private fun VoiceThumbnailPreview() {
+    MiyaTheme { VoiceThumbnail(imageUrl = null, size = 56.dp) }
+}
+
+@Preview(showBackground = true, name = "재생 버튼 — 세 상태")
+@Composable
+private fun VoicePlayButtonPreview() {
+    MiyaTheme {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            VoicePlayButton(isBuffering = false, isPlaying = false, onClick = {})
+            VoicePlayButton(isBuffering = false, isPlaying = true, onClick = {})
+            VoicePlayButton(isBuffering = true, isPlaying = false, onClick = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "목소리 한 줄")
+@Composable
+private fun VoiceRowPreview() {
+    MiyaTheme {
+        Column {
+            VoiceRow(
+                imageUrl = null,
+                name = "기본 목소리",
+                subtitle = "미야 기본",
+                locked = false,
+                selected = true,
+                isBuffering = false,
+                isPlaying = false,
+                onClick = {},
+                onPlayClick = {},
+            )
+            VoiceRow(
+                imageUrl = null,
+                name = "잠긴 목소리",
+                subtitle = "코드로 개방",
+                locked = true,
+                selected = false,
+                isBuffering = false,
+                isPlaying = false,
+                onClick = {},
+                onPlayClick = null,
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "목소리 고르기 화면", heightDp = 640)
+@Composable
+private fun VoiceSelectionPagePreview() {
+    MiyaTheme {
+        VoiceSelectionPage(
+            themeVoicesMap = mapOf(previewTheme to previewVoices),
+            allThemeVoices = previewThemeVoices,
+            selectedVoiceId = "v1",
+            playingVoiceId = null,
+            isBuffering = false,
+            isPlaying = false,
+            onVoiceSelected = {},
+            onPlayToggle = { _, _ -> },
+            onClose = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "저장 버튼")
+@Composable
+private fun SaveAlarmButtonPreview() {
+    MiyaTheme { SaveAlarmButton(onClick = {}, modifier = Modifier.fillMaxWidth()) }
+}
+
+@Preview(showBackground = true, name = "삭제 버튼")
+@Composable
+private fun DeleteAlarmButtonPreview() {
+    MiyaTheme { DeleteAlarmButton(onClick = {}) }
+}
+
+@Preview(showBackground = true, name = "달력 요일 머리글")
+@Composable
+private fun MonthHeaderPreview() {
+    MiyaTheme { MonthHeader(daysOfWeek = DayOfWeek.entries.toList()) }
+}
+
 @Preview(showBackground = true, name = "2. Edit Page - Dark Mode")
 @Composable
 fun AlarmEditPageDarkPreview() {

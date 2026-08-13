@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nemuria.miya.domain.model.Theme
@@ -183,6 +184,106 @@ private fun VideoRow(
                 fontWeight = FontWeight.Bold,
                 color = colors.primary,
             )
+        }
+    }
+}
+
+// =================================================================
+// 프리뷰
+// =================================================================
+
+private val previewTheme = Theme(id = "t1", name = "기본 테마")
+
+private val previewVideos = listOf(
+    VideoAsset(id = "v1", themeId = "t1", name = "아침 인사", videoUrl = "", durationSec = 12),
+    VideoAsset(
+        id = "v2",
+        themeId = "t1",
+        name = "저녁 인사",
+        videoUrl = "",
+        durationSec = 30,
+        isDownloaded = true,
+    ),
+    VideoAsset(id = "v3", themeId = "t1", name = "", videoUrl = "", durationSec = 8),
+)
+
+@Preview(showBackground = true, name = "모드 토글 — 목소리")
+@Composable
+private fun AlarmSoundModeTogglePreview() {
+    MiyaTheme {
+        AlarmSoundModeToggle(isVideo = false, onSelectVoice = {}, onSelectVideo = {})
+    }
+}
+
+@Preview(showBackground = true, name = "모드 토글 — 영상")
+@Composable
+private fun AlarmSoundModeToggleVideoPreview() {
+    MiyaTheme {
+        AlarmSoundModeToggle(isVideo = true, onSelectVoice = {}, onSelectVideo = {})
+    }
+}
+
+@Preview(showBackground = true, name = "모드 탭")
+@Composable
+private fun ModeTabPreview() {
+    MiyaTheme {
+        Row {
+            ModeTab("선택됨", selected = true, onClick = {})
+            ModeTab("선택 안 됨", selected = false, onClick = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "영상 목록", heightDp = 420)
+@Composable
+private fun AlarmVideoSectionPreview() {
+    MiyaTheme {
+        AlarmVideoSection(
+            themeVideosMap = mapOf(previewTheme to previewVideos),
+            selectedVideoId = "v2",
+            preparingVideoId = "v1",
+            errorMessage = null,
+            onVideoSelected = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "영상 목록 — 비어 있음")
+@Composable
+private fun AlarmVideoSectionEmptyPreview() {
+    MiyaTheme {
+        AlarmVideoSection(
+            themeVideosMap = emptyMap(),
+            selectedVideoId = null,
+            preparingVideoId = null,
+            errorMessage = null,
+            onVideoSelected = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "영상 목록 — 오류")
+@Composable
+private fun AlarmVideoSectionErrorPreview() {
+    MiyaTheme {
+        AlarmVideoSection(
+            themeVideosMap = mapOf(previewTheme to previewVideos.take(1)),
+            selectedVideoId = null,
+            preparingVideoId = null,
+            errorMessage = "영상을 준비하지 못했습니다.",
+            onVideoSelected = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "영상 한 줄")
+@Composable
+private fun VideoRowPreview() {
+    MiyaTheme {
+        Column {
+            VideoRow(previewVideos[0], selected = false, preparing = false, onClick = {})
+            VideoRow(previewVideos[1], selected = true, preparing = false, onClick = {})
+            VideoRow(previewVideos[2], selected = false, preparing = true, onClick = {})
         }
     }
 }

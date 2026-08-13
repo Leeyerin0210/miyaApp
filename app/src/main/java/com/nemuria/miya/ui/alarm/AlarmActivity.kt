@@ -24,7 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
@@ -293,5 +295,33 @@ private fun SnoozeButton(remaining: Int, onClick: () -> Unit) {
         shape = MaterialTheme.shapes.large,
     ) {
         Text("다시 울림 (${remaining}번 남음)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+// =================================================================
+// 프리뷰
+//
+// 이 버튼은 영상 위에도 얹히므로, 어두운 배경에서도 읽히는지 함께 본다.
+// 알람 화면 전체는 Activity가 인텐트를 읽어 조립하므로 프리뷰가 어렵다.
+// =================================================================
+
+@Preview(showBackground = true, name = "다시 울림 — 밝은 배경")
+@Composable
+private fun SnoozeButtonPreview() {
+    MiyaTheme {
+        Box(modifier = Modifier.background(MiyaTheme.colors.background).padding(20.dp)) {
+            SnoozeButton(remaining = 3, onClick = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "다시 울림 — 영상 위 가정")
+@Composable
+private fun SnoozeButtonOnVideoPreview() {
+    MiyaTheme {
+        // 영상 프레임 대신 밝은 금색 면을 깔아 최악의 대비를 흉내 낸다.
+        Box(modifier = Modifier.background(Color(0xFFE8C88A)).padding(20.dp)) {
+            SnoozeButton(remaining = 1, onClick = {})
+        }
     }
 }

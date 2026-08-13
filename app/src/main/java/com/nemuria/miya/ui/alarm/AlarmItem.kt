@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nemuria.miya.domain.model.MiyaAlarm
@@ -32,9 +33,11 @@ import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.theme.MiyaTheme
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -186,4 +189,69 @@ private fun dayLabel(target: LocalDate, today: LocalDate): String = when (target
     today -> "오늘"
     today.plusDays(1) -> "내일"
     else -> target.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)
+}
+
+// =================================================================
+// 프리뷰
+// =================================================================
+
+private val previewItemTheme = Theme(id = "t1", name = "기본 테마")
+
+private val previewItemVoices = mapOf(
+    previewItemTheme to listOf(
+        VoiceAsset(id = "v1", themeId = "t1", name = "상냥한 아침", audioUrl = ""),
+    ),
+)
+
+@Preview(showBackground = true, name = "알람 한 줄 — 반복")
+@Composable
+private fun AlarmItemRepeatPreview() {
+    MiyaTheme {
+        AlarmItem(
+            alarm = MiyaAlarm(
+                id = 1,
+                time = LocalTime.of(7, 30),
+                voiceId = "v1",
+                title = "출근",
+                repeatDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
+                isEnabled = true,
+            ),
+            themeVoicesMap = previewItemVoices,
+            onToggle = {},
+            onDelete = {},
+            onClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "알람 한 줄 — 꺼짐")
+@Composable
+private fun AlarmItemDisabledPreview() {
+    MiyaTheme {
+        AlarmItem(
+            alarm = MiyaAlarm(
+                id = 2,
+                time = LocalTime.of(6, 0),
+                voiceId = "default_voice",
+                title = null,
+                repeatDays = emptySet(),
+                isEnabled = false,
+            ),
+            themeVoicesMap = previewItemVoices,
+            onToggle = {},
+            onDelete = {},
+            onClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "태그")
+@Composable
+private fun AlarmTagPreview() {
+    MiyaTheme {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AlarmTag(text = "미야 - 기본 목소리", alpha = 1f)
+            AlarmTag(text = "꺼짐", alpha = 0.4f)
+        }
+    }
 }

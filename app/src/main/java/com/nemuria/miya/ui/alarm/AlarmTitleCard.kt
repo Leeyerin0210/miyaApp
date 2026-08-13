@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nemuria.miya.ui.theme.MiyaTheme
@@ -107,4 +108,10 @@ fun AlarmTitleCard() {
             },
         )
     }
+}
+
+@Preview(showBackground = true, name = "알람 제목 카드")
+@Composable
+private fun AlarmTitleCardPreview() {
+    MiyaTheme { AlarmTitleCard() }
 }
