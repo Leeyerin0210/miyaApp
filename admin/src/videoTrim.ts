@@ -19,10 +19,11 @@ import { fetchFile } from '@ffmpeg/util'
 // 받는데, 설치한 버전과 어긋날 수 있고 네트워크가 없으면 아예 실패한다.
 // ?url은 파일을 에셋으로 내보내고 경로만 돌려주므로 번들이 커지지 않는다.
 //
-// esm이 아니라 umd다. 워커가 importScripts로 코어를 읽는데 그건 고전 스크립트만
-// 받는다.
-import coreURL from '@ffmpeg/core/dist/umd/ffmpeg-core.js?url'
-import wasmURL from '@ffmpeg/core/dist/umd/ffmpeg-core.wasm?url'
+// esm 빌드가 와야 한다. @ffmpeg/ffmpeg은 워커를 type "module"로 만들어서
+// importScripts가 없고(그래서 umd 경로가 던진다), 그 실패를 받아 await import로
+// 넘어간다. 아래 두 경로는 패키지 exports의 import 조건이 esm으로 보내 준다.
+import coreURL from '@ffmpeg/core?url'
+import wasmURL from '@ffmpeg/core/wasm?url'
 import { MAX_DURATION_SEC } from './videoFocus'
 
 /** 확장자를 유지한다. 컨테이너를 바꾸면 스트림 복사가 깨질 수 있다. */
