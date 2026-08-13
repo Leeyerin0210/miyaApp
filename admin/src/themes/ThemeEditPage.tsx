@@ -15,6 +15,7 @@ import { db } from '../firebase'
 import { deleteStorageFileIfUnused } from '../storageCleanup'
 import { ImageUploader } from '../components/ImageUploader'
 import { VideoUploader } from '../components/VideoUploader'
+import { VideoFocusModal } from '../components/VideoFocusModal'
 import { ColorPickerField } from '../components/ColorPickerField'
 import { useToast } from '../components/Toast'
 import { ThemePreview } from './ThemePreview'
@@ -39,6 +40,9 @@ interface VideoDoc {
   name: string
   videoUrl: string
   durationSec: number
+  /** 화면에 채울 때 가운데에 둘 지점. 없으면 가운데로 읽는다. */
+  focusX?: number
+  focusY?: number
 }
 
 export function ThemeEditPage() {
@@ -49,6 +53,7 @@ export function ThemeEditPage() {
   const [theme, setTheme] = useState<Omit<ThemeDoc, 'id'>>(EMPTY_THEME)
   const [voices, setVoices] = useState<VoiceDoc[]>([])
   const [videos, setVideos] = useState<VideoDoc[]>([])
+  const [focusEditing, setFocusEditing] = useState<VideoDoc | null>(null)
   const [newVideoName, setNewVideoName] = useState('')
   const [newVoiceName, setNewVoiceName] = useState('')
   const [newCode, setNewCode] = useState('')
@@ -153,6 +158,8 @@ export function ThemeEditPage() {
       name: newVideoName.trim(),
       videoUrl: '',
       durationSec: 0,
+      focusX: 0.5,
+      focusY: 0.5,
     })
     setNewVideoName('')
     await refreshVideos()
@@ -166,6 +173,21 @@ export function ThemeEditPage() {
       prev.map((v) => (v.id === videoId ? { ...v, videoUrl: url, durationSec } : v)),
     )
     showToast('영상을 올렸습니다')
+  }
+
+  /**
+   * 초점을 문서에 쓴다.
+   *
+   * 앱은 영상을 받을 때 이 값을 기기에 복사해 두고, 알람이 울릴 때 거기서
+   * 읽는다. 이미 받아 둔 기기에는 앱이 목록을 볼 때 반영된다.
+   */
+  async function handleSaveFocus(videoId: string, focus: { x: number; y: number }) {
+    await setDoc(doc(db, 'videos', videoId), { focusX: focus.x, focusY: focus.y }, { merge: true })
+    setVideos((prev) =>
+      prev.map((v) => (v.id === videoId ? { ...v, focusX: focus.x, focusY: focus.y } : v)),
+    )
+    setFocusEditing(null)
+    showToast('초점을 저장했습니다')
   }
 
   async function handleDeleteVideo(videoId: string) {
@@ -412,6 +434,13 @@ export function ThemeEditPage() {
                         <span className="mono">{video.durationSec}초</span>
                       </>
                     )}
+                    <button
+                      className="btn btn--sm"
+                      onClick={() => setFocusEditing(video)}
+                      disabled={!video.videoUrl}
+                    >
+                      편집
+                    </button>
                     <VideoUploader
                       storagePath={`videos/${video.id}/source`}
                       currentUrl={video.videoUrl}
@@ -423,6 +452,14 @@ export function ThemeEditPage() {
                   </div>
                 ))}
               </div>
+            )}
+            {focusEditing && (
+              <VideoFocusModal
+                videoUrl={focusEditing.videoUrl}
+                focus={{ x: focusEditing.focusX ?? 0.5, y: focusEditing.focusY ?? 0.5 }}
+                onSave={(focus) => handleSaveFocus(focusEditing.id, focus)}
+                onCancel={() => setFocusEditing(null)}
+              />
             )}
             <div className="inline-form" style={{ marginTop: 12 }}>
               <input
