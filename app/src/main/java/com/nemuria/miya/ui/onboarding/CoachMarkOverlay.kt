@@ -1,4 +1,4 @@
-package com.nemuria.miya.ui.onboarding
+﻿package com.nemuria.miya.ui.onboarding
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 /** 말풍선(헤드라인 + 서브카피 + 버튼 로우)이 렌더링되기 위해 화면에서 최소한으로 확보해야 하는 세로 공간. */
@@ -128,5 +129,42 @@ fun CoachMarkOverlay(
                 }
             }
         }
+    }
+}
+
+// =================================================================
+// 프리뷰
+//
+// targetBounds는 실제 화면에서 측정한 값이 들어온다. 프리뷰에서는 임의의
+// 사각형을 넣어 말풍선이 어디에 붙는지만 본다.
+// =================================================================
+
+@Preview(showBackground = true, name = "코치마크 — 대상 있음", widthDp = 360, heightDp = 720)
+@Composable
+private fun CoachMarkOverlayPreview() {
+    MiyaTheme {
+        CoachMarkOverlay(
+            targetBounds = Rect(60f, 400f, 300f, 520f),
+            headline = "여기서 알람을 만들어요",
+            subcopy = "미야의 목소리로 아침을 시작할 수 있어요",
+            primaryButtonText = "알겠어요",
+            onPrimaryClick = {},
+            onSkip = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "코치마크 — 대상 없음", widthDp = 360, heightDp = 720)
+@Composable
+private fun CoachMarkOverlayNoTargetPreview() {
+    MiyaTheme {
+        CoachMarkOverlay(
+            targetBounds = null,
+            headline = "미야 앱에 오신 걸 환영해요",
+            subcopy = "먼저 둘러볼까요?",
+            primaryButtonText = "시작하기",
+            onPrimaryClick = {},
+            onSkip = {},
+        )
     }
 }

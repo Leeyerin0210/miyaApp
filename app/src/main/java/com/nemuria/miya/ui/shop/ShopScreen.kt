@@ -1,4 +1,4 @@
-package com.nemuria.miya.ui.shop
+﻿package com.nemuria.miya.ui.shop
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -32,9 +32,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.ThemeKind
+import com.nemuria.miya.domain.model.ThemeUnlockMethod
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.TopBarGap
+import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.toColor
 
@@ -699,5 +701,111 @@ fun VoiceAssetRow(
                 }
             }
         }
+    }
+}
+
+// =================================================================
+// 프리뷰 — 화면 자체는 hiltViewModel을 받아 조각만 본다.
+// =================================================================
+
+private val previewShopTheme = Theme(
+    id = "t1",
+    name = "봄바람 스킨",
+    primaryHex = "#C5A059",
+    isUnlocked = true,
+)
+
+private val previewLockedPack = Theme(
+    id = "t2",
+    name = "잠긴 보이스팩",
+    unlockMethod = ThemeUnlockMethod.CODE,
+    kind = ThemeKind.VOICE_PACK,
+)
+
+private val previewShopVoices = listOf(
+    VoiceAsset(id = "v1", themeId = "t1", name = "상냥한 아침", audioUrl = ""),
+    VoiceAsset(id = "v2", themeId = "t1", name = "발랄한 인사", audioUrl = ""),
+)
+
+@Preview(showBackground = true, name = "테마 카드")
+@Composable
+private fun ShopThemeCardPreview() {
+    MiyaTheme {
+        Row {
+            ShopThemeCard(theme = previewShopTheme, onClick = {})
+            ShopThemeCard(theme = previewLockedPack, onClick = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "보이스팩 한 줄")
+@Composable
+private fun VoicePackRowPreview() {
+    MiyaTheme {
+        Column {
+            VoicePackRow(
+                pack = previewShopTheme,
+                voiceCount = 4,
+                isBuffering = false,
+                isPlaying = false,
+                onClick = {},
+                onUnlock = {},
+                onPlay = {},
+            )
+            VoicePackRow(
+                pack = previewLockedPack,
+                voiceCount = 2,
+                isBuffering = false,
+                isPlaying = false,
+                onClick = {},
+                onUnlock = {},
+                onPlay = null,
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "목소리 한 줄")
+@Composable
+private fun VoiceAssetRowPreview() {
+    MiyaTheme {
+        Column {
+            VoiceAssetRow(
+                asset = previewShopVoices[0],
+                isBuffering = false,
+                isPlaying = true,
+                canCreateAlarm = true,
+                onPlayClick = {},
+                onCreateAlarmClick = {},
+            )
+            VoiceAssetRow(
+                asset = previewShopVoices[1],
+                isBuffering = true,
+                isPlaying = false,
+                canCreateAlarm = false,
+                onPlayClick = {},
+                onCreateAlarmClick = {},
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "테마 상세", heightDp = 640)
+@Composable
+private fun ThemeDetailSheetContentPreview() {
+    MiyaTheme {
+        ThemeDetailSheetContent(
+            theme = previewShopTheme,
+            voiceAssets = previewShopVoices,
+            playingAssetId = null,
+            isBuffering = false,
+            isPlaying = false,
+            appliedThemeId = "t0",
+            unlockError = null,
+            onUnlock = {},
+            onApply = {},
+            onPlayVoice = { _, _ -> },
+            onCreateAlarmWithVoice = {},
+        )
     }
 }

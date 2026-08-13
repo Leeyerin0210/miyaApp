@@ -429,3 +429,71 @@ fun HomeContentPreview() {
         )
     }
 }
+
+// =================================================================
+// 조각 프리뷰 — 화면 전체는 위의 HomeContentPreview로 본다.
+// =================================================================
+
+private val previewBroadcast = NextBroadcastUi(
+    dayText = "오늘",
+    timeText = "오후 8:00",
+    title = "팰월드",
+)
+
+@Preview(showBackground = true, name = "홈 상단바")
+@Composable
+private fun HomeTopBarPreview() {
+    MiyaTheme { HomeTopBar(onBellClick = {}, onSettingsClick = {}) }
+}
+
+@Preview(showBackground = true, name = "함께한 날")
+@Composable
+private fun DaysCounterPreview() {
+    MiyaTheme {
+        DaysCounter(daysSinceMeeting = 658, meetingStartText = "2024.10.25부터 함께했어요")
+    }
+}
+
+@Preview(showBackground = true, name = "다음 방송 — 알림 켜짐")
+@Composable
+private fun NextBroadcastCardPreview() {
+    MiyaTheme {
+        NextBroadcastCard(
+            nextBroadcast = previewBroadcast,
+            alarmEnabled = true,
+            onToggleAlarm = {},
+            onClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "다음 방송 — 예정 없음")
+@Composable
+private fun NextBroadcastCardEmptyPreview() {
+    MiyaTheme {
+        NextBroadcastCard(
+            nextBroadcast = null,
+            alarmEnabled = false,
+            onToggleAlarm = {},
+            onClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "D-DAY 카드")
+@Composable
+private fun DDayCardPreview() {
+    MiyaTheme {
+        Row {
+            DDayCard(
+                dday = HomeDDayUi(
+                    emoji = "🎉",
+                    title = "미야의 1주년 기념일!",
+                    dateText = "2026.09.06 (일)",
+                    daysLeft = 24,
+                    imageUrl = null,
+                ),
+            )
+        }
+    }
+}

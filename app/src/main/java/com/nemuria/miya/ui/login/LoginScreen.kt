@@ -233,3 +233,29 @@ fun LoginScreenPreview() {
         )
     }
 }
+
+@Preview(showBackground = true, name = "로그인 — 진행 중")
+@Composable
+private fun LoginScreenLoadingPreview() {
+    MiyaTheme {
+        LoginScreenContent(
+            uiState = LoginState.Loading,
+            mainImageUrl = null,
+            onGoogleSignInClick = {},
+            onEmailSignInClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "로그인 — 오류")
+@Composable
+private fun LoginScreenErrorPreview() {
+    MiyaTheme {
+        LoginScreenContent(
+            uiState = LoginState.Error("로그인에 실패했습니다."),
+            mainImageUrl = null,
+            onGoogleSignInClick = {},
+            onEmailSignInClick = {},
+        )
+    }
+}

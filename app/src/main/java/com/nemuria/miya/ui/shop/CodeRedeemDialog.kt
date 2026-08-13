@@ -1,4 +1,4 @@
-package com.nemuria.miya.ui.shop
+﻿package com.nemuria.miya.ui.shop
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,5 +75,57 @@ fun CodeRedeemDialog(
                 }
             }
         }
+    }
+}
+
+// =================================================================
+// 프리뷰
+// =================================================================
+
+@Preview(showBackground = true, name = "코드 입력")
+@Composable
+private fun CodeRedeemDialogPreview() {
+    MiyaTheme {
+        CodeRedeemDialog(
+            codeInput = "MIYA2026",
+            error = null,
+            redeeming = false,
+            successThemeName = null,
+            onInputChange = {},
+            onSubmit = {},
+            onDismiss = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "코드 — 오류")
+@Composable
+private fun CodeRedeemDialogErrorPreview() {
+    MiyaTheme {
+        CodeRedeemDialog(
+            codeInput = "WRONG",
+            error = "코드를 찾을 수 없습니다.",
+            redeeming = false,
+            successThemeName = null,
+            onInputChange = {},
+            onSubmit = {},
+            onDismiss = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "코드 — 성공")
+@Composable
+private fun CodeRedeemDialogSuccessPreview() {
+    MiyaTheme {
+        CodeRedeemDialog(
+            codeInput = "MIYA2026",
+            error = null,
+            redeeming = false,
+            successThemeName = "테스트 테마",
+            onInputChange = {},
+            onSubmit = {},
+            onDismiss = {},
+        )
     }
 }

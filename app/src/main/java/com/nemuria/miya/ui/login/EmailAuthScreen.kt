@@ -328,3 +328,48 @@ fun EmailAuthScreenPreview() {
         )
     }
 }
+
+@Preview(showBackground = true, name = "이메일 — 진행 중")
+@Composable
+private fun EmailAuthLoadingPreview() {
+    MiyaTheme {
+        EmailAuthContent(
+            uiState = EmailAuthState.Loading,
+            onBack = {},
+            onSignIn = { _, _ -> },
+            onSignUp = { _, _ -> },
+            onSendPasswordReset = {},
+            onModeChanged = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "이메일 — 오류")
+@Composable
+private fun EmailAuthErrorPreview() {
+    MiyaTheme {
+        EmailAuthContent(
+            uiState = EmailAuthState.Error("비밀번호가 올바르지 않습니다."),
+            onBack = {},
+            onSignIn = { _, _ -> },
+            onSignUp = { _, _ -> },
+            onSendPasswordReset = {},
+            onModeChanged = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "이메일 — 재설정 메일 보냄")
+@Composable
+private fun EmailAuthResetSentPreview() {
+    MiyaTheme {
+        EmailAuthContent(
+            uiState = EmailAuthState.PasswordResetSent,
+            onBack = {},
+            onSignIn = { _, _ -> },
+            onSignUp = { _, _ -> },
+            onSendPasswordReset = {},
+            onModeChanged = {},
+        )
+    }
+}
