@@ -267,16 +267,29 @@ class AlarmActivity : ComponentActivity() {
     }
 }
 
-/** 알람을 끄는 버튼보다 약하게 보이도록 테두리만 있는 버튼으로 둔다. */
+/**
+ * 다시 울림 버튼.
+ *
+ * 배경을 불투명하게 채운다. 예전에는 [OutlinedButton]이라 배경이 비어 있었는데,
+ * 이 버튼은 영상 알람에서 **영상 위에 그대로 얹힌다.** 밝거나 금색 계열 프레임이
+ * 지나가면 금색 글자가 배경에 묻혀 읽히지 않았다.
+ *
+ * 같은 버튼을 영상 없는 알람 화면도 쓰므로 두 배경에서 모두 읽혀야 한다.
+ * surface 색으로 채우면 영상 위에서는 대비가 보장되고, 단색 배경 위에서는
+ * 살짝 떠 보이는 정도라 [Button]으로 채운 "알람 끄기"보다 여전히 뒤에 선다.
+ */
 @Composable
 private fun SnoozeButton(remaining: Int, onClick: () -> Unit) {
-    OutlinedButton(
+    Button(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .height(64.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MiyaTheme.colors.primary),
-        border = BorderStroke(1.dp, MiyaTheme.colors.primary.copy(alpha = 0.6f)),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MiyaTheme.colors.surface,
+            contentColor = MiyaTheme.colors.primary,
+        ),
+        border = BorderStroke(1.dp, MiyaTheme.colors.primary.copy(alpha = 0.35f)),
         shape = MaterialTheme.shapes.large,
     ) {
         Text("다시 울림 (${remaining}번 남음)", fontSize = 18.sp, fontWeight = FontWeight.Bold)

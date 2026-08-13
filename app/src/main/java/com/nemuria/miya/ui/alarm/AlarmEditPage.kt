@@ -477,7 +477,11 @@ fun AlarmEditPage(
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 88.dp),
+                    // 아래에 떠 있는 저장 버튼만큼 자리를 비운다. 버튼은 56dp에
+                    // 위아래 16dp씩, 거기에 내비게이션 바까지 얹혀 있다. 88dp만
+                    // 비워 두면 그 내비게이션 바 높이만큼 마지막 카드가 가려진다.
+                    .padding(bottom = 88.dp)
+                    .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 SoftCard {
