@@ -95,29 +95,42 @@ export function VideoUploader({ storagePath, currentUrl, onUploaded }: VideoUplo
       return
     }
 
-    // 자를 필요가 없으면 WASM을 부르지 않는다. 짧은 영상만 올릴 때는 받지 않는다.
-    if (!needsTrim(meta.durationSec)) {
-      await upload(file, meta.durationSec)
+    // 길이가 넘으면 어디부터 남길지 먼저 묻는다.
+    if (needsTrim(meta.durationSec)) {
+      setPending({ file, meta })
       return
     }
-    setPending({ file, meta })
+
+    // 길이는 괜찮은데 용량만 넘는 경우. 잘라 낼 것은 없고 줄이기만 하면 된다.
+    // 용량 초과는 길이와 별개의 문제라, 짧은 영상도 여기서 구제되어야 한다.
+    if (file.size > MAX_BYTES) {
+      await processAndUpload(file, meta, 0)
+      return
+    }
+
+    // 둘 다 상한 안이면 WASM을 부르지 않는다.
+    await upload(file, meta.durationSec)
   }
 
-  async function handleTrimConfirm(startSec: number) {
-    const target = pending
-    setPending(null)
-    if (!target) return
-
+  /**
+   * 상한 안으로 들여보낸 뒤 올린다.
+   *
+   * [startSec]은 길이를 넘겨 잘라야 할 때만 의미가 있다. 용량만 넘는 경우에는
+   * 0으로 부르고, 그러면 자르기 단계를 건너뛴다.
+   */
+  async function processAndUpload(file: File, meta: VideoMeta, startSec: number) {
+    const cutting = needsTrim(meta.durationSec)
     setUploading(true)
-    setBusyLabel('자르는 중')
+    setBusyLabel(cutting ? '자르는 중' : '준비하는 중')
     try {
-      // 여기서 처음 가져온다. 짧은 영상만 올리는 동안에는 ffmpeg을 받지 않는다.
+      // 여기서 처음 가져온다. 상한 안에 드는 영상만 올리는 동안에는 받지 않는다.
       const { trimVideo } = await import('../videoTrim')
-      const trimmed = await trimVideo(target.file, {
+      const result = await trimVideo(file, {
         startSec,
+        needsCut: cutting,
         maxBytes: MAX_BYTES,
-        videoWidth: target.meta.width,
-        videoHeight: target.meta.height,
+        videoWidth: meta.width,
+        videoHeight: meta.height,
         onProgress: ({ stage, ratio }) => {
           // 복사는 금방 끝나지만 재인코딩은 몇 분이 걸릴 수 있다. 그동안
           // 멈춘 것처럼 보이지 않도록 단계와 진행률을 함께 보여 준다.
@@ -127,13 +140,20 @@ export function VideoUploader({ storagePath, currentUrl, onUploaded }: VideoUplo
         },
       })
       setBusyLabel('올리는 중')
-      await upload(trimmed, MAX_DURATION_SEC)
+      await upload(result, Math.min(meta.durationSec, MAX_DURATION_SEC))
     } catch {
-      setError('영상을 자르지 못했습니다. 다른 파일로 시도해 주세요.')
+      setError('영상을 처리하지 못했습니다. 다른 파일로 시도해 주세요.')
     } finally {
       setUploading(false)
       setBusyLabel(null)
     }
+  }
+
+  async function handleTrimConfirm(startSec: number) {
+    const target = pending
+    setPending(null)
+    if (!target) return
+    await processAndUpload(target.file, target.meta, startSec)
   }
 
   return (

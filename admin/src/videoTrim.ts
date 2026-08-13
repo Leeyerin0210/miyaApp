@@ -1,19 +1,19 @@
 /**
- * 30초를 넘는 알람 영상을 잘라 낸다. 필요하면 용량까지 줄인다.
+ * 알람 영상을 상한 안으로 들여보낸다 — 길이는 30초, 용량은 20MB.
  *
- * 앱은 재생 시 파일 전체를 메모리에서 복호화하므로 용량이 곧 RAM이다(20MB).
- * 그래서 긴 영상은 시작 지점만 기록하고 넘기는 것으로는 부족하다 — 파일 자체를
- * 줄여야 길이와 용량이 함께 풀린다.
+ * 앱은 재생 시 파일 전체를 메모리에서 복호화하므로 용량이 곧 RAM이다. 길이와
+ * 용량은 별개의 문제라 각각 걸릴 수 있고, 둘 다 걸릴 수도 있다.
  *
- * 두 단계로 한다.
- *
- *   1. 스트림 복사로 30초를 떼어 낸다. 화질이 그대로고 WASM에서도 빠르다.
- *   2. 그래도 상한을 넘으면 재인코딩해 줄인다. 복사는 길이만 줄이고 데이터
+ *   1. 길이가 넘으면([needsCut]) 스트림 복사로 30초를 떼어 낸다. 화질이
+ *      그대로고 WASM에서도 빠르다. 여기서 용량까지 들어오면 끝난다.
+ *   2. 그래도 용량이 넘으면 재인코딩해 줄인다. 복사는 길이만 줄이고 데이터
  *      밀도는 그대로라, 비트레이트가 높은 원본은 30초여도 상한을 넘는다.
  *
+ * 길이는 괜찮고 용량만 넘는 영상은 1단계 없이 2단계로 바로 간다.
+ *
  * 2단계는 단일 스레드 WASM에서 도는 x264라 30초에 1~3분이 걸릴 수 있다.
- * 그래서 [onProgress]로 진행 상황을 알린다. 대부분의 영상은 1단계에서 끝나므로
- * 이 비용은 실제로 필요한 경우에만 든다.
+ * 그래서 [onProgress]로 진행 상황을 알린다. 대부분의 영상은 2단계까지 오지
+ * 않으므로 이 비용은 실제로 필요한 경우에만 든다.
  *
  * 코어 WASM이 30MB가 넘는다. 짧은 영상 하나 올릴 때도 받게 두면 안 되므로 이
  * 모듈 전체를 호출자가 동적으로 가져오고(VideoUploader), WASM 자체는 load()
@@ -47,6 +47,14 @@ export interface TrimProgress {
 
 export interface TrimOptions {
   startSec: number
+  /**
+   * 길이를 줄여야 하는가.
+   *
+   * false면 복사 단계를 건너뛰고 바로 인코딩한다. 길이가 이미 상한 안이면
+   * 복사해 봐야 같은 파일이 하나 더 생길 뿐이고, 45MB짜리를 WASM 힙에 두 벌
+   * 올리는 셈이라 메모리만 위험해진다.
+   */
+  needsCut: boolean
   /** 이 크기를 넘으면 재인코딩으로 넘어간다. */
   maxBytes: number
   /** 재인코딩 목표 해상도 계산용. 모르면 0으로 넘긴다. */
@@ -78,10 +86,10 @@ function toBytes(data: unknown): Uint8Array<ArrayBuffer> {
 }
 
 export async function trimVideo(file: File, options: TrimOptions): Promise<File> {
-  const { startSec, maxBytes, videoWidth, videoHeight, onProgress } = options
+  const { startSec, needsCut, maxBytes, videoWidth, videoHeight, onProgress } = options
   const ffmpeg = new FFmpeg()
 
-  let stage: TrimProgress['stage'] = 'copy'
+  let stage: TrimProgress['stage'] = needsCut ? 'copy' : 'encode'
   ffmpeg.on('progress', ({ progress }) => {
     onProgress?.({ stage, ratio: Math.min(1, Math.max(0, progress)) })
   })
@@ -97,33 +105,37 @@ export async function trimVideo(file: File, options: TrimOptions): Promise<File>
   try {
     await ffmpeg.writeFile(input, await fetchFile(file))
 
-    // 1단계 — 길이만 줄인다.
-    await ffmpeg.exec([
-      // -ss를 -i 앞에 두어 입력 단계에서 빠르게 탐색한다.
-      '-ss', String(startSec),
-      '-i', input,
-      '-t', String(MAX_DURATION_SEC),
-      '-c', 'copy',
-      // 잘라낸 앞부분 때문에 타임스탬프가 음수로 시작하면 재생이 어긋난다.
-      '-avoid_negative_ts', 'make_zero',
-      copied,
-    ])
+    // 1단계 — 길이만 줄인다. 길이가 이미 상한 안이면 건너뛴다.
+    let source = input
+    if (needsCut) {
+      await ffmpeg.exec([
+        // -ss를 -i 앞에 두어 입력 단계에서 빠르게 탐색한다.
+        '-ss', String(startSec),
+        '-i', input,
+        '-t', String(MAX_DURATION_SEC),
+        '-c', 'copy',
+        // 잘라낸 앞부분 때문에 타임스탬프가 음수로 시작하면 재생이 어긋난다.
+        '-avoid_negative_ts', 'make_zero',
+        copied,
+      ])
 
-    const copiedBytes = toBytes(await ffmpeg.readFile(copied))
-    if (copiedBytes.byteLength <= maxBytes) {
-      return new File([copiedBytes], file.name, {
-        type: file.type || `video/${ext}`,
-      })
+      const copiedBytes = toBytes(await ffmpeg.readFile(copied))
+      if (copiedBytes.byteLength <= maxBytes) {
+        return new File([copiedBytes], file.name, {
+          type: file.type || `video/${ext}`,
+        })
+      }
+      // 잘라 둔 30초를 입력으로 삼는다. 원본보다 디코딩할 분량이 적어 빠르다.
+      source = copied
     }
 
-    // 2단계 — 용량을 줄인다. 원본이 아니라 잘라 둔 30초를 입력으로 삼는다.
-    // 디코딩할 분량이 그만큼 적어 더 빨리 끝난다.
+    // 2단계 — 용량을 줄인다.
     stage = 'encode'
     onProgress?.({ stage, ratio: 0 })
 
     const { width, height } = encodeSize(videoWidth, videoHeight)
     await ffmpeg.exec([
-      '-i', copied,
+      '-i', source,
       '-vf', `scale=${width}:${height}`,
       '-c:v', 'libx264',
       '-preset', PRESET,
