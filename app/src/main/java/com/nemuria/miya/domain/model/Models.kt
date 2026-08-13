@@ -115,6 +115,9 @@ data class VideoAsset(
     val name: String,
     val videoUrl: String,
     val durationSec: Int,
+    /** 화면에 채울 때 가운데에 둘 지점. 영상 크기 기준 0~1 비율. */
+    val focusX: Float = 0.5f,
+    val focusY: Float = 0.5f,
     val isDownloaded: Boolean = false,
 )
 

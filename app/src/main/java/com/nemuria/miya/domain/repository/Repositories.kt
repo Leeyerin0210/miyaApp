@@ -7,6 +7,7 @@ import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.StreamSchedule
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.VideoAsset
+import com.nemuria.miya.domain.model.VideoPlayback
 import com.nemuria.miya.domain.model.VoiceAsset
 import kotlinx.coroutines.flow.Flow
 
@@ -109,4 +110,12 @@ interface VideoRepository {
 
     /** 재생용 복호화 바이트. 없거나 상한 초과면 null. */
     suspend fun getVideoBytes(videoId: String): ByteArray?
+
+    /**
+     * 재생에 필요한 값을 기기에서 읽는다.
+     *
+     * 알람 시점에는 네트워크가 없다고 봐야 하므로 Firestore를 보지 않는다.
+     * 적어 둔 것이 없으면 가운데로 떨어진다.
+     */
+    suspend fun getVideoPlayback(videoId: String): VideoPlayback
 }

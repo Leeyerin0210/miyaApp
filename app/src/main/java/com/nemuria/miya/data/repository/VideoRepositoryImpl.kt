@@ -7,6 +7,9 @@ import com.google.firebase.storage.FirebaseStorage
 import com.nemuria.miya.di.ApplicationScope
 import com.nemuria.miya.domain.model.VideoAlarmLimits
 import com.nemuria.miya.domain.model.VideoAsset
+import com.nemuria.miya.domain.model.VideoPlayback
+import com.nemuria.miya.domain.model.formatPlaybackMeta
+import com.nemuria.miya.domain.model.parsePlaybackMeta
 import com.nemuria.miya.domain.repository.VideoRepository
 import com.nemuria.miya.util.MediaEncryptionUtil
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -20,6 +23,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -45,6 +49,18 @@ class VideoRepositoryImpl @Inject constructor(
     private val videoDir: File
         get() = File(context.filesDir, "videos").also { it.mkdirs() }
 
+    /** 초점을 적어 두는 파일. `.enc`와 수명이 같다 — 함께 쓰고 함께 지운다. */
+    private fun metaFile(videoId: String) = File(videoDir, "$videoId.meta")
+
+    /** 초점을 파일 옆에 적어 둔다. 실패해도 재생을 막지 않는다 — 가운데로 떨어질 뿐이다. */
+    private fun writeMeta(video: VideoAsset) {
+        runCatching {
+            metaFile(video.id).writeText(
+                formatPlaybackMeta(VideoPlayback(video.focusX, video.focusY)),
+            )
+        }
+    }
+
     /**
      * 읽을 수 있는 테마의 영상.
      *
@@ -61,6 +77,12 @@ class VideoRepositoryImpl @Inject constructor(
                     chunkForWhereIn(themeIds).map { chunk -> videosForThemes(chunk) },
                 ) { chunks -> chunks.toList().flatten() }
             }
+        }.onEach { videos ->
+            // 미야가 초점을 고쳐도 이미 받아 둔 기기에는 옛 값이 남는다. 목록을
+            // 보는 김에 맞춰 둔다 — 이미 도는 구독이라 조회가 늘지 않는다.
+            withContext(Dispatchers.IO) {
+                videos.filter { it.isDownloaded }.forEach { writeMeta(it) }
+            }
         }.shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     /** whereIn 한도(30개) 안으로 나눠진 테마 묶음 하나를 관찰한다. */
@@ -76,6 +98,8 @@ class VideoRepositoryImpl @Inject constructor(
                         name = doc.getString("name") ?: "",
                         videoUrl = doc.getString("videoUrl") ?: "",
                         durationSec = (doc.getLong("durationSec") ?: 0L).toInt(),
+                        focusX = (doc.getDouble("focusX") ?: 0.5).toFloat(),
+                        focusY = (doc.getDouble("focusY") ?: 0.5).toFloat(),
                         isDownloaded = File(videoDir, "${doc.id}.enc").exists(),
                     )
                 }
@@ -99,7 +123,11 @@ class VideoRepositoryImpl @Inject constructor(
     override suspend fun downloadAndStoreVideo(video: VideoAsset): Result<Unit> =
         withContext(Dispatchers.IO) {
             val encryptedFile = File(videoDir, "${video.id}.enc")
-            if (encryptedFile.exists()) return@withContext Result.success(Unit)
+            if (encryptedFile.exists()) {
+                // 파일은 그대로여도 초점은 그사이 바뀌었을 수 있다.
+                writeMeta(video)
+                return@withContext Result.success(Unit)
+            }
 
             if (!VideoAlarmLimits.isDurationAllowed(video.durationSec)) {
                 return@withContext Result.failure(
@@ -119,13 +147,16 @@ class VideoRepositoryImpl @Inject constructor(
                 // 다운로드가 끝나야 실제 크기를 알 수 있다. 상한을 넘으면 남기지 않는다.
                 if (!VideoAlarmLimits.isSizeAllowed(encryptedFile.length())) {
                     encryptedFile.delete()
+                    metaFile(video.id).delete()
                     return@withContext Result.failure(
                         IllegalArgumentException("영상이 너무 큽니다 (최대 20MB)."),
                     )
                 }
+                writeMeta(video)
                 Result.success(Unit)
             } catch (e: Exception) {
                 encryptedFile.delete()
+                metaFile(video.id).delete()
                 Result.failure(e)
             }
         }
@@ -140,4 +171,9 @@ class VideoRepositoryImpl @Inject constructor(
         if (!VideoAlarmLimits.isSizeAllowed(encryptedFile.length())) return@withContext null
         runCatching { encryptionUtil.decryptToByteArray(encryptedFile) }.getOrNull()
     }
+
+    override suspend fun getVideoPlayback(videoId: String): VideoPlayback =
+        withContext(Dispatchers.IO) {
+            parsePlaybackMeta(runCatching { metaFile(videoId).readText() }.getOrNull())
+        }
 }
