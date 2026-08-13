@@ -7,6 +7,19 @@ import { VideoTrimModal } from './VideoTrimModal'
 
 export const MAX_BYTES = 20 * 1024 * 1024
 
+/**
+ * 브라우저에서 줄여 볼 수 있는 원본의 상한.
+ *
+ * ffmpeg.wasm은 파일을 JS 메모리에 한 벌, WASM 힙에 또 한 벌 올리고 거기에
+ * 디코딩 버퍼까지 얹는다. WASM32는 주소 공간이 4GB뿐이라 큰 원본은 워커가
+ * 죽거나 탭이 통째로 멈춘다. 시도했다가 뻗느니 먼저 거절하고 무엇을 해야
+ * 하는지 알려 주는 편이 낫다.
+ *
+ * 이 숫자는 아직 실측하지 않은 보수적인 어림값이다. 실제 한계를 재고 나서
+ * 조정할 것.
+ */
+const MAX_INPUT_BYTES = 200 * 1024 * 1024
+
 interface VideoUploaderProps {
   storagePath: string
   currentUrl?: string
@@ -92,6 +105,17 @@ export function VideoUploader({ storagePath, currentUrl, onUploaded }: VideoUplo
       meta = await readMeta(file)
     } catch (err) {
       setError(err instanceof Error ? err.message : '영상 정보를 읽지 못했습니다.')
+      return
+    }
+
+    // 줄여 볼 엄두도 못 낼 크기는 먼저 돌려보낸다.
+    if (file.size > MAX_INPUT_BYTES) {
+      const mb = (file.size / 1024 / 1024).toFixed(0)
+      const capMb = MAX_INPUT_BYTES / 1024 / 1024
+      setError(
+        `영상이 ${mb}MB로 너무 큽니다. 브라우저에서 줄일 수 있는 한계(${capMb}MB)를 넘습니다. ` +
+          '편집 앱에서 30초 이내로 잘라 다시 올려 주세요.',
+      )
       return
     }
 
