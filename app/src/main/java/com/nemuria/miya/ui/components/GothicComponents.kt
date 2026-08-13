@@ -62,6 +62,10 @@ fun HeirText(
         modifier = modifier,
         style = style, // MiyaTheme에서 결정된 typography를 그대로 따름
         color = color,
+        // 받아 놓고 넘기지 않아 조용히 무시되던 자리다. GhanaText는 넘기고
+        // 있었으므로, 같은 인자를 준 두 컴포넌트가 서로 다르게 보였다.
+        fontSize = fontSize,
+        fontWeight = fontWeight,
     )
 }
 

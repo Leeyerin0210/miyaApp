@@ -43,10 +43,12 @@ fun MiyaTheme(
         onPrimary = animateColorAsState(targetColors.onPrimary, tween(600), label = "onPrimary").value,
     )
 
-    val typography = when (fontType) {
-        MiyaFontType.GOTHIC -> GhanaTypography
-        MiyaFontType.DEFAULT -> PretendardTypography
-    }
+    // 글꼴은 하나로 통일한다. 테마가 fontType을 실어 보내도 보지 않는다 —
+    // 테마마다 글꼴이 갈리면 같은 앱인데 화면마다 인상이 달라진다.
+    //
+    // 되돌리려면 아래 한 줄을 fontType 분기로 바꾸면 된다. 값은 Firestore와
+    // ThemeManager에 그대로 흐르고 있어서 배선을 다시 깔 필요가 없다.
+    val typography = GhanaTypography
 
     val colorScheme = if (isDark) {
         darkColorScheme(
