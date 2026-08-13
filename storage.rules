@@ -39,14 +39,42 @@ service firebase.storage {
         (isUnlocked(themeId) || isFreeTheme(themeId) || isAdmin());
     }
 
-    // 목소리·영상은 경로에 themeId가 없다(`voices/{voiceId}/audio.mp3`).
-    // 문서를 한 번 더 짚어 소속 테마를 얻는다.
-    function themeIdOfVoice(voiceId) {
-      return firestore.get(/databases/(default)/documents/voices/$(voiceId)).data.themeId;
+    // Storage 규칙은 Firestore를 **두 번까지만** 짚을 수 있다. 세 번째 조회는
+    // 값을 보기도 전에 거부로 떨어진다. 에뮬레이터는 이 한도를 재현하지 않아
+    // 테스트는 전부 통과하므로, 여기서 조회 수를 세는 일은 사람이 해야 한다.
+    // (2026-08-06 실측: themes 2회 → 200, videos 3회 → 403)
+    //
+    // 목소리·영상은 경로에 themeId가 없어(`voices/{voiceId}/audio.mp3`) 문서를
+    // 한 번 짚어야 하는데, 거기서 얻은 themeId로 테마 문서까지 보면 세 번이 된다.
+    // 그래서 개방 방식을 에셋 문서에도 복사해 두고 테마 문서는 짚지 않는다.
+    // 복사본은 어드민이 에셋을 만들 때 넣고, 테마의 unlockMethod가 바뀌면
+    // 그 테마의 에셋도 함께 갱신한다(admin/src/themes/ThemeEditPage.tsx).
+    function voiceDoc(voiceId) {
+      return firestore.get(/databases/(default)/documents/voices/$(voiceId)).data;
     }
 
-    function themeIdOfVideo(videoId) {
-      return firestore.get(/databases/(default)/documents/videos/$(videoId)).data.themeId;
+    function videoDoc(videoId) {
+      return firestore.get(/databases/(default)/documents/videos/$(videoId)).data;
+    }
+
+    // 읽어 온 문서를 **인자로** 넘긴다. 함수를 다시 부르면 조회가 한 번 더 들어가
+    // 한도를 넘긴다. 무료 에셋은 조회 1회, 개방형은 2회에서 끝난다.
+    //
+    // 무료인지는 `== 'free'`로 묻는다. `!= 'code'`로 물으면 필드가 없는 문서가
+    // 전부 통과한다. unlockMethod는 'free' 아니면 'code' 둘뿐이다
+    // (admin/src/themes/types.ts).
+    //
+    // 다만 필드가 없는 문서에서 어느 쪽으로 실패하는지는 보장하지 않는다 —
+    // 에뮬레이터는 세 가지 표현식 모두에서 열어 준다. 그래서 순서가 규칙의
+    // 일부다: **백필(scripts/backfill-asset-unlock-method.mjs)을 끝낸 뒤에**
+    // 이 규칙을 올려야 한다. 필드 없는 문서를 남긴 채 올리면 잠긴 에셋이
+    // 로그인한 누구에게나 열릴 수 있다.
+    //
+    // 관리자 확인은 세 번째 조회라 개방하지 않은 잠긴 에셋에서는 한도에 걸린다.
+    // 관리자도 열려면 커스텀 클레임으로 옮겨 조회 없이 판정해야 한다.
+    function canReadAsset(data) {
+      return request.auth != null &&
+        (data.unlockMethod == 'free' || isUnlocked(data.themeId) || isAdmin());
     }
 
     // 테마 메인 이미지. 경로에 themeId가 있어 문서를 짚을 필요가 없다.
@@ -57,12 +85,12 @@ service firebase.storage {
     }
 
     match /voices/{voiceId}/{file=**} {
-      allow read: if canReadTheme(themeIdOfVoice(voiceId));
+      allow read: if canReadAsset(voiceDoc(voiceId));
       allow write: if isAdmin();
     }
 
     match /videos/{videoId}/{file=**} {
-      allow read: if canReadTheme(themeIdOfVideo(videoId));
+      allow read: if canReadAsset(videoDoc(videoId));
       allow write: if isAdmin();
     }
 

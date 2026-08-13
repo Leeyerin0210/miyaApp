@@ -59,6 +59,42 @@ Firestore 문서는 손대지 않아도 된다. 문서에 남은 옛 URL의 `?to
 
 ---
 
+## 에셋 문서에 unlockMethod 채우기 (`backfill-asset-unlock-method.mjs`)
+
+`voices`·`videos` 문서에 소속 테마의 `unlockMethod`를 복사한다.
+
+Storage 규칙은 Firestore를 **두 번까지만** 짚을 수 있다. 에셋 파일을 판정하려면
+에셋 문서를 한 번 봐야 하는데, 거기서 얻은 `themeId`로 테마 문서까지 보면 세 번이
+되어 값을 보기도 전에 거부된다. 그래서 개방 방식을 에셋 문서에도 둔다.
+
+```
+node backfill-asset-unlock-method.mjs --dry-run
+node backfill-asset-unlock-method.mjs
+```
+
+**백필을 먼저 끝낸 뒤에 `firebase deploy --only storage`를 한다.** 필드가 없는
+문서를 남긴 채 규칙만 올리면 잠긴 에셋이 열릴 수 있다. 새 에셋은 어드민이 만들 때
+값을 넣고, 테마의 `unlockMethod`를 바꾸면 그 테마의 에셋도 함께 갱신된다
+(`admin/src/themes/ThemeEditPage.tsx`).
+
+---
+
+## 규칙 점검 (`inspect-deployed-rules.mjs`, `probe-storage-read.mjs`)
+
+둘 다 읽기 전용이다. 에뮬레이터 테스트가 통과하는데 실물에서 막힐 때 쓴다.
+
+```
+node inspect-deployed-rules.mjs   # 배포된 규칙 vs 저장소 파일
+node probe-storage-read.mjs [uid] # 실제 유저 토큰으로 경로별 허용 여부
+```
+
+`probe-storage-read.mjs`는 존재하지 않는 경로도 친다. Storage는 규칙을 먼저 보고
+허용이면 404, 거부면 403을 주므로 파일 없이도 판정만 떼어 볼 수 있다.
+**규칙을 배포한 뒤에는 이걸로 실물을 확인할 것** — 에뮬레이터는 조회 한도를
+재현하지 않아 테스트가 다 통과해도 실물에서 막힐 수 있다.
+
+---
+
 ## 스케줄표 이미지 에셋 추출 (`extract-schedule-assets.mjs`)
 
 관리자 웹의 "스케줄표 이미지" 탭(`admin/src/schedule-image/`)이 합성에 쓰는 배경·카드
