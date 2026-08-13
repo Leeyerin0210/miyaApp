@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -166,33 +167,44 @@ fun HomeContent(
                 },
         )
 
-        // 3. D-DAY 섹션
-        if (uiState.ddays.isNotEmpty()) {
-            SoftSectionHeader(
-                title = "D-DAY",
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // 제목 줄 수가 다르면 카드 높이가 어긋나 한쪽만 짧게 보인다.
-                    // 둘 중 더 높은 쪽에 맞춰 나란히 세운다.
-                    .height(IntrinsicSize.Min)
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                uiState.ddays.take(2).forEach { dday ->
-                    DDayCard(
-                        dday = dday,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                }
+        // 3. 기념일 한 장 + 공지 한 장
+        //
+        // 오른쪽은 공지가 고정으로 차지한다. 조건부로 나타났다 사라지면 유저가
+        // 공지를 어디서 보는지 헷갈린다. 그 대가로 기념일은 하나만 보인다.
+        //
+        // 섹션 제목(D-DAY)은 없앴다. 두 카드가 서로 다른 것을 말하고, 각자
+        // 자기가 무엇인지 안에 적고 있다.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                // 제목 줄 수가 다르면 카드 높이가 어긋나 한쪽만 짧게 보인다.
+                // 둘 중 더 높은 쪽에 맞춰 나란히 세운다.
+                .height(IntrinsicSize.Min)
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            val dday = uiState.ddays.firstOrNull()
+            if (dday != null) {
+                DDayCard(
+                    dday = dday,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            } else {
+                // 기념일이 없어도 공지는 오른쪽 절반에 머물러야 한다.
+                Spacer(modifier = Modifier.weight(1f))
             }
-            Spacer(modifier = Modifier.height(16.dp))
+
+            NoticeCard(
+                notice = uiState.latestNotice,
+                onClick = { onNavigate("notice") },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
         }
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
@@ -411,6 +423,83 @@ private fun DDayCard(
     }
 }
 
+/**
+ * 공지 입구. [DDayCard]와 나란히 서므로 뼈대를 그대로 물려받는다.
+ *
+ * 제목의 줄 수를 두 줄로 고정하는 것이 중요하다. 한 줄인 카드와 두 줄인 카드가
+ * 나란히 서면 그 아래 날짜와 마지막 줄의 높이가 서로 어긋나 보인다.
+ *
+ * [notice]가 null이면 아직 올라온 공지가 없다는 뜻이다. 자리는 고정이라 비울
+ * 수 없으므로 안내 문구를 두고 눌리지 않게 한다.
+ */
+@Composable
+private fun NoticeCard(
+    notice: HomeNoticeUi?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiyaTheme.colors
+    SoftCard(
+        modifier = modifier,
+        contentPadding = 16.dp,
+        onClick = if (notice != null) onClick else null,
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Text(text = "📢", fontSize = 14.sp)
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(
+                text = notice?.title ?: "아직 공지가 없어요",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (notice != null) colors.ink else colors.inkMuted,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                // DDayCard와 같은 이유다 — 한국어 기본 줄바꿈은 글자 단위여서
+                // 제목이 어절 가운데서 갈라진다. Phrase가 어절 경계에서만 끊는다.
+                //
+                // style에 새 TextStyle을 넘기면 LocalTextStyle을 병합하지 않고
+                // 통째로 갈아치워, 테마가 깔아 둔 글꼴까지 날아간다. 반드시
+                // 현재 스타일에서 복사한다.
+                style = LocalTextStyle.current.copy(
+                    lineBreak = LineBreak(
+                        strategy = LineBreak.Strategy.Simple,
+                        strictness = LineBreak.Strictness.Normal,
+                        wordBreak = LineBreak.WordBreak.Phrase,
+                    ),
+                    localeList = LocaleList("ko-KR"),
+                ),
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = notice?.dateText ?: " ",
+            fontSize = 12.sp,
+            color = colors.inkMuted,
+            maxLines = 1,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        if (notice != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "보러가기",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 fun HomeContentPreview() {
@@ -477,6 +566,62 @@ private fun NextBroadcastCardEmptyPreview() {
             onToggleAlarm = {},
             onClick = {},
         )
+    }
+}
+
+@Preview(showBackground = true, name = "기념일 + 공지 나란히")
+@Composable
+private fun DDayAndNoticeCardPreview() {
+    // 두 카드가 나란히 설 때 높이가 어긋나지 않는지 보는 자리다. 제목 줄 수가
+    // 서로 다른 경우를 일부러 넣었다.
+    MiyaTheme {
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Min).padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            DDayCard(
+                dday = HomeDDayUi(
+                    emoji = "🎉",
+                    title = "미야의 1주년 기념일!",
+                    dateText = "2026.09.06 (일)",
+                    daysLeft = 24,
+                    imageUrl = null,
+                ),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+            NoticeCard(
+                notice = HomeNoticeUi(title = "업데이트 안내", dateText = "2026.08.13"),
+                onClick = {},
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "공지 카드 — 공지 없음")
+@Composable
+private fun NoticeCardEmptyPreview() {
+    MiyaTheme {
+        Row(modifier = Modifier.padding(12.dp)) {
+            NoticeCard(notice = null, onClick = {}, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "공지 카드 — 긴 제목")
+@Composable
+private fun NoticeCardLongTitlePreview() {
+    MiyaTheme {
+        Row(modifier = Modifier.padding(12.dp)) {
+            NoticeCard(
+                notice = HomeNoticeUi(
+                    title = "제목이 아주 길면 두 줄까지 보이고 그보다 길면 줄임표로 끝난다",
+                    dateText = "2026.08.13",
+                ),
+                onClick = {},
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

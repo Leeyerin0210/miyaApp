@@ -159,6 +159,12 @@ class MainActivity : ComponentActivity() {
                                     ScheduleScreen(onBack = { currentScreen = "home" })
                                 }
 
+                                "notice" -> {
+                                    com.nemuria.miya.ui.notice.NoticeScreen(
+                                        onBack = { currentScreen = "home" },
+                                    )
+                                }
+
                                 "login" -> {
                                     com.nemuria.miya.ui.login.LoginScreen(
                                         themeManager = themeManager,

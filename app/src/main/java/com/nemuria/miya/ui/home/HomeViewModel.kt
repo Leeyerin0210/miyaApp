@@ -6,7 +6,9 @@ import com.nemuria.miya.domain.model.DDay
 import com.nemuria.miya.domain.model.StreamSchedule
 import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
 import com.nemuria.miya.domain.repository.DDayRepository
+import com.nemuria.miya.domain.repository.NoticeRepository
 import com.nemuria.miya.domain.repository.ScheduleRepository
+import com.nemuria.miya.ui.notice.formatNoticeDate
 import com.nemuria.miya.ui.theme.ThemeManager
 import com.nemuria.miya.util.BroadcastAlarmScheduler
 import com.nemuria.miya.util.DDayCalculator
@@ -38,6 +40,12 @@ data class HomeDDayUi(
     val imageUrl: String?,
 )
 
+/** 홈 카드가 쓰는 것만. 본문은 공지 화면에서 읽는다. */
+data class HomeNoticeUi(
+    val title: String,
+    val dateText: String,
+)
+
 data class HomeUiState(
     val mainImageUrl: String? = null,
     val daysSinceMeeting: Long = 0,
@@ -45,6 +53,8 @@ data class HomeUiState(
     val nextBroadcast: NextBroadcastUi? = null,
     val broadcastAlarmEnabled: Boolean = false,
     val ddays: List<HomeDDayUi> = emptyList(),
+    /** 가장 위에 오는 공지. 하나도 없으면 null. */
+    val latestNotice: HomeNoticeUi? = null,
 )
 
 @HiltViewModel
@@ -55,6 +65,7 @@ class HomeViewModel @Inject constructor(
     private val broadcastSettingsRepository: BroadcastSettingsRepository,
     private val broadcastAlarmScheduler: BroadcastAlarmScheduler,
     private val ddayRepository: DDayRepository,
+    private val noticeRepository: NoticeRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -82,6 +93,22 @@ class HomeViewModel @Inject constructor(
             ddayRepository.getDDays().collectLatest { ddays ->
                 val now = dateTimeProvider.nowLocalDate()
                 _uiState.update { it.copy(ddays = ddays.mapNotNull { d -> d.toUi(now) }) }
+            }
+        }
+
+        // 홈 카드에 걸 공지. 저장소가 이미 고정 먼저·최신순으로 정렬해 준다.
+        viewModelScope.launch {
+            noticeRepository.getNotices().collectLatest { notices ->
+                _uiState.update { state ->
+                    state.copy(
+                        latestNotice = notices.firstOrNull()?.let { notice ->
+                            HomeNoticeUi(
+                                title = notice.title,
+                                dateText = formatNoticeDate(notice.createdAt),
+                            )
+                        },
+                    )
+                }
             }
         }
 

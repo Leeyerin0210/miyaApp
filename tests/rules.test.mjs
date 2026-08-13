@@ -34,6 +34,8 @@ const CODE = "SECRET123";
 const ALICE = "alice";
 /** 숨김 테마를 개방한 유저 */
 const BOB = "bob";
+/** admins 컬렉션에 문서가 있는 유저 */
+const ADMIN = "admin_uid";
 
 let testEnv;
 
@@ -66,6 +68,12 @@ before(async () => {
     await setDoc(doc(db, "rateLimits", ALICE), { failures: [] });
     // BOB만 숨김 테마를 개방한 상태로 둔다.
     await setDoc(doc(db, "users", BOB, "unlocks", HIDDEN_THEME), { via: "code" });
+    await setDoc(doc(db, "admins", ADMIN), { grantedAt: 0 });
+    await setDoc(doc(db, "notices", "n1"), {
+      title: "업데이트 안내",
+      body: "본문",
+      pinned: false,
+    });
   });
 });
 
@@ -76,6 +84,7 @@ after(async () => {
 const anon = () => testEnv.unauthenticatedContext().firestore();
 const alice = () => testEnv.authenticatedContext(ALICE).firestore();
 const bob = () => testEnv.authenticatedContext(BOB).firestore();
+const adminUser = () => testEnv.authenticatedContext(ADMIN).firestore();
 
 describe("themes 은폐", () => {
   it("1. 비인증이 전체 목록을 조회하면 거부된다", async () => {
@@ -206,5 +215,26 @@ describe("rateLimits 차단", () => {
   it("10. 일반 유저는 자기 카운터조차 볼 수 없다", async () => {
     await assertFails(getDoc(doc(alice(), "rateLimits", ALICE)));
     await assertFails(setDoc(doc(alice(), "rateLimits", ALICE), { failures: [] }));
+  });
+});
+
+describe("공지", () => {
+  it("11. 비인증도 공지를 읽을 수 있다", async () => {
+    // 홈은 로그인 뒤에만 그려지지만, 규칙에서까지 로그인을 요구할 이유는 없다.
+    // ddays·schedules와 같은 취급이다.
+    await assertSucceeds(getDoc(doc(anon(), "notices", "n1")));
+    await assertSucceeds(getDocs(collection(anon(), "notices")));
+  });
+
+  it("12. 일반 유저는 공지를 쓸 수 없다", async () => {
+    await assertFails(setDoc(doc(alice(), "notices", "n2"), { title: "가짜" }));
+    await assertFails(updateDoc(doc(alice(), "notices", "n1"), { title: "고침" }));
+    await assertFails(deleteDoc(doc(alice(), "notices", "n1")));
+  });
+
+  it("13. 관리자는 공지를 쓸 수 있다", async () => {
+    await assertSucceeds(
+      setDoc(doc(adminUser(), "notices", "n_admin"), { title: "관리자 공지", body: "" }),
+    );
   });
 });

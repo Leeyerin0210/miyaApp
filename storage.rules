@@ -101,6 +101,12 @@ service firebase.storage {
       allow write: if isAdmin();
     }
 
+    // 공지 이미지도 같다 — firestore.rules의 notices도 공개이고, 로그인만 요구한다.
+    match /notices/{noticeId}/{file=**} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
     // 위에 걸리지 않은 경로는 모두 막는다. 새 기능이 규칙을 잊고 올라가면
     // 열린 채로 나가는 것이 아니라 동작하지 않는 쪽으로 실패해야 한다.
     match /{allPaths=**} {
