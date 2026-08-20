@@ -36,3 +36,7 @@ tests/package-lock.json
 # IDE 로컬 상태
 .idea/claudeCodeTabState.xml
 tests/*.log
+
+# Claude Code 로컬 세션 상태와 워크트리 (수백 MB)
+.claude/
+.kotlin/
