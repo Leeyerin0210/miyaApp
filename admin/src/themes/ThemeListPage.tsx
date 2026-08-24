@@ -2,7 +2,31 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore'
 import { db } from '../firebase'
+import { useStorageObjectUrl } from '../components/useStorageObjectUrl'
 import type { ThemeDoc } from './types'
+
+/**
+ * 카드 표지.
+ *
+ * 목록이 그리는 테마 수만큼 훅이 필요하므로 컴포넌트로 뺀다 — map 안에서는
+ * 훅을 부를 수 없다.
+ *
+ * `is-empty`는 이미지가 **설정됐는지**로 가른다. 받아 오는 중이거나 실패한
+ * 것을 "이미지 없음"으로 적으면 사실이 아닌 말이 된다.
+ */
+function ThemeCardArt({ theme }: { theme: ThemeDoc }) {
+  const objectUrl = useStorageObjectUrl(theme.mainImage)
+
+  return (
+    <div
+      className={`theme-card-art${theme.mainImage ? '' : ' is-empty'}`}
+      style={objectUrl ? { backgroundImage: `url(${objectUrl})` } : undefined}
+    >
+      {!theme.mainImage && '이미지 없음'}
+      {theme.isDefault && <span className="tag tag--solid">기본</span>}
+    </div>
+  )
+}
 
 export function ThemeListPage() {
   const [themes, setThemes] = useState<ThemeDoc[]>([])
@@ -39,13 +63,7 @@ export function ThemeListPage() {
         <div className="theme-grid">
           {themes.map((theme) => (
             <Link key={theme.id} to={`/themes/${theme.id}`} className="theme-card">
-              <div
-                className={`theme-card-art${theme.mainImage ? '' : ' is-empty'}`}
-                style={theme.mainImage ? { backgroundImage: `url(${theme.mainImage})` } : undefined}
-              >
-                {!theme.mainImage && '이미지 없음'}
-                {theme.isDefault && <span className="tag tag--solid">기본</span>}
-              </div>
+              <ThemeCardArt theme={theme} />
               <div className="theme-card-seam">
                 <span style={{ background: theme.primaryLight }} />
                 <span style={{ background: theme.primaryDark }} />

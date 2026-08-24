@@ -1,0 +1,13 @@
+[
+  {
+    "origin": [
+      "https://miya-admin.web.app",
+      "https://miya-admin.firebaseapp.com",
+      "http://localhost:5173",
+      "http://localhost:5174"
+    ],
+    "method": ["GET", "HEAD", "PUT", "POST", "DELETE"],
+    "responseHeader": ["Content-Type", "Content-Length", "Content-Range", "Authorization"],
+    "maxAgeSeconds": 3600
+  }
+]
