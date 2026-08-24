@@ -132,3 +132,33 @@ fun MiyaBottomNavigationBarPreview() {
         )
     }
 }
+
+@Preview(showBackground = true, name = "바텀바 — 탭별")
+@Composable
+private fun MiyaBottomNavigationBarTabsPreview() {
+    MiyaTheme {
+        Column {
+            MiyaBottomNavigationBar(currentScreen = "alarm", onNavigate = {})
+            MiyaBottomNavigationBar(currentScreen = "schedule", onNavigate = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "바텀바 한 칸")
+@Composable
+private fun MiyaBottomNavItemPreview() {
+    MiyaTheme {
+        Row(modifier = Modifier.padding(12.dp)) {
+            MiyaBottomNavItem(
+                tab = NavTab(key = "home", label = "홈", icon = Icons.Default.Home),
+                isSelected = true,
+                onClick = {},
+            )
+            MiyaBottomNavItem(
+                tab = NavTab(key = "alarm", label = "알람", icon = Icons.Default.MusicNote),
+                isSelected = false,
+                onClick = {},
+            )
+        }
+    }
+}

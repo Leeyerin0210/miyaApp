@@ -10,6 +10,7 @@ const NAV = [
   // 이 화면은 자기 컬렉션이 없다. 스케줄을 읽어 이미지를 만들 뿐이라 셀 것이 없다.
   { to: '/schedule-image', label: '스케줄표 이미지' },
   { to: '/ddays', label: 'D-Day', collection: 'ddays' },
+  { to: '/notices', label: '공지', collection: 'notices' },
 ] as const satisfies readonly { to: string; label: string; collection?: string }[]
 
 export function NavBar() {

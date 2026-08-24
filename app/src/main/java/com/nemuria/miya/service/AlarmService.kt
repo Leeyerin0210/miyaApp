@@ -1,5 +1,6 @@
 package com.nemuria.miya.service
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -74,6 +75,14 @@ class AlarmService : Service() {
 
     companion object {
         const val CHANNEL_ID = "alarm_channel"
+
+        /**
+         * 서비스가 알람 화면을 직접 띄울 때 쓰는 알림 채널.
+         *
+         * 그 경우 알림이 팝업으로 화면을 가릴 이유가 없다. 채널 설정은 만든 뒤에
+         * 코드로 바꿀 수 없어, 조용한 채널을 따로 둔다.
+         */
+        const val VIDEO_CHANNEL_ID = "alarm_channel_quiet"
         const val NOTIFICATION_ID = 1001
         const val ACTION_STOP_ALARM = "com.nemuria.miya.STOP_ALARM"
         const val EXTRA_ALARM_ID = "ALARM_ID"
@@ -145,7 +154,25 @@ class AlarmService : Service() {
         // 서비스 인스턴스는 재사용된다. 앞선 알람을 끄고 남은 값을 물려받지 않게 한다.
         stopped = false
 
-        startForeground(NOTIFICATION_ID, buildNotification(alarmTitle, alarmId, videoId, snoozeUsed, canSnooze = false))
+        // 영상은 알람 화면의 Surface에서만 재생된다. 그런데 그 화면을 띄우는 길이
+        // 상황에 따라 갈린다.
+        //
+        //   앱이 보이는 중 → 직접 startActivity가 허용된다(BAL_ALLOW_VISIBLE_WINDOW).
+        //                    이때 fullScreenIntent까지 달면 시스템이 영상 위에
+        //                    팝업(헤드업)을 겹쳐 띄운다. 그래서 빼고 직접 띄운다.
+        //   그 밖      → 직접 실행은 막힌다(BAL_BLOCK). 정확 알람의 임시 허용은
+        //                    포그라운드 서비스 시작만 열어 주고 액티비티 실행은
+        //                    열어 주지 않는다. fullScreenIntent가 유일한 길이다.
+        val launchDirectly = !videoId.isNullOrBlank() && hasVisibleActivity()
+
+        startForeground(
+            NOTIFICATION_ID,
+            buildNotification(alarmTitle, alarmId, videoId, snoozeUsed, canSnooze = false, quiet = launchDirectly),
+        )
+
+        if (launchDirectly) {
+            launchAlarmScreen(alarmId, alarmTitle, videoId!!, snoozeUsed)
+        }
 
         // 설정은 DB에 있어 그 자리에서 읽을 수 없다. 포그라운드 승격만 먼저 끝내고
         // 소리·진동은 값을 읽은 뒤에 시작한다. 승격이 늦으면 시스템이 서비스를 죽인다.
@@ -161,7 +188,8 @@ class AlarmService : Service() {
                 val manager = getSystemService(NotificationManager::class.java)
                 manager.notify(
                     NOTIFICATION_ID,
-                    buildNotification(alarmTitle, alarmId, videoId, snoozeUsed, canSnooze = true),
+                    // 갈아 끼울 때 채널이 바뀌면 팝업이 뒤늦게 뜬다. 처음 판단을 따른다.
+                    buildNotification(alarmTitle, alarmId, videoId, snoozeUsed, canSnooze = true, quiet = launchDirectly),
                 )
             }
 
@@ -177,6 +205,48 @@ class AlarmService : Service() {
         }
 
         return START_NOT_STICKY
+    }
+
+    /** 알람 화면을 여는 인텐트. 알림의 fullScreenIntent와 직접 실행이 함께 쓴다. */
+    private fun alarmScreenIntent(
+        alarmId: Int,
+        title: String,
+        videoId: String?,
+        snoozeUsed: Int,
+    ): Intent = Intent(this, AlarmActivity::class.java).apply {
+        putExtra(EXTRA_ALARM_ID, alarmId)
+        putExtra(EXTRA_ALARM_TITLE, title)
+        putExtra(EXTRA_ALARM_VOICE, currentVoiceId)
+        putExtra(EXTRA_ALARM_VIDEO, videoId)
+        putExtra(EXTRA_SNOOZE_COUNT, snoozeUsed)
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    }
+
+    /**
+     * 우리 앱의 화면이 지금 보이고 있는지.
+     *
+     * 보이는 동안에만 백그라운드 액티비티 실행 제한이 풀린다. 포그라운드 서비스로
+     * 승격한 것만으로는 부족하다 — 그때 importance는 FOREGROUND_SERVICE(125)라
+     * 이 검사를 통과하지 못하고, 실제로 화면이 꺼진 상태에서는 startActivity가
+     * BAL_BLOCK으로 조용히 막힌다(예외가 나지 않아 호출만으로는 알 수 없다).
+     */
+    private fun hasVisibleActivity(): Boolean {
+        val state = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(state)
+        return state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
+
+    /**
+     * 알람 화면을 직접 띄운다. 앱이 보이는 중에만 부를 것 — [hasVisibleActivity].
+     *
+     * 막히더라도 예외는 나지 않는다. 화면이 뜨지 않으면 워치독이 알람음으로
+     * 폴백해 알람이 조용히 지나가는 것만은 막는다.
+     */
+    private fun launchAlarmScreen(alarmId: Int, title: String, videoId: String, snoozeUsed: Int) {
+        runCatching { startActivity(alarmScreenIntent(alarmId, title, videoId, snoozeUsed)) }
+            .onFailure { e ->
+                android.util.Log.w("MiyaAlarm", "알람 화면을 직접 띄우지 못했다: ${e.message}")
+            }
     }
 
     /** 알람 소리는 무음 모드와 볼륨 슬라이더를 알람 채널로 따라간다. */
@@ -438,12 +508,18 @@ class AlarmService : Service() {
         mediaPlayer = null
     }
 
+    /**
+     * @param quiet 알람 화면을 서비스가 직접 띄우는 경우. 팝업으로 화면을 가리지
+     *   않도록 조용한 채널에 얹고 fullScreenIntent를 뺀다. 그 밖의 경우에는
+     *   fullScreenIntent가 화면을 띄우는 유일한 수단이라 반드시 남겨야 한다.
+     */
     private fun buildNotification(
         title: String,
         alarmId: Int,
         videoId: String?,
         snoozeUsed: Int,
         canSnooze: Boolean,
+        quiet: Boolean,
     ): Notification {
         val stopIntent = Intent(this, AlarmService::class.java).apply {
             action = ACTION_STOP_ALARM
@@ -455,18 +531,10 @@ class AlarmService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val alarmActivityIntent = Intent(this, AlarmActivity::class.java).apply {
-            putExtra(EXTRA_ALARM_ID, alarmId)
-            putExtra(EXTRA_ALARM_TITLE, title)
-            putExtra(EXTRA_ALARM_VOICE, currentVoiceId)
-            putExtra(EXTRA_ALARM_VIDEO, videoId)
-            putExtra(EXTRA_SNOOZE_COUNT, snoozeUsed)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
         val fullScreenPendingIntent = PendingIntent.getActivity(
             this,
             alarmId + 1000,
-            alarmActivityIntent,
+            alarmScreenIntent(alarmId, title, videoId, snoozeUsed),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -484,7 +552,9 @@ class AlarmService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        // 포그라운드 서비스라 알림 자체는 없앨 수 없다. 조용한 채널에 얹어
+        // 알림 목록에만 남긴다.
+        return NotificationCompat.Builder(this, if (quiet) VIDEO_CHANNEL_ID else CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_alarm_notification)
             .setContentTitle(title.ifEmpty { "알람" })
             .setContentText("알람이 울리고 있습니다")
@@ -492,7 +562,7 @@ class AlarmService : Service() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(fullScreenPendingIntent)
-            .setFullScreenIntent(fullScreenPendingIntent, true)
+            .apply { if (!quiet) setFullScreenIntent(fullScreenPendingIntent, true) }
             .addAction(0, "알람 끄기", stopPendingIntent)
             .apply { if (canSnooze) addAction(0, "다시 울림", snoozePendingIntent) }
             .setAutoCancel(false)
@@ -511,8 +581,27 @@ class AlarmService : Service() {
             setBypassDnd(true)
             enableVibration(false) // 진동은 서비스에서 직접 처리
         }
+
+        // 알람 화면을 직접 띄울 때용. 화면을 가리지 않게 팝업도 소리도 내지 않는다.
+        //   IMPORTANCE_HIGH  → 팝업이 뜬다
+        //   IMPORTANCE_LOW   → 팝업은 없지만 포그라운드 서비스 알림 표시가
+        //                      10초까지 늦춰질 수 있다
+        // 그 사이의 DEFAULT를 쓰고, 알림음만 따로 끈다.
+        val quietChannel = NotificationChannel(
+            VIDEO_CHANNEL_ID,
+            "영상 알람",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = "영상 알람이 울리는 동안 표시되는 알림"
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setBypassDnd(true)
+            setSound(null, null) // 알람 소리는 영상에서 난다
+            enableVibration(false)
+        }
+
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(channel)
+        manager.createNotificationChannel(quietChannel)
     }
 
     override fun onDestroy() {

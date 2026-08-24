@@ -1,4 +1,4 @@
-package com.nemuria.miya.ui.permission
+﻿package com.nemuria.miya.ui.permission
 
 import android.content.Intent
 import android.net.Uri
@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 /**
@@ -227,6 +228,35 @@ private fun PermissionRow(
                     color = colors.onPrimary,
                 )
             }
+        }
+    }
+}
+
+// =================================================================
+// 프리뷰
+//
+// 실제 권한 상태는 기기에서 읽으므로 게이트 자체는 레이아웃만 본다.
+// =================================================================
+
+@Preview(showBackground = true, name = "권한 줄")
+@Composable
+private fun PermissionRowPreview() {
+    MiyaTheme {
+        Column {
+            PermissionRow(
+                icon = Icons.Default.Notifications,
+                title = "알림 권한",
+                description = "알람이 울릴 때 화면에 띄우려면 필요해요",
+                granted = false,
+                onGrant = {},
+            )
+            PermissionRow(
+                icon = Icons.Default.Notifications,
+                title = "정확한 알람",
+                description = "정해진 시각에 정확히 울리려면 필요해요",
+                granted = true,
+                onGrant = {},
+            )
         }
     }
 }

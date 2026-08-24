@@ -157,11 +157,11 @@ Firestore `themes/{id}`에서 내려오는 것은 **`primaryLight`(라이트 모
 
 | 대상 | 명령 |
 |---|---|
-| 앱 단위 테스트 (104개) | `./gradlew :app:testDebugUnitTest` |
+| 앱 단위 테스트 (123개) | `./gradlew :app:testDebugUnitTest` |
 | 앱 빌드 | `./gradlew :app:assembleDebug` |
-| 보안 규칙 (38개 — Firestore 22 + Storage 16, 에뮬레이터) | `cd tests && npm test` — Java 필요, `tests/README.md` 참고 |
+| 보안 규칙 (41개 — Firestore 25 + Storage 16, 에뮬레이터) | `cd tests && npm test` — Java 필요, `tests/README.md` 참고 |
 | Cloud Function (8개) | `cd functions && npm test` |
-| 관리자 웹 | `cd admin && npm run build && npm run lint` |
+| 관리자 웹 (테스트 114개) | `cd admin && npm run build && npm test && npm run lint` |
 
 계측 테스트(androidTest)는 프로젝트 생성 시 딸려온 `ExampleInstrumentedTest` 스텁 하나뿐이다.
 

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -123,4 +124,30 @@ fun TopBarPreview() {
         onBack = {},
         onSetting = {},
     )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF111111, name = "상단바 — 하위 화면")
+@Composable
+private fun TopBarSubScreenPreview() {
+    TopBar(
+        currentScreen = "settings",
+        title = "설정",
+        onBack = {},
+        onSetting = {},
+    )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF111111, name = "아이콘 버튼")
+@Composable
+private fun GothicIconButtonPreview() {
+    MiyaTheme {
+        Row(modifier = Modifier.padding(12.dp)) {
+            GothicIconButton(
+                icon = Icons.Default.Settings,
+                contentDescription = "설정",
+                onClick = {},
+                tint = MiyaTheme.colors.primary,
+            )
+        }
+    }
 }

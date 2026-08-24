@@ -1,4 +1,4 @@
-package com.nemuria.miya.ui.settings
+﻿package com.nemuria.miya.ui.settings
 
 import android.content.Context
 import android.content.Intent
@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.TopBarGap
 import com.nemuria.miya.ui.permission.readAlarmPermissionState
+import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 /**
@@ -175,4 +176,16 @@ private fun Context.startActivitySafely(intent: Intent) {
     runCatching { startActivity(withFlag) }.onFailure {
         runCatching { startActivity(appDetailsIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
+}
+
+// =================================================================
+// 프리뷰
+//
+// 실제 권한 상태는 기기에서 읽으므로, 프리뷰는 레이아웃 확인용이다.
+// =================================================================
+
+@Preview(showBackground = true, name = "권한 설정", heightDp = 640)
+@Composable
+private fun PermissionSettingsScreenPreview() {
+    MiyaTheme { PermissionSettingsScreen(onBack = {}) }
 }

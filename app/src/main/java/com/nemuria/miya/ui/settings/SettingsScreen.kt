@@ -1,4 +1,4 @@
-package com.nemuria.miya.ui.settings
+﻿package com.nemuria.miya.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.TopBarGap
+import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 private data class SettingsEntry(
@@ -105,4 +106,14 @@ fun SettingsScreen(onOpen: (SettingsRoute) -> Unit) {
         // 하단 탭에 마지막 줄이 가리지 않게 띄운다.
         item { Spacer(Modifier.height(120.dp)) }
     }
+}
+
+// =================================================================
+// 프리뷰
+// =================================================================
+
+@Preview(showBackground = true, name = "설정 목록", heightDp = 640)
+@Composable
+private fun SettingsScreenPreview() {
+    MiyaTheme { SettingsScreen(onOpen = {}) }
 }

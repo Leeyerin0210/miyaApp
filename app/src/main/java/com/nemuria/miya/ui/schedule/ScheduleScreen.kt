@@ -841,3 +841,111 @@ private fun ScheduleContentPreview() {
         )
     }
 }
+
+// =================================================================
+// 조각 프리뷰 — 화면 전체는 위의 ScheduleContentPreview로 본다.
+// =================================================================
+
+private val previewToday: LocalDate = LocalDate.of(2026, 8, 13)
+
+private val previewSchedule = StreamSchedule(
+    id = "s1",
+    date = previewToday,
+    startTime = LocalTime.of(20, 0),
+    title = "팰월드 같이 해요",
+    description = "오랜만에 팰월드!",
+    category = "게임",
+)
+
+@Preview(showBackground = true, name = "주간 스트립")
+@Composable
+private fun WeekStripPreview() {
+    MiyaTheme {
+        WeekStrip(
+            weekDays = (0..6).map { previewToday.minusDays(3).plusDays(it.toLong()) },
+            selectedDate = previewToday,
+            scheduleDates = setOf(previewToday, previewToday.plusDays(2)),
+            onPrevWeek = {},
+            onNextWeek = {},
+            onDateSelect = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "월간 달력", heightDp = 420)
+@Composable
+private fun MonthCalendarPreview() {
+    MiyaTheme {
+        MonthCalendar(
+            monthDays = (0..34).map { YearMonth.from(previewToday).atDay(1).minusDays(3).plusDays(it.toLong()) },
+            currentMonth = YearMonth.from(previewToday),
+            selectedDate = previewToday,
+            scheduleDates = setOf(previewToday, previewToday.plusDays(5)),
+            onPrevMonth = {},
+            onNextMonth = {},
+            onDateSelect = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "선택한 날짜 머리글")
+@Composable
+private fun SelectedDateHeaderPreview() {
+    MiyaTheme {
+        Column {
+            SelectedDateHeader(selectedDate = previewToday, scheduleCount = 2)
+            SelectedDateHeader(selectedDate = previewToday, scheduleCount = 0)
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "일정 한 줄")
+@Composable
+private fun ScheduleItemPreview() {
+    MiyaTheme {
+        Column {
+            ScheduleItem(schedule = previewSchedule)
+            ScheduleItem(schedule = previewSchedule.copy(startTime = null, category = null, description = null))
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "다가오는 일정")
+@Composable
+private fun UpcomingItemPreview() {
+    MiyaTheme { UpcomingItem(schedule = previewSchedule.copy(date = previewToday.plusDays(3))) }
+}
+
+@Preview(showBackground = true, name = "휴방 줄")
+@Composable
+private fun HiatusLinePreview() {
+    MiyaTheme {
+        Column {
+            HiatusLine(schedule = null)
+            HiatusLine(schedule = previewSchedule.copy(title = "휴방", startTime = null))
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "분류 태그")
+@Composable
+private fun CategoryTagPreview() {
+    MiyaTheme {
+        Row {
+            CategoryTag(category = "게임")
+            CategoryTag(category = "저챗")
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "불러오는 중", heightDp = 480)
+@Composable
+private fun ScheduleSkeletonPreview() {
+    MiyaTheme { ScheduleSkeleton() }
+}
+
+@Preview(showBackground = true, name = "일정 없음", heightDp = 480)
+@Composable
+private fun ScheduleContentEmptyPreview() {
+    MiyaTheme { ScheduleContent(schedules = emptyList()) }
+}

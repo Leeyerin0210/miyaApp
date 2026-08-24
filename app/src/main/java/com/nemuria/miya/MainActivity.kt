@@ -27,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -44,6 +46,7 @@ import com.nemuria.miya.ui.schedule.ScheduleScreen
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.ThemeManager
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -54,10 +57,25 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var appSettingsRepository: com.nemuria.miya.domain.repository.AppSettingsRepository
 
+    @Inject
+    lateinit var videoRepository: com.nemuria.miya.domain.repository.VideoRepository
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // 미야가 고친 영상 초점을 앱을 열 때마다 기기에 맞춘다.
+        //
+        // 목록 흐름이 초점을 맞춰 주지만 그 목록을 읽는 화면은 알람 편집의 영상
+        // 탭 하나뿐이라, 그 화면을 지나지 않으면 옛 초점으로 계속 울렸다.
+        // STARTED마다 도는 이유는 앱이 뜬 채로 두었다 돌아오는 경우 때문이다 —
+        // onCreate만으로는 그때 다시 돌지 않는다.
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                videoRepository.syncDownloadedFocus()
+            }
+        }
         setContent {
             val primaryLightHex by themeManager.currentPrimaryLightHex.collectAsState()
             val primaryDarkHex by themeManager.currentPrimaryDarkHex.collectAsState()
@@ -157,6 +175,12 @@ class MainActivity : ComponentActivity() {
 
                                 "schedule" -> {
                                     ScheduleScreen(onBack = { currentScreen = "home" })
+                                }
+
+                                "notice" -> {
+                                    com.nemuria.miya.ui.notice.NoticeScreen(
+                                        onBack = { currentScreen = "home" },
+                                    )
                                 }
 
                                 "login" -> {

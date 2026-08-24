@@ -24,8 +24,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.nemuria.miya.R
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import com.nemuria.miya.domain.model.DEFAULT_PLAYBACK
 import com.nemuria.miya.domain.model.SnoozePolicy
 import com.nemuria.miya.domain.repository.AppSettingsRepository
 import com.nemuria.miya.domain.repository.VideoRepository
@@ -107,6 +114,7 @@ class AlarmActivity : ComponentActivity() {
                 }
                 // null이 아니면 영상 재생 준비 완료, 아니면 기존 알람 화면.
                 var videoBytes by remember { mutableStateOf<ByteArray?>(null) }
+                var videoPlayback by remember { mutableStateOf(DEFAULT_PLAYBACK) }
                 var videoRejected by remember { mutableStateOf(false) }
 
                 LaunchedEffect(videoId) {
@@ -121,111 +129,33 @@ class AlarmActivity : ComponentActivity() {
                         videoRejected = true
                         notifyService(AlarmService.ACTION_VIDEO_FAILED)
                     } else {
+                        // 문서가 아니라 기기에서 읽는다. 여기는 네트워크가 없다고 봐야 한다.
+                        videoPlayback = videoRepository.getVideoPlayback(videoId)
                         videoBytes = bytes
                     }
                 }
 
-                val bytes = videoBytes
-                if (bytes != null && !videoRejected) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        AlarmVideoPlayer(
-                            videoBytes = bytes,
-                            onStarted = { notifyService(AlarmService.ACTION_VIDEO_STARTED) },
-                            onFailed = {
-                                videoRejected = true
-                                notifyService(AlarmService.ACTION_VIDEO_FAILED)
-                            },
-                        )
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Bottom,
-                        ) {
-                            if (snoozeRemaining > 0) {
-                                SnoozeButton(
-                                    remaining = snoozeRemaining,
-                                    onClick = { snoozeAlarmAndFinish() },
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                            }
-                            Button(
-                                onClick = { stopAlarmAndFinish() },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(64.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MiyaTheme.colors.primary,
-                                    contentColor = MiyaTheme.colors.onPrimary,
-                                ),
-                                shape = MaterialTheme.shapes.large,
-                            ) {
-                                Text("알람 끄기", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            }
+                AlarmRingingContent(
+                    alarmTitle = alarmTitle,
+                    snoozeRemaining = snoozeRemaining,
+                    onSnooze = { snoozeAlarmAndFinish() },
+                    onStop = { stopAlarmAndFinish() },
+                    background = {
+                        val bytes = videoBytes
+                        if (bytes != null && !videoRejected) {
+                            AlarmVideoPlayer(
+                                videoBytes = bytes,
+                                playback = videoPlayback,
+                                onStarted = { notifyService(AlarmService.ACTION_VIDEO_STARTED) },
+                                onFailed = {
+                                    videoRejected = true
+                                    notifyService(AlarmService.ACTION_VIDEO_FAILED)
+                                },
+                            )
                         }
-                    }
-                    return@MiyaTheme
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MiyaTheme.colors.background)
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = "⏰",
-                        fontSize = 80.sp,
-                    )
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Text(
-                        text = alarmTitle.ifEmpty { "알람" },
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MiyaTheme.colors.primary,
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "알람이 울리고 있습니다",
-                        fontSize = 16.sp,
-                        color = MiyaTheme.colors.ink.copy(alpha = 0.6f),
-                    )
-
-                    Spacer(modifier = Modifier.height(64.dp))
-
-                    if (snoozeRemaining > 0) {
-                        SnoozeButton(
-                            remaining = snoozeRemaining,
-                            onClick = { snoozeAlarmAndFinish() },
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    Button(
-                        onClick = { stopAlarmAndFinish() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MiyaTheme.colors.primary,
-                            contentColor = MiyaTheme.colors.onPrimary,
-                        ),
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        Text(
-                            "알람 끄기",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+                    },
+                    hasBackground = videoBytes != null && !videoRejected,
+                )
             }
         }
     }
@@ -262,18 +192,192 @@ class AlarmActivity : ComponentActivity() {
     }
 }
 
-/** 알람을 끄는 버튼보다 약하게 보이도록 테두리만 있는 버튼으로 둔다. */
+/**
+ * 알람이 울리는 동안 보이는 화면.
+ *
+ * 액티비티에서 떼어 둔 이유는 프리뷰 때문이다. 실제로는 인텐트에서 읽은 값과
+ * 복호화한 영상이 들어오지만, 인자로 받게 해 두면 프리뷰에서 아무 배경이나
+ * 끼워 넣고 볼 수 있다.
+ *
+ * [background]는 영상이 준비됐을 때 뒤에 깔리는 것이다. [hasBackground]가
+ * 참이면 버튼을 아래로 몰고, 거짓이면 배경 대신 시계 아이콘과 문구를 가운데에
+ * 놓는다 — 배경 위에서는 가운데에 두면 그림을 가리기 때문이다.
+ */
+@Composable
+fun AlarmRingingContent(
+    alarmTitle: String,
+    snoozeRemaining: Int,
+    onSnooze: () -> Unit,
+    onStop: () -> Unit,
+    hasBackground: Boolean,
+    modifier: Modifier = Modifier,
+    background: @Composable () -> Unit = {},
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        if (hasBackground) {
+            background()
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (hasBackground) Modifier else Modifier.background(MiyaTheme.colors.background),
+                )
+                .padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = if (hasBackground) Arrangement.Bottom else Arrangement.Center,
+        ) {
+            if (!hasBackground) {
+                Text(text = "⏰", fontSize = 80.sp)
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Text(
+                    text = alarmTitle.ifEmpty { "알람" },
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MiyaTheme.colors.primary,
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "알람이 울리고 있습니다",
+                    fontSize = 16.sp,
+                    color = MiyaTheme.colors.ink.copy(alpha = 0.6f),
+                )
+
+                Spacer(modifier = Modifier.height(64.dp))
+            }
+
+            if (snoozeRemaining > 0) {
+                SnoozeButton(remaining = snoozeRemaining, onClick = onSnooze)
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            Button(
+                onClick = onStop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MiyaTheme.colors.primary,
+                    contentColor = MiyaTheme.colors.onPrimary,
+                ),
+                shape = MaterialTheme.shapes.large,
+            ) {
+                Text("알람 끄기", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/**
+ * 다시 울림 버튼.
+ *
+ * 배경을 불투명하게 채운다. 예전에는 [OutlinedButton]이라 배경이 비어 있었는데,
+ * 이 버튼은 영상 알람에서 **영상 위에 그대로 얹힌다.** 밝거나 금색 계열 프레임이
+ * 지나가면 금색 글자가 배경에 묻혀 읽히지 않았다.
+ *
+ * 같은 버튼을 영상 없는 알람 화면도 쓰므로 두 배경에서 모두 읽혀야 한다.
+ * surface 색으로 채우면 영상 위에서는 대비가 보장되고, 단색 배경 위에서는
+ * 살짝 떠 보이는 정도라 [Button]으로 채운 "알람 끄기"보다 여전히 뒤에 선다.
+ */
 @Composable
 private fun SnoozeButton(remaining: Int, onClick: () -> Unit) {
-    OutlinedButton(
+    Button(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .height(64.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MiyaTheme.colors.primary),
-        border = BorderStroke(1.dp, MiyaTheme.colors.primary.copy(alpha = 0.6f)),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MiyaTheme.colors.surface,
+            contentColor = MiyaTheme.colors.primary,
+        ),
+        border = BorderStroke(1.dp, MiyaTheme.colors.primary.copy(alpha = 0.35f)),
         shape = MaterialTheme.shapes.large,
     ) {
         Text("다시 울림 (${remaining}번 남음)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+// =================================================================
+// 프리뷰
+//
+// 이 버튼은 영상 위에도 얹히므로, 어두운 배경에서도 읽히는지 함께 본다.
+// 알람 화면 전체는 Activity가 인텐트를 읽어 조립하므로 프리뷰가 어렵다.
+// =================================================================
+
+@Preview(showBackground = true, name = "알람 화면 — 영상 없음", widthDp = 360, heightDp = 720)
+@Composable
+private fun AlarmRingingContentPreview() {
+    MiyaTheme {
+        AlarmRingingContent(
+            alarmTitle = "출근",
+            snoozeRemaining = 3,
+            onSnooze = {},
+            onStop = {},
+            hasBackground = false,
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "알람 화면 — 스누즈 소진", widthDp = 360, heightDp = 720)
+@Composable
+private fun AlarmRingingContentNoSnoozePreview() {
+    MiyaTheme {
+        AlarmRingingContent(
+            alarmTitle = "",
+            snoozeRemaining = 0,
+            onSnooze = {},
+            onStop = {},
+            hasBackground = false,
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "알람 화면 — 영상 위", widthDp = 360, heightDp = 720)
+@Composable
+private fun AlarmRingingContentOnVideoPreview() {
+    MiyaTheme {
+        AlarmRingingContent(
+            alarmTitle = "출근",
+            snoozeRemaining = 2,
+            onSnooze = {},
+            onStop = {},
+            hasBackground = true,
+            // 영상은 프리뷰에서 재생되지 않으니 같은 자리에 그림을 깐다.
+            // 버튼이 밝은 그림 위에서도 읽히는지가 여기서 보인다.
+            background = {
+                Image(
+                    painter = painterResource(id = R.drawable.miya_login_default),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "다시 울림 — 밝은 배경")
+@Composable
+private fun SnoozeButtonPreview() {
+    MiyaTheme {
+        Box(modifier = Modifier.background(MiyaTheme.colors.background).padding(20.dp)) {
+            SnoozeButton(remaining = 3, onClick = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "다시 울림 — 영상 위 가정")
+@Composable
+private fun SnoozeButtonOnVideoPreview() {
+    MiyaTheme {
+        // 영상 프레임 대신 밝은 금색 면을 깔아 최악의 대비를 흉내 낸다.
+        Box(modifier = Modifier.background(Color(0xFFE8C88A)).padding(20.dp)) {
+            SnoozeButton(remaining = 1, onClick = {})
+        }
     }
 }

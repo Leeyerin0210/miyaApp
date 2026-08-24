@@ -53,6 +53,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // 공지는 숨김이나 초안이 없다. 쓰면 곧 공개다.
+    match /notices/{noticeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // 코드는 클라이언트가 읽을 수 없다. 문서 ID가 코드 자체여서 read를 열면
     // list 한 번으로 전부 새어 나간다. 개방은 redeemCode 함수만 수행한다.
     match /codes/{code} {
