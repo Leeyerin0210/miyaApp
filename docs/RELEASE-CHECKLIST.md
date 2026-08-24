@@ -81,6 +81,27 @@ cd scripts && npm run revoke-tokens       # 폐기
 
 순서(앱 → 어드민 → 규칙 → 폐기)와 이유는 `scripts/README.md`에 적어 뒀다. 순서를 어기면 옛 버전 앱에서 목소리·이미지가 받아지지 않는다.
 
+### 1-6. Storage 버킷 CORS — 폐기 전에 반드시
+
+**토큰을 폐기하면 어드민은 CORS 없이는 아무 파일도 못 본다.** 토큰이 붙은 URL은
+`<img src>`로 그냥 받아졌지만, 토큰을 없앤 뒤로 어드민은 SDK(`getBlob`)로 받는다.
+그건 XHR이라 **버킷에 CORS 설정이 있어야 한다.** 없으면 브라우저가
+`No 'Access-Control-Allow-Origin' header`로 막고, 화면에는 이미지가 그냥 안 뜬다.
+
+```bash
+gsutil cors set cors.json gs://miya-app-42753.firebasestorage.app
+gsutil cors get gs://miya-app-42753.firebasestorage.app   # 확인
+```
+
+`cors.json`은 저장소 루트에 있다. **오리진 목록에 어드민이 실제로 서비스되는 주소가
+다 들어 있어야 한다** — 커스텀 도메인을 붙이면 여기도 함께 고친다. 로컬 개발
+서버(5173·5174)도 넣어 뒀다.
+
+이 설정은 2026-08-24에 처음 넣었다. 그전까지 버킷에는 CORS가 아예 없었고, 그래서
+`StorageImage`를 도입한 뒤로 어드민의 D-Day·공지 썸네일이 계속 보이지 않았다.
+규칙 테스트와 앱으로만 검증했기 때문에 드러나지 않았다 — **어드민 변경은 브라우저에서
+직접 봐야 한다.**
+
 ---
 
 ## 2. 끝난 것 (검증 방법 포함)

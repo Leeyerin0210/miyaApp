@@ -15,6 +15,7 @@ import { db } from '../firebase'
 import { deleteStorageFileIfUnused } from '../storageCleanup'
 import { ImageUploader } from '../components/ImageUploader'
 import { VideoUploader } from '../components/VideoUploader'
+import { StorageMedia } from '../components/StorageMedia'
 import { ColorPickerField } from '../components/ColorPickerField'
 import { useToast } from '../components/Toast'
 import { ThemePreview } from './ThemePreview'
@@ -390,7 +391,7 @@ export function ThemeEditPage() {
                 {voices.map((voice) => (
                   <div key={voice.id} className="voice-row">
                     <span className="voice-name">{voice.name}</span>
-                    {voice.audioUrl && <audio controls src={voice.audioUrl} />}
+                    <StorageMedia url={voice.audioUrl} kind="audio" />
                     <ImageUploader
                       storagePath={`voices/${voice.id}/audio`}
                       currentUrl={voice.audioUrl}
@@ -436,7 +437,7 @@ export function ThemeEditPage() {
                     <span className="voice-name">{video.name}</span>
                     {video.videoUrl && (
                       <>
-                        <video controls src={video.videoUrl} />
+                        <StorageMedia url={video.videoUrl} kind="video" />
                         <span className="mono">{video.durationSec}초</span>
                       </>
                     )}

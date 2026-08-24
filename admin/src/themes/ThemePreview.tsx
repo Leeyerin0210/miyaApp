@@ -1,3 +1,4 @@
+import { useStorageObjectUrl } from '../components/useStorageObjectUrl'
 import type { ThemeDoc } from './types'
 
 interface ThemePreviewProps {
@@ -67,6 +68,7 @@ function buildColors(primary: string, mode: 'light' | 'dark') {
  * 관리자가 저장 전에 실제 결과를 그대로 볼 수 있어야 한다.
  */
 export function ThemePreview({ theme }: ThemePreviewProps) {
+  const artUrl = useStorageObjectUrl(theme.mainImage)
   const modes = [
     { key: 'light' as const, label: 'LIGHT', primary: theme.primaryLight },
     { key: 'dark' as const, label: 'DARK', primary: theme.primaryDark },
@@ -77,8 +79,10 @@ export function ThemePreview({ theme }: ThemePreviewProps) {
       <div
         className="preview-art"
         style={{
-          backgroundImage: theme.mainImage ? `url(${theme.mainImage})` : undefined,
-          backgroundColor: theme.mainImage ? undefined : theme.primaryLight,
+          backgroundImage: artUrl ? `url(${artUrl})` : undefined,
+          // 받아 오는 중에도 브랜드 색을 깔아 둔다. 빈 자리를 두면 이미지가 없는
+          // 테마처럼 보인다.
+          backgroundColor: artUrl ? undefined : theme.primaryLight,
         }}
       />
       <div className="preview-split">
