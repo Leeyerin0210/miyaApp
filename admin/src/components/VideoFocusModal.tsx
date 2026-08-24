@@ -1,5 +1,6 @@
 import { useRef, useState, type MouseEvent } from 'react'
 import { guideRect, toFocus, type Focus } from '../videoFocus'
+import { useStorageObjectUrl } from './useStorageObjectUrl'
 
 interface VideoFocusModalProps {
   videoUrl: string
@@ -21,6 +22,8 @@ export function VideoFocusModal({ videoUrl, focus, onSave, onCancel }: VideoFocu
   const [current, setCurrent] = useState<Focus>(focus)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const stageRef = useRef<HTMLDivElement>(null)
+  // 목록과 달리 곧바로 받는다 — 초점을 찍으려고 일부러 연 창이라 기다림이 곧 목적이다.
+  const objectUrl = useStorageObjectUrl(videoUrl)
 
   function handleClick(e: MouseEvent<HTMLDivElement>) {
     const box = stageRef.current?.getBoundingClientRect()
@@ -45,15 +48,19 @@ export function VideoFocusModal({ videoUrl, focus, onSave, onCancel }: VideoFocu
           onClick={handleClick}
           style={{ cursor: 'crosshair' }}
         >
-          <video
-            src={videoUrl}
-            muted
-            playsInline
-            onLoadedMetadata={(e) => {
-              const el = e.currentTarget
-              setSize({ width: el.clientWidth, height: el.clientHeight })
-            }}
-          />
+          {objectUrl ? (
+            <video
+              src={objectUrl}
+              muted
+              playsInline
+              onLoadedMetadata={(e) => {
+                const el = e.currentTarget
+                setSize({ width: el.clientWidth, height: el.clientHeight })
+              }}
+            />
+          ) : (
+            <p className="hint">영상을 받는 중…</p>
+          )}
           {size.width > 0 && (
             <>
               <div
