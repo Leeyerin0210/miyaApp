@@ -105,6 +105,14 @@ interface VideoRepository {
     /** 암호화 파일이 기기에 있는지. */
     fun isDownloaded(videoId: String): Boolean
 
+    /**
+     * 이미 받아 둔 영상의 초점을 서버 값에 맞춘다.
+     *
+     * 목록을 읽는 화면(알람 편집의 영상 탭)을 지나지 않아도 초점이 따라오게 하려고
+     * 앱을 열 때 부른다. 받아 둔 영상이 없으면 아무것도 묻지 않는다.
+     */
+    suspend fun syncDownloadedFocus()
+
     /** 영상을 받아 암호화 저장. 알람 저장 시점에 호출한다. */
     suspend fun downloadAndStoreVideo(video: VideoAsset): Result<Unit>
 

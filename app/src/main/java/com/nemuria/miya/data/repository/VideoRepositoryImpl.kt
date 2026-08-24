@@ -1,6 +1,7 @@
 package com.nemuria.miya.data.repository
 
 import android.content.Context
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import com.google.firebase.storage.FirebaseStorage
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -90,21 +92,71 @@ class VideoRepositoryImpl @Inject constructor(
         firestore.collection("videos")
             .whereIn("themeId", themeIds)
             .snapshots()
-            .map { snapshot ->
-                snapshot.documents.map { doc ->
-                    VideoAsset(
-                        id = doc.id,
-                        themeId = doc.getString("themeId") ?: "",
-                        name = doc.getString("name") ?: "",
-                        videoUrl = doc.getString("videoUrl") ?: "",
-                        durationSec = (doc.getLong("durationSec") ?: 0L).toInt(),
-                        focusX = (doc.getDouble("focusX") ?: 0.5).toFloat(),
-                        focusY = (doc.getDouble("focusY") ?: 0.5).toFloat(),
-                        isDownloaded = File(videoDir, "${doc.id}.enc").exists(),
-                    )
-                }
-            }
+            .map { snapshot -> snapshot.documents.map { toVideoAsset(it) } }
             .catch { emit(emptyList()) }
+
+    /**
+     * 문서 하나를 영상으로 읽는다.
+     *
+     * 목록 구독과 초점 맞추기가 같은 규칙을 쓰도록 한 곳에 둔다. 따로 두면 한쪽만
+     * 고쳐졌을 때 화면에 보이는 값과 기기에 적히는 값이 갈라진다.
+     */
+    private fun toVideoAsset(doc: DocumentSnapshot) = VideoAsset(
+        id = doc.id,
+        themeId = doc.getString("themeId") ?: "",
+        name = doc.getString("name") ?: "",
+        videoUrl = doc.getString("videoUrl") ?: "",
+        durationSec = (doc.getLong("durationSec") ?: 0L).toInt(),
+        focusX = (doc.getDouble("focusX") ?: 0.5).toFloat(),
+        focusY = (doc.getDouble("focusY") ?: 0.5).toFloat(),
+        isDownloaded = File(videoDir, "${doc.id}.enc").exists(),
+    )
+
+    /**
+     * 이미 받아 둔 영상의 초점을 서버 값에 맞춘다.
+     *
+     * 목록을 구독하면 [accessibleVideosShared]가 알아서 맞추지만, 그 목록을 읽는
+     * 화면은 알람 편집의 영상 탭 하나뿐이다. 미야가 초점을 고쳐도 그 화면을 지나지
+     * 않으면 옛 초점으로 계속 울렸다. 앱을 열 때마다 한 번 맞춘다.
+     *
+     * 받아 둔 영상이 없으면 아무것도 묻지 않는다 — 영상 알람을 쓰지 않는 유저는
+     * 이 때문에 조회를 내지 않는다.
+     *
+     * 구독이 아니라 한 번 묻고 끝낸다. [accessibleVideosShared]는 replay를 들고
+     * 있어서 다시 구독해도 캐시된 옛 값이 그대로 돌아올 수 있다 — 그러면 맞추는
+     * 일이 조용히 건너뛰어진다.
+     */
+    override suspend fun syncDownloadedFocus() {
+        val downloaded = withContext(Dispatchers.IO) { downloadedVideoIds() }
+        if (downloaded.isEmpty()) return
+
+        // 실패해도 조용히 넘긴다. 초점이 옛 값으로 남을 뿐이고, 알람은 울린다.
+        runCatching {
+            val themeIds = accessibleThemes.accessibleIds.first()
+            if (themeIds.isEmpty()) return@runCatching
+            // 목록 구독과 같은 모양으로 묻는다. 보안 규칙이 문서의 themeId를 보고
+            // 판정하므로, 문서 id로 묶어 물으면 잠긴 테마의 영상 하나 때문에 질의
+            // 전체가 막힌다.
+            chunkForWhereIn(themeIds).forEach { chunk ->
+                firestore.collection("videos")
+                    .whereIn("themeId", chunk)
+                    .get()
+                    .await()
+                    .documents
+                    .map { toVideoAsset(it) }
+                    .filter { it.id in downloaded }
+                    .forEach { writeMeta(it) }
+            }
+        }
+    }
+
+    /** 기기에 받아 둔 영상 id. `.enc`가 있으면 받아 둔 것이다. */
+    private fun downloadedVideoIds(): Set<String> =
+        videoDir.listFiles()
+            ?.filter { it.extension == "enc" }
+            ?.map { it.nameWithoutExtension }
+            ?.toSet()
+            ?: emptySet()
 
     override fun getAllVideos(): Flow<List<VideoAsset>> = accessibleVideosShared
 
