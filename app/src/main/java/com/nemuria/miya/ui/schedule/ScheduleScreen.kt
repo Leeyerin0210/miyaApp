@@ -475,6 +475,7 @@ private fun WeekStrip(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
+                        .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
                         .background(bgColor)
                         .clickable(
@@ -482,7 +483,7 @@ private fun WeekStrip(
                             indication = null,
                             onClick = { onDateSelect(date) },
                         )
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(vertical = 6.dp),
                 ) {
                     Text(
                         text = WeekDayLabels[index],
