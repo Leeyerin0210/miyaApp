@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -92,6 +93,10 @@ fun FocusCropBox(
     }
 }
 
+/**
+ * @param volume 설정 화면의 알람 볼륨을 옮긴 배율(0~1). 영상 알람은 소리도 여기서
+ *   나므로, 이 값을 주지 않으면 설정을 낮춰도 늘 최대 음량으로 울린다.
+ */
 @Composable
 fun AlarmVideoPlayer(
     videoBytes: ByteArray,
@@ -99,8 +104,12 @@ fun AlarmVideoPlayer(
     onStarted: () -> Unit,
     onFailed: () -> Unit,
     modifier: Modifier = Modifier,
+    volume: Float = 1f,
 ) {
     var videoSize by remember { mutableStateOf(0 to 0) }
+    // Surface가 만들어지는 시점은 설정을 다 읽은 뒤일 수도, 그 전일 수도 있다.
+    // 준비가 끝나는 순간의 값을 읽도록 최신 값을 들고 있는다.
+    val currentVolume by rememberUpdatedState(volume)
 
     FocusCropBox(
         contentWidth = videoSize.first,
@@ -137,6 +146,7 @@ fun AlarmVideoPlayer(
                                             videoSize = width to height
                                         }
                                         setOnPreparedListener {
+                                            it.setVolume(currentVolume, currentVolume)
                                             it.start()
                                             onStarted()
                                         }

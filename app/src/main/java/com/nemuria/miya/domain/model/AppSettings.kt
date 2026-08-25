@@ -16,6 +16,15 @@ data class AppSettings(
     val darkMode: Boolean? = null,
     val analyticsEnabled: Boolean = true,
 ) {
+    /**
+     * 알람 볼륨(0~100)을 재생 배율(0~1)로 옮긴 값.
+     *
+     * 목소리 알람과 영상 알람이 함께 쓴다. 한쪽에만 적용하면 같은 설정인데
+     * 알람 종류에 따라 소리 크기가 달라진다.
+     */
+    val volumeScale: Float
+        get() = alarmVolume.coerceIn(0, 100) / 100f
+
     /** 스누즈 요약 문구. 설정 목록 오른쪽에 그대로 쓴다. */
     val snoozeSummary: String
         get() = if (snoozeMinutes <= 0) "사용 안 함" else "${snoozeMinutes}분, ${snoozeCount}회"
