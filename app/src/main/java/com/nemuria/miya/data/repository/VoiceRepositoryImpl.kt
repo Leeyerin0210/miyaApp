@@ -106,7 +106,13 @@ class VoiceRepositoryImpl @Inject constructor(
     override suspend fun getVoiceBytes(voiceId: String): ByteArray? = withContext(Dispatchers.IO) {
         val encryptedFile = File(voiceDir, "$voiceId.enc")
         if (!encryptedFile.exists()) return@withContext null
-        encryptionUtil.decryptToByteArray(encryptedFile)
+        encryptionUtil.decryptToByteArray(encryptedFile) ?: run {
+            // 복호화가 안 되는 파일은 고쳐 쓸 수 없다. 그대로 두면 앱이 받아 둔
+            // 것으로 보고 다시 받지 않아, 이 목소리는 영영 기본 알람음으로 난다.
+            // 지우면 목록이 미다운로드로 보고 다시 받는다 — 원본은 서버에 있다.
+            encryptedFile.delete()
+            null
+        }
     }
 
     override suspend fun getStoredBytes(): Long = withContext(Dispatchers.IO) {

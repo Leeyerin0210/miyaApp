@@ -221,7 +221,14 @@ class VideoRepositoryImpl @Inject constructor(
         val encryptedFile = File(videoDir, "$videoId.enc")
         if (!encryptedFile.exists()) return@withContext null
         if (!VideoAlarmLimits.isSizeAllowed(encryptedFile.length())) return@withContext null
-        runCatching { encryptionUtil.decryptToByteArray(encryptedFile) }.getOrNull()
+        runCatching { encryptionUtil.decryptToByteArray(encryptedFile) }.getOrNull() ?: run {
+            // 복호화가 안 되는 파일은 고쳐 쓸 수 없다. 남겨 두면 목록은 받아 둔
+            // 것으로 보여 주는데 알람은 계속 알람음으로 폴백한다. 지우면 화면에
+            // 미다운로드로 보이고, 다시 고르면 받아 온다.
+            encryptedFile.delete()
+            metaFile(videoId).delete()
+            null
+        }
     }
 
     override suspend fun getVideoPlayback(videoId: String): VideoPlayback =

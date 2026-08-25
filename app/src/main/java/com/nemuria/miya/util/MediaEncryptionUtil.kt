@@ -69,6 +69,10 @@ class MediaEncryptionUtil @Inject constructor() {
      * [inputStream]의 데이터를 AES-256/GCM으로 암호화하여 [outputFile]에 저장합니다.
      *
      * 파일 구조: [IV (12 bytes)] + [암호화된 데이터 + GCM 태그]
+     *
+     * 다 쓴 뒤에야 [outputFile] 자리에 놓입니다([writeAtomically]). 네트워크가
+     * 끊겨 받다 말면 그 자리에는 아무것도 남지 않습니다 — 받다 만 파일이 남으면
+     * 앱은 받아 둔 것으로 보고 다시 받지 않는데 복호화는 실패합니다.
      */
     fun encrypt(inputStream: InputStream, outputFile: File) {
         val key = getOrCreateKey()
@@ -77,11 +81,13 @@ class MediaEncryptionUtil @Inject constructor() {
         }
         val iv = cipher.iv // 자동 생성된 12바이트 IV
 
-        outputFile.outputStream().use { fos ->
-            fos.write(iv) // 앞에 IV 저장
-            val plainBytes = inputStream.readBytes()
-            val encryptedBytes = cipher.doFinal(plainBytes)
-            fos.write(encryptedBytes)
+        writeAtomically(outputFile) { partFile ->
+            partFile.outputStream().use { fos ->
+                fos.write(iv) // 앞에 IV 저장
+                val plainBytes = inputStream.readBytes()
+                val encryptedBytes = cipher.doFinal(plainBytes)
+                fos.write(encryptedBytes)
+            }
         }
     }
 
