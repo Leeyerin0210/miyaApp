@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +51,7 @@ import com.nemuria.miya.service.AlarmService
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.util.RootCheckUtil
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -58,6 +61,16 @@ class AlarmActivity : ComponentActivity() {
     @Inject lateinit var rootCheckUtil: RootCheckUtil
     @Inject lateinit var appSettingsRepository: AppSettingsRepository
     @Inject lateinit var themeManager: com.nemuria.miya.ui.theme.ThemeManager
+    @Inject lateinit var alarmSession: com.nemuria.miya.service.AlarmSession
+
+    /**
+     * 지금 화면이 다루는 알람.
+     *
+     * 이 액티비티는 `singleInstance`라 다음 알람이 새 인스턴스로 뜨지 않고
+     * [onNewIntent]로 들어온다. 인텐트를 필드에 옮겨 두고 화면이 그것을 보게 해야
+     * 두 번째 알람이 앞 알람의 제목·영상으로 뜨지 않는다.
+     */
+    private var args by mutableStateOf(AlarmArgs())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,9 +102,16 @@ class AlarmActivity : ComponentActivity() {
         val keyguardManager = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
         keyguardManager.requestDismissKeyguard(this, null)
 
-        val alarmTitle = intent.getStringExtra(AlarmService.EXTRA_ALARM_TITLE) ?: "알람"
-        val videoId = intent.getStringExtra(AlarmService.EXTRA_ALARM_VIDEO)
-        val snoozeUsed = intent.getIntExtra(AlarmService.EXTRA_SNOOZE_COUNT, 0)
+        args = AlarmArgs.from(intent)
+
+        // 알람이 멈추면 화면도 닫는다.
+        //
+        // 끄는 길은 이 화면의 버튼만이 아니다 — 알림의 "알람 끄기", 설정한 자동
+        // 종료 시간, 미루기가 모두 서비스만 멈춘다. 영상 알람은 소리까지 이 화면이
+        // 내므로, 남아 있으면 끈 줄 알았던 알람이 계속 울린다.
+        lifecycleScope.launch {
+            alarmSession.ringing.collect { ringing -> if (!ringing) finish() }
+        }
 
         setContent {
             // 파라미터 없이 부르면 기본 금색이 나온다. 알람 화면만 적용 테마와
@@ -105,59 +125,84 @@ class AlarmActivity : ComponentActivity() {
                 primaryDarkHex = primaryDarkHex,
                 fontType = fontType,
             ) {
-                // 설정을 읽기 전에는 버튼을 그리지 않는다. 미룰 수 없는데 버튼이
-                // 잠깐 보였다 사라지는 편보다 낫다.
-                var snoozeRemaining by remember { mutableStateOf(0) }
-                LaunchedEffect(Unit) {
-                    val settings = appSettingsRepository.getSettingsOnce()
-                    snoozeRemaining = SnoozePolicy.remaining(settings, snoozeUsed)
-                }
-                // null이 아니면 영상 재생 준비 완료, 아니면 기존 알람 화면.
-                var videoBytes by remember { mutableStateOf<ByteArray?>(null) }
-                var videoPlayback by remember { mutableStateOf(DEFAULT_PLAYBACK) }
-                var videoRejected by remember { mutableStateOf(false) }
-
-                LaunchedEffect(videoId) {
-                    if (videoId.isNullOrBlank()) return@LaunchedEffect
-                    // 루팅 기기에서는 목소리와 마찬가지로 보호 콘텐츠를 재생하지 않는다.
-                    val bytes = if (rootCheckUtil.isDeviceRooted()) {
-                        null
-                    } else {
-                        videoRepository.getVideoBytes(videoId)
-                    }
-                    if (bytes == null) {
-                        videoRejected = true
-                        notifyService(AlarmService.ACTION_VIDEO_FAILED)
-                    } else {
-                        // 문서가 아니라 기기에서 읽는다. 여기는 네트워크가 없다고 봐야 한다.
-                        videoPlayback = videoRepository.getVideoPlayback(videoId)
-                        videoBytes = bytes
-                    }
-                }
-
-                AlarmRingingContent(
-                    alarmTitle = alarmTitle,
-                    snoozeRemaining = snoozeRemaining,
-                    onSnooze = { snoozeAlarmAndFinish() },
-                    onStop = { stopAlarmAndFinish() },
-                    background = {
-                        val bytes = videoBytes
-                        if (bytes != null && !videoRejected) {
-                            AlarmVideoPlayer(
-                                videoBytes = bytes,
-                                playback = videoPlayback,
-                                onStarted = { notifyService(AlarmService.ACTION_VIDEO_STARTED) },
-                                onFailed = {
-                                    videoRejected = true
-                                    notifyService(AlarmService.ACTION_VIDEO_FAILED)
-                                },
-                            )
-                        }
-                    },
-                    hasBackground = videoBytes != null && !videoRejected,
-                )
+                // 알람이 바뀌면 안에 든 상태(복호화한 영상·남은 스누즈)를 통째로
+                // 새로 시작한다. 남겨 두면 새 알람 위로 앞 알람의 영상이 계속 돈다.
+                key(args) { RingingScreen(args) }
             }
         }
+    }
+
+    /**
+     * 다음 알람이 이 화면으로 들어온다.
+     *
+     * `singleInstance`라 새 인스턴스가 만들어지지 않는다. 인텐트를 받아 두지 않으면
+     * [getIntent]는 첫 알람의 것을 계속 돌려주고, 화면도 끄기·미루기도 모두 앞
+     * 알람을 가리킨다 — 새로 울린 알람은 끌 수 없고 엉뚱한 알람이 미뤄진다.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        args = AlarmArgs.from(intent)
+    }
+
+    @Composable
+    private fun RingingScreen(args: AlarmArgs) {
+        // 설정을 읽기 전에는 버튼을 그리지 않는다. 미룰 수 없는데 버튼이
+        // 잠깐 보였다 사라지는 편보다 낫다.
+        var snoozeRemaining by remember { mutableStateOf(0) }
+        // 영상 알람은 소리도 이 화면이 낸다. 설정한 알람 볼륨을 따라야 한다.
+        var volume by remember { mutableFloatStateOf(1f) }
+        LaunchedEffect(Unit) {
+            val settings = appSettingsRepository.getSettingsOnce()
+            snoozeRemaining = SnoozePolicy.remaining(settings, args.snoozeUsed)
+            volume = settings.volumeScale
+        }
+        // null이 아니면 영상 재생 준비 완료, 아니면 기존 알람 화면.
+        var videoBytes by remember { mutableStateOf<ByteArray?>(null) }
+        var videoPlayback by remember { mutableStateOf(DEFAULT_PLAYBACK) }
+        var videoRejected by remember { mutableStateOf(false) }
+
+        LaunchedEffect(args.videoId) {
+            val videoId = args.videoId
+            if (videoId.isNullOrBlank()) return@LaunchedEffect
+            // 루팅 기기에서는 목소리와 마찬가지로 보호 콘텐츠를 재생하지 않는다.
+            val bytes = if (rootCheckUtil.isDeviceRooted()) {
+                null
+            } else {
+                videoRepository.getVideoBytes(videoId)
+            }
+            if (bytes == null) {
+                videoRejected = true
+                notifyService(AlarmService.ACTION_VIDEO_FAILED)
+            } else {
+                // 문서가 아니라 기기에서 읽는다. 여기는 네트워크가 없다고 봐야 한다.
+                videoPlayback = videoRepository.getVideoPlayback(videoId)
+                videoBytes = bytes
+            }
+        }
+
+        AlarmRingingContent(
+            alarmTitle = args.title,
+            snoozeRemaining = snoozeRemaining,
+            onSnooze = { snoozeAlarmAndFinish() },
+            onStop = { stopAlarmAndFinish() },
+            background = {
+                val bytes = videoBytes
+                if (bytes != null && !videoRejected) {
+                    AlarmVideoPlayer(
+                        videoBytes = bytes,
+                        playback = videoPlayback,
+                        onStarted = { notifyService(AlarmService.ACTION_VIDEO_STARTED) },
+                        onFailed = {
+                            videoRejected = true
+                            notifyService(AlarmService.ACTION_VIDEO_FAILED)
+                        },
+                        volume = volume,
+                    )
+                }
+            },
+            hasBackground = videoBytes != null && !videoRejected,
+        )
     }
 
     /** 영상 재생 상태를 서비스에 알려 워치독을 제어한다. */
@@ -182,13 +227,38 @@ class AlarmActivity : ComponentActivity() {
     private fun snoozeAlarmAndFinish() {
         val snoozeIntent = Intent(this, AlarmService::class.java).apply {
             action = AlarmService.ACTION_SNOOZE_ALARM
-            putExtra(AlarmService.EXTRA_ALARM_ID, intent.getIntExtra(AlarmService.EXTRA_ALARM_ID, -1))
-            putExtra(AlarmService.EXTRA_ALARM_TITLE, intent.getStringExtra(AlarmService.EXTRA_ALARM_TITLE) ?: "")
-            putExtra(AlarmService.EXTRA_ALARM_VOICE, intent.getStringExtra(AlarmService.EXTRA_ALARM_VOICE) ?: "")
-            putExtra(AlarmService.EXTRA_SNOOZE_COUNT, intent.getIntExtra(AlarmService.EXTRA_SNOOZE_COUNT, 0))
+            putExtra(AlarmService.EXTRA_ALARM_ID, args.alarmId)
+            putExtra(AlarmService.EXTRA_ALARM_TITLE, args.title)
+            putExtra(AlarmService.EXTRA_ALARM_VOICE, args.voiceId)
+            putExtra(AlarmService.EXTRA_SNOOZE_COUNT, args.snoozeUsed)
         }
         startService(snoozeIntent)
         finish()
+    }
+}
+
+/**
+ * 알람 화면이 인텐트에서 읽는 값.
+ *
+ * 화면이 인텐트를 직접 보지 않고 이 값을 보게 하는 이유는 [AlarmActivity.onNewIntent]
+ * 때문이다. 다음 알람은 새 인스턴스가 아니라 새 인텐트로 들어오므로, 화면이 무엇을
+ * 그리고 어떤 알람을 끄는지가 한 곳에서 갈아 끼워져야 한다.
+ */
+data class AlarmArgs(
+    val alarmId: Int = -1,
+    val title: String = "알람",
+    val voiceId: String = "",
+    val videoId: String? = null,
+    val snoozeUsed: Int = 0,
+) {
+    companion object {
+        fun from(intent: Intent): AlarmArgs = AlarmArgs(
+            alarmId = intent.getIntExtra(AlarmService.EXTRA_ALARM_ID, -1),
+            title = intent.getStringExtra(AlarmService.EXTRA_ALARM_TITLE) ?: "알람",
+            voiceId = intent.getStringExtra(AlarmService.EXTRA_ALARM_VOICE) ?: "",
+            videoId = intent.getStringExtra(AlarmService.EXTRA_ALARM_VIDEO),
+            snoozeUsed = intent.getIntExtra(AlarmService.EXTRA_SNOOZE_COUNT, 0),
+        )
     }
 }
 

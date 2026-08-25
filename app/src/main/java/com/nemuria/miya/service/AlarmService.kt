@@ -45,6 +45,7 @@ class AlarmService : Service() {
     @Inject lateinit var rootCheckUtil: RootCheckUtil
     @Inject lateinit var appSettingsRepository: AppSettingsRepository
     @Inject lateinit var alarmScheduler: AlarmScheduler
+    @Inject lateinit var alarmSession: AlarmSession
 
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
@@ -153,6 +154,8 @@ class AlarmService : Service() {
         currentSnoozeUsed = snoozeUsed
         // 서비스 인스턴스는 재사용된다. 앞선 알람을 끄고 남은 값을 물려받지 않게 한다.
         stopped = false
+        // 알람 화면이 이 신호를 보고 떠 있을지 닫을지 정한다. 화면을 띄우기 전에 켠다.
+        alarmSession.start()
 
         // 영상은 알람 화면의 Surface에서만 재생된다. 그런데 그 화면을 띄우는 길이
         // 상황에 따라 갈린다.
@@ -178,7 +181,7 @@ class AlarmService : Service() {
         // 소리·진동은 값을 읽은 뒤에 시작한다. 승격이 늦으면 시스템이 서비스를 죽인다.
         serviceScope.launch {
             val settings = appSettingsRepository.getSettingsOnce()
-            playbackVolume = settings.alarmVolume.coerceIn(0, 100) / 100f
+            playbackVolume = settings.volumeScale
             if (settings.vibrate) startVibration()
             scheduleAutoStop(settings.autoStopMinutes)
 
@@ -478,6 +481,9 @@ class AlarmService : Service() {
     private fun stopAlarm() {
         // 소리를 준비하던 코루틴이 뒤늦게 재생을 시작하지 못하게 먼저 막는다.
         stopped = true
+        // 알람 화면도 함께 닫힌다. 영상 알람은 소리까지 화면이 내므로, 이 신호가
+        // 없으면 자동 종료·알림의 끄기로 서비스만 멈추고 영상은 계속 울린다.
+        alarmSession.stop()
         autoStopJob?.cancel()
         autoStopJob = null
         videoWatchdog?.cancel()
@@ -606,6 +612,8 @@ class AlarmService : Service() {
 
     override fun onDestroy() {
         stopped = true
+        // 시스템이 서비스를 거둬 간 경우에도 알람 화면이 남지 않게 한다.
+        alarmSession.stop()
         videoWatchdog?.cancel()
         videoWatchdog = null
         releaseMediaPlayer()
