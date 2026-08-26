@@ -1,6 +1,6 @@
 # Miya (미야) 앱 총정리
 
-> 2026-07-25 기준. 이 문서 하나로 앱의 컨셉·화면·기능·기술 제약을 파악하고 작업을 시작할 수 있도록 작성됨.
+> 2026-08-26 기준. 이 문서 하나로 앱의 컨셉·화면·기능·기술 제약을 파악하고 작업을 시작할 수 있도록 작성됨.
 
 ---
 
@@ -31,11 +31,12 @@
 
 ## 2. 화면 구성
 
-내비게이션: Navigation Compose 미사용. `MainActivity`가 문자열 상태(`currentScreen`)로 화면을 직접 전환한다. 하단에 **플로팅 바텀 바** (Home / 테마 / Alarm / Profile 4탭).
+내비게이션: Navigation Compose 미사용. `MainActivity`가 문자열 상태(`currentScreen`)로 화면을 직접 전환한다. 하단에 **플로팅 바텀 바** 5탭 — 홈 / 알람 / 테마 / 스케줄 / 설정 (`ui/components/BottomBar.kt`).
 
 ### 2.1 로그인 (`ui/login/LoginScreen.kt`, `EmailAuthScreen.kt`)
 
-- Google 로그인 + **이메일 로그인·가입·비밀번호 재설정**(`EmailAuthScreen`).
+- Google 로그인 + **이메일 로그인·비밀번호 재설정**(`EmailAuthScreen`).
+- **인앱 회원가입은 없다.** `AuthRepository`에 `signInWithEmail`과 `sendPasswordResetEmail`만 있다 — 계정은 Google로 만들거나 콘솔에서 만들어야 한다.
 
 ### 2.2 홈 (`ui/home/HomeScreen.kt`)
 
@@ -60,22 +61,38 @@
 - **방송 알림** 카드 (on/off, "다음 방송까지"), **방해 금지 시간 설정** 진입.
 - **내 알람** 목록 + 검색 + "알람 추가".
 - 편집 화면: 시간 다이얼, 이름, 반복 요일, 날짜, **목소리 선택** 또는 **영상 선택**(둘 중 하나만).
+- 영상은 **고르는 시점에 받아 암호화해 둔다.** 울릴 때 받게 두면 네트워크가 없을 때 알람이 실패한다. 상한은 30초·20MB.
 - 알람 편집 중에는 바텀 바 숨김.
 
 ### 2.5 주간 편성표 (`ui/schedule/ScheduleScreen.kt`)
 
 - 주간 캘린더 + 이전/다음 주·달 이동, "다가오는 일정", 휴방 표시.
 
-### 2.6 프로필/설정 (`ui/profile/ProfileScreen.kt`)
+### 2.6 공지 (`ui/notice/NoticeScreen.kt`)
 
-- **방해금지 시간**: 월~일 7행 + 요일 일괄 설정.
-- (방송 알림·알림 목소리 설정은 알람 화면으로 옮겨졌다.)
-- 로그아웃·계정 삭제는 설정 → 계정(`ui/settings/AccountSettingsScreen.kt`)에 있다. 계정 삭제는 Cloud Function `deleteAccount`를 부르므로 **함수를 배포해야 동작한다**.
+- 미야가 어드민에서 올린 공지 목록. 고정(`pinned`)이 위로 온다. 홈 카드에서 들어간다.
 
-### 2.7 알람 발동 화면 (`ui/alarm/AlarmActivity.kt`) — 별도 Activity
+### 2.7 설정 (`ui/settings/SettingsHost.kt`, 라우트명 `profile`, 탭 라벨 "설정")
 
-- 잠금화면 위 풀스크린. 목소리 알람이면 반복 재생 + 진동, 영상 알람이면 전체화면 재생(`AlarmVideoPlayer`).
-- 뒤로가기로 끌 수 없음. **디자인이 가장 빈약한 화면.**
+`SettingsHost`가 스택으로 하위 화면을 오간다(`NavHost`가 아니라 `mutableStateListOf`).
+
+| 하위 화면 | 내용 |
+|---|---|
+| 계정 | 로그인 정보, 로그아웃, 계정 삭제 — 삭제는 Cloud Function `deleteAccount`를 부르므로 **함수를 배포해야 동작한다** |
+| 알람 | 스누즈(간격·횟수), 볼륨, 진동, 자동 종료, 기본 목소리 |
+| 방송 알림 | 알림 on/off, 알림 목소리, **방해금지 시간**(월~일 7행) |
+| 권한 | 알림·정확한 알람·전체 화면 알림·배터리 최적화 |
+| 저장 공간 | 목소리·영상 용량, **영상 보관 한도**, 삭제 |
+| 화면 | 다크모드, 적용 테마 |
+| 정보 | 방침·약관·FAQ·문의(주소는 `SettingsLinks.kt`), 라이선스 |
+
+### 2.8 알람 발동 화면 (`ui/alarm/AlarmActivity.kt`) — 별도 Activity
+
+- 잠금화면 위 풀스크린. 목소리 알람이면 서비스가 반복 재생 + 진동, 영상 알람이면 **화면이** 영상과 소리를 함께 낸다(`AlarmVideoPlayer`) — 둘을 나눠 재생하면 입모양이 어긋나기 때문이다.
+- 뒤로가기로 끌 수 없다.
+- `singleInstance`다. 다음 알람은 새 인스턴스가 아니라 `onNewIntent`로 들어오므로, 화면이 보는 값은 인텐트가 아니라 `AlarmArgs` 상태다.
+- 알람을 멈추는 길은 이 화면의 버튼만이 아니다(알림의 끄기, 자동 종료, 미루기). 그래서 `AlarmSession`이 "울리는 중"을 들고 있고, **서비스가 끄면 화면도 스스로 닫힌다.**
+- 영상 알람도 설정의 알람 볼륨을 따른다(`AppSettings.volumeScale`).
 
 ### 기타
 
@@ -127,13 +144,20 @@ Firestore `themes/{id}`에서 내려오는 것은 **`primaryLight`(라이트 모
 
 **임의 색상 하드코딩 금지.** (예외: 이미지 위 가독성용 `Color.Black/White` 오버레이)
 
-### 4.3 폰트 (`res/font/`)
+### 4.3 폰트 (`res/font/`) — 하나로 통일돼 있다
 
-| 패밀리 | 코드 | 역할 |
+**앱 전체가 `GhanaTypography` 하나를 쓴다**(`ui/theme/Theme.kt`). 테마 문서의 `fontType`은
+Firestore → `ThemeManager` → `MiyaTheme`까지 그대로 흐르지만 **읽고 쓰지 않는다** — 테마마다
+글꼴이 갈리면 같은 앱인데 화면마다 인상이 달라지기 때문이다.
+
+되돌리려면 `Theme.kt`의 `val typography = GhanaTypography` 한 줄을 `fontType` 분기로 바꾸면
+된다. 배선은 그대로 살아 있다.
+
+| 패밀리 | 파일 | 상태 |
 |---|---|---|
-| Ghana Chocolate | `GhanaText` | 장식 타이틀 |
-| Heir of Light (regular/bold) | `HeirText` | 보조 장식 |
-| Pretendard Variable | 기본 `MiyaTypography` | 본문·버튼·설정 |
+| Ghana Chocolate | `ghana_chocolate.ttf` | **현재 전 화면이 이것을 쓴다** |
+| Heir of Light (regular/bold) | `heir_of_light_*.ttf` | `HeirTypography`로 정의만 돼 있음 |
+| Pretendard Variable | `pretendard_variable.ttf` | `PretendardTypography`로 정의만 돼 있음 |
 
 ### 4.4 공용 컴포넌트 (`ui/components/`)
 
@@ -146,24 +170,34 @@ Firestore `themes/{id}`에서 내려오는 것은 **`primaryLight`(라이트 모
 - **UI**: Jetpack Compose + Material 3 (100% Compose)
 - **아키텍처**: MVVM + Clean Architecture, Hilt DI, Coroutines/Flow
 - **백엔드**: Firebase — Auth(구글·이메일), Firestore, Storage, **Cloud Functions**(Blaze 요금제 필요)
-- **로컬**: Room v11, SharedPreferences
+- **로컬**: Room **v13**(`alarms`, `stream_schedules`, `app_settings`, `broadcast_settings`, `dnd_windows`, `ddays`), SharedPreferences.
+  유저 알람은 서버에 사본이 없다 — 파괴적 폴백을 쓰지 않고 스키마를 `app/schemas/`에 커밋하며, 버전을 올릴 때마다 `MiyaDatabase.MIGRATIONS`에 이관을 적고 기기에서 확인한다. (`ddays` 테이블은 쓰이지 않는 잔재다. D-Day는 Firestore에서 읽는다.)
 - **알람**: AlarmManager `setAlarmClock` → BroadcastReceiver → Foreground Service
-- **보안**: 목소리·영상 파일은 AES-256/GCM으로 기기에 암호화 저장, 재생 시 메모리에서만 복호화. 루팅 기기는 시스템 알람음 폴백. 영상 상한 30초 / 20MB.
+- **보안**: 목소리·영상 파일은 AES-256/GCM으로 기기에 암호화 저장(키는 Android Keystore), 재생 시 메모리에서만 복호화. 평문 파일을 디스크에 만들지 않는다. 루팅 기기는 시스템 알람음 폴백. 영상 상한 30초 / 20MB.
+- **받다 만 파일**: 암호화 결과는 임시 파일에 쓰고 다 쓴 것만 제자리로 옮긴다(`util/AtomicFileWrite.kt`). 복호화가 실패하는 파일은 지워서 다음에 다시 받게 한다 — 남겨 두면 앱이 받아 둔 것으로 보고 영영 기본 알람음으로 울린다.
+- **영상 보관 한도**: 유저가 정한 한도를 넘으면 오래 안 쓴 것부터 지운다(`domain/model/VideoStorageBudget.kt`). 알람이 쓰는 영상은 절대 지우지 않는다.
 - Min SDK 26 / Target 36 / Compile 36. 이미지 로딩 Coil.
 - 실행하려면 `app/google-services.json` 필요(저장소엔 없음).
-- 관리자 웹 빌드에는 `admin/.env.local` 필요. 없으면 **빌드가 실패한다**(`vite.config.ts`가 막는다).
+- 관리자 웹 빌드에는 `admin/.env` 필요(`admin/.env.example` 복사 후 `firebase apps:sdkconfig WEB` 값으로 채운다). 없으면 **빌드가 실패한다** — `vite.config.ts`가 막는다. 흰 화면을 배포한 뒤 알아채는 것보다 낫기 때문이다.
 
 ### 검증 수단
 
 | 대상 | 명령 |
 |---|---|
-| 앱 단위 테스트 (123개) | `./gradlew :app:testDebugUnitTest` |
+| 앱 단위 테스트 (23개 파일 · 143개) | `./gradlew :app:testDebugUnitTest` |
+| 앱 정적 검사 (오류 0) | `./gradlew :app:lintRelease` |
 | 앱 빌드 | `./gradlew :app:assembleDebug` |
+| DB 이관 (기기 필요) | `./gradlew :app:connectedDebugAndroidTest` |
 | 보안 규칙 (41개 — Firestore 25 + Storage 16, 에뮬레이터) | `cd tests && npm test` — Java 필요, `tests/README.md` 참고 |
+| 관리자 웹 접근 경로 (6개) | `tests/admin-access.test.mjs` — **기본 `npm test`에 들어 있지 않다.** 파일을 지정해 따로 돌린다 |
 | Cloud Function (8개) | `cd functions && npm test` |
 | 관리자 웹 (테스트 114개) | `cd admin && npm run build && npm test && npm run lint` |
 
-계측 테스트(androidTest)는 프로젝트 생성 시 딸려온 `ExampleInstrumentedTest` 스텁 하나뿐이다.
+계측 테스트(androidTest)는 둘이다 — 프로젝트 생성 시 딸려온 `ExampleInstrumentedTest` 스텁과
+`MiyaDatabaseMigrationTest`(스키마 12→13 이관에서 알람이 살아남는지 본다).
+
+**알람은 유닛 테스트로 잡히지 않는다.** AlarmManager·포그라운드 서비스·재부팅이 얽혀 있어
+기기에서만 확인된다 — 알람을 건드렸다면 `docs/DEVICE-QA.md`의 절차(T1~T18)를 돌려야 한다.
 
 ---
 
@@ -175,12 +209,14 @@ themes/{themeId}    name, mainImage, fontType, primaryLight, primaryDark,
                     unlockMethod: "free"|"code",   ← 반드시 존재
                     kind: "skin"|"voicePack"
 voices/{voiceId}    themeId, name, audioUrl
-videos/{videoId}    themeId, name, videoUrl, durationSec
+videos/{videoId}    themeId, name, videoUrl, durationSec,
+                    focusX, focusY             ← 잘라 채울 때 가운데에 둘 지점(0~1)
 codes/{CODE}        themeId, active            ← 문서 ID가 코드. 대문자. 관리자 전용
 schedules/{id}      date("2026-07-25"), startTime("20:00", 없으면 시간 미정),
                     title, description, category
-ddays/{id}          홈 화면 D-Day
-users/{uid}         displayName/email/photoUrl, appliedThemeId
+ddays/{id}          title, date, emoji, mainImage, repeatsYearly, baseYear, order
+notices/{id}        title, body, mainImage, pinned      ← 공지 화면·홈 카드
+users/{uid}         appliedThemeId             ← 앱이 쓰는 것은 이 필드뿐이다
   └ unlocks/{themeId}   unlockedAt, via: "free"|"code"   ← 개방 기록
 admins/{uid}        문서가 있으면 관리자
 rateLimits/{uid}    failures[]                 ← 함수 전용, 클라이언트 접근 차단
@@ -199,13 +235,15 @@ app/src/main/java/com/nemuria/miya/
 ├── MainActivity.kt              # 화면 전환 + 바텀바 + 권한 게이트
 ├── ui/theme/                    # MiyaColors, Theme(MiyaTheme), Type, ThemeManager
 ├── ui/components/               # SoftComponents, GothicComponents, BottomBar ...
-├── ui/login/ home/ shop/ alarm/ schedule/ profile/ onboarding/ permission/
+├── ui/login/ home/ shop/ alarm/ schedule/ notice/ settings/ onboarding/ permission/
+├── service/                     # AlarmService(포그라운드), VideoPlaybackWatchdog, AlarmSession
+├── receiver/                    # AlarmReceiver, BootReceiver
 ├── data/repository/
 │   ├── AccessibleThemes.kt      # "읽을 수 있는 테마" 단일 계산 지점
 │   └── ThemeDocMapping.kt       # 문서→도메인 순수 변환 (테스트 대상)
 admin/                           # 관리자 웹 (React + Vite, Firebase Hosting)
-functions/                       # Cloud Functions (redeemCode)
-tests/                           # Firestore 보안 규칙 테스트
+functions/                       # Cloud Functions (redeemCode, deleteAccount)
+tests/                           # Firestore·Storage 보안 규칙 테스트
 scripts/                         # 시드·정규화 스크립트
 docs/superpowers/specs|plans/    # 설계 문서·구현 플랜
 ```
@@ -214,7 +252,7 @@ docs/superpowers/specs|plans/    # 설계 문서·구현 플랜
 
 **디자인 작업의 안전 경계**: ViewModel의 public API(uiState 필드, 콜백 시그니처)를 유지하면 화면 Composable 내부는 자유롭게 갈아엎어도 된다.
 
-**관리자 웹(`admin/`) 탭**: 테마 · 목소리 / 방송 스케줄 / 스케줄표 이미지 / D-Day. **스케줄표 이미지**(`/schedule-image`, `admin/src/schedule-image/`)는 `schedules` 컬렉션을 읽어 주간 편성표 PNG를 만들어 로컬로 내려받기만 한다 — Firestore에도 Storage에도 아무것도 쓰지 않는다. 카드 문구는 화면에서 고칠 수 있지만 그 수정은 이미지에만 반영되고, 실제 일정 데이터는 바뀌지 않는다.
+**관리자 웹(`admin/`) 탭**: 테마 · 목소리 / 방송 스케줄 / 스케줄표 이미지 / D-Day / 공지. **스케줄표 이미지**(`/schedule-image`, `admin/src/schedule-image/`)는 `schedules` 컬렉션을 읽어 주간 편성표 PNG를 만들어 로컬로 내려받기만 한다 — Firestore에도 Storage에도 아무것도 쓰지 않는다. 카드 문구는 화면에서 고칠 수 있지만 그 수정은 이미지에만 반영되고, 실제 일정 데이터는 바뀌지 않는다.
 
 배경·카드 PNG(`admin/src/schedule-image/assets/*.png`, `positions.json`)는 **생성물이다.** PSD에서 `scripts/extract-schedule-assets.mjs`로 뽑아낸 것이라 손으로 고치면 안 된다. 디자인이 바뀌면 PSD를 고친 뒤 스크립트를 다시 돌려서 에셋을 갱신한다(사용법은 `scripts/README.md`). 폰트(`assets/fonts/*.otf`, `*.ttf`)는 woff2로 바꾸지 않고 원본을 그대로 커밋해 뒀다 — 산돌 어그로체 라이선스가 임베딩은 허용해도 폰트 파일 자체의 수정은 금지하기 때문이다.
 
@@ -224,6 +262,10 @@ docs/superpowers/specs|plans/    # 설계 문서·구현 플랜
 
 - 홈의 `LIVE` 배지는 고정 라벨이다. 실시간 방송 상태 연동은 안 돼 있다.
 - **Storage 파일은 Firestore와 같은 규칙으로 닫혔다**(2026-08-02). `storage.rules`가 `firestore.get()`으로 소속 테마를 짚어 개방 여부를 판정한다. 앱은 목소리·영상을 Storage SDK로 받고, 이미지는 Coil 인터셉터가 `Authorization` 헤더를 붙인다. **남은 일: `scripts/revoke-storage-tokens.mjs`를 아직 돌리지 않았다면 예전 `?token=` URL이 살아 있어 규칙이 무력하다** — 배포 순서는 `scripts/README.md` 참고.
+- **어드민은 브라우저에서 직접 봐야 한다.** 토큰을 없앤 뒤로 어드민은 SDK(`getBlob`)로 파일을 받는데 그건 XHR이라 **버킷에 CORS 설정이 있어야 한다**(`cors.json`, 2026-08-24 최초 적용). 규칙 테스트와 앱으로만 검증하면 어드민에서 이미지가 안 뜨는 것을 놓친다.
 - 무료 보이스팩을 내리는 수단이 없다. 코드 전용 팩은 코드를 비활성화하면 되지만, 무료 팩은 테마 문서를 지워야 한다.
+- **알람 두 개가 1분 차로 겹치면** 앞 알람의 영상이 계속 재생되는 채로 뒤 알람의 소리가 함께 난다. 끄기 한 번에 둘 다 멈추므로 막다른 곳은 아니다.
+- **가로 영상은 `focusY`가 무시된다.** 세로 화면을 채우면 세로로 밀 여지가 없어서이며 사양이다(`ui/alarm/VideoCrop.kt`). 세로 초점을 쓰려면 세로 영상이 필요하다.
+- **폴더블의 접힘 전환은 실기기로 확인되지 않았다.** 회전으로 대리 검증했다(`docs/RELEASE-CHECKLIST.md` T12).
 - 미디어 갤러리(로드맵)는 미착수.
 - **iOS 확장**: Apple의 `AlarmKit`(iOS 26)으로 기술적으로는 가능하나, 시스템이 파일 경로로 사운드를 재생해 앱을 깨우지 않으므로 **목소리를 평문으로 디스크에 둬야 한다** — 현재 암호화 모델과 충돌한다. 착수 전 제품 결정이 필요하다.
