@@ -17,6 +17,20 @@ local.properties
 /study
 scripts/service-account.json
 
+# 서비스 계정 키 — 이름이 무엇이든, 어느 폴더에 있든 커밋하지 않는다.
+# 2026-08-26: backend/serviceAccountKey.json이 공개 저장소에 올라가 있었다.
+# 이 키는 보안 규칙을 통째로 우회하는 전권 자격증명이다.
+serviceAccountKey.json
+**/serviceAccountKey.json
+*serviceAccount*.json
+service-account*.json
+*-firebase-adminsdk-*.json
+
+# 환경 파일. 예시(.env.example)만 남긴다.
+.env
+.env.*
+!.env.example
+
 # 업로드 키. 저장소에 올라가면 아무나 이 앱 이름으로 서명할 수 있다.
 keystore.properties
 *.jks
