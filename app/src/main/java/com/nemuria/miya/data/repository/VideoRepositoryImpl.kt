@@ -6,9 +6,11 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import com.google.firebase.storage.FirebaseStorage
 import com.nemuria.miya.di.ApplicationScope
+import com.nemuria.miya.domain.model.StoredVideo
 import com.nemuria.miya.domain.model.VideoAlarmLimits
 import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VideoPlayback
+import com.nemuria.miya.domain.model.VideoStorageBudget
 import com.nemuria.miya.domain.model.formatPlaybackMeta
 import com.nemuria.miya.domain.model.parsePlaybackMeta
 import com.nemuria.miya.domain.repository.VideoRepository
@@ -158,6 +160,53 @@ class VideoRepositoryImpl @Inject constructor(
             ?.toSet()
             ?: emptySet()
 
+    /**
+     * 받아 둔 영상들의 크기와 마지막으로 쓴 시각.
+     *
+     * 마지막으로 쓴 시각은 파일의 수정 시각을 그대로 쓴다. 받을 때 찍히고,
+     * 알람이 재생할 때 [touch]가 다시 찍는다. 따로 기록을 두지 않는 이유는
+     * 그 기록과 실제 파일이 어긋나면 지울 것을 잘못 고르기 때문이다.
+     */
+    private fun storedVideos(): List<StoredVideo> =
+        videoDir.listFiles()
+            ?.filter { it.extension == "enc" }
+            ?.map {
+                StoredVideo(
+                    id = it.nameWithoutExtension,
+                    sizeBytes = it.length(),
+                    lastUsedMillis = it.lastModified(),
+                )
+            }
+            ?: emptyList()
+
+    /** 이 영상을 방금 썼다고 남긴다. 오래 안 쓴 것부터 지울 때 이 시각을 본다. */
+    private fun touch(videoId: String) {
+        runCatching { File(videoDir, "$videoId.enc").setLastModified(System.currentTimeMillis()) }
+    }
+
+    /** 영상 하나와 딸린 초점 파일을 함께 지운다. */
+    private fun deleteVideo(videoId: String) {
+        File(videoDir, "$videoId.enc").delete()
+        metaFile(videoId).delete()
+    }
+
+    override suspend fun getStoredBytes(): Long = withContext(Dispatchers.IO) {
+        videoDir.listFiles()?.sumOf { it.length() } ?: 0L
+    }
+
+    override suspend fun pruneToLimit(inUseIds: Set<String>, limitMb: Int): Int =
+        withContext(Dispatchers.IO) {
+            val evictable = VideoStorageBudget.selectEvictable(storedVideos(), inUseIds, limitMb)
+            evictable.forEach { deleteVideo(it) }
+            evictable.size
+        }
+
+    override suspend fun deleteUnusedVideos(inUseIds: Set<String>): Int = withContext(Dispatchers.IO) {
+        val unused = downloadedVideoIds() - inUseIds
+        unused.forEach { deleteVideo(it) }
+        unused.size
+    }
+
     override fun getAllVideos(): Flow<List<VideoAsset>> = accessibleVideosShared
 
     override fun getThemeVideos(themeId: String): Flow<List<VideoAsset>> =
@@ -178,6 +227,8 @@ class VideoRepositoryImpl @Inject constructor(
             if (encryptedFile.exists()) {
                 // 파일은 그대로여도 초점은 그사이 바뀌었을 수 있다.
                 writeMeta(video)
+                // 방금 다시 고른 영상이다. 오래 안 쓴 것으로 몰려 지워지지 않게 한다.
+                touch(video.id)
                 return@withContext Result.success(Unit)
             }
 
@@ -221,6 +272,8 @@ class VideoRepositoryImpl @Inject constructor(
         val encryptedFile = File(videoDir, "$videoId.enc")
         if (!encryptedFile.exists()) return@withContext null
         if (!VideoAlarmLimits.isSizeAllowed(encryptedFile.length())) return@withContext null
+        // 재생했으니 방금 쓴 것이다. 한도를 넘겨 지울 때 이 시각이 순서를 정한다.
+        touch(videoId)
         runCatching { encryptionUtil.decryptToByteArray(encryptedFile) }.getOrNull() ?: run {
             // 복호화가 안 되는 파일은 고쳐 쓸 수 없다. 남겨 두면 목록은 받아 둔
             // 것으로 보여 주는데 알람은 계속 알람음으로 폴백한다. 지우면 화면에

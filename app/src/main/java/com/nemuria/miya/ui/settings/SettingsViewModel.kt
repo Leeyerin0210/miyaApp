@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -38,6 +39,8 @@ class SettingsViewModel @Inject constructor(
     private val appSettingsRepository: AppSettingsRepository,
     private val broadcastSettingsRepository: BroadcastSettingsRepository,
     private val voiceRepository: VoiceRepository,
+    private val videoRepository: com.nemuria.miya.domain.repository.VideoRepository,
+    private val alarmRepository: com.nemuria.miya.domain.repository.AlarmRepository,
     private val themeRepository: ThemeRepository,
     private val themeManager: ThemeManager,
     private val broadcastAlarmScheduler: BroadcastAlarmScheduler,
@@ -66,6 +69,9 @@ class SettingsViewModel @Inject constructor(
     private val _storedVoiceBytes = MutableStateFlow(0L)
     val storedVoiceBytes: StateFlow<Long> = _storedVoiceBytes.asStateFlow()
 
+    private val _storedVideoBytes = MutableStateFlow(0L)
+    val storedVideoBytes: StateFlow<Long> = _storedVideoBytes.asStateFlow()
+
     init {
         refreshStorage()
     }
@@ -81,6 +87,18 @@ class SettingsViewModel @Inject constructor(
     fun setAutoStop(minutes: Int) = update { it.copy(autoStopMinutes = minutes) }
 
     fun setDefaultVoice(voiceId: String) = update { it.copy(defaultVoiceId = voiceId) }
+
+    /**
+     * 영상 보관 한도를 바꾼다. 줄였으면 그 자리에서 한도에 맞춘다 —
+     * 다음에 앱을 열 때까지 기다리면 방금 정한 값이 화면에 반영되지 않는다.
+     */
+    fun setVideoLimit(limitMb: Int) {
+        viewModelScope.launch {
+            appSettingsRepository.update { it.copy(videoLimitMb = limitMb) }
+            videoRepository.pruneToLimit(inUseVideoIds(), limitMb)
+            refreshStorage()
+        }
+    }
 
     // ---- 화면 ----
 
@@ -141,8 +159,29 @@ class SettingsViewModel @Inject constructor(
     // ---- 저장 공간 ----
 
     fun refreshStorage() {
-        viewModelScope.launch { _storedVoiceBytes.value = voiceRepository.getStoredBytes() }
+        viewModelScope.launch {
+            _storedVoiceBytes.value = voiceRepository.getStoredBytes()
+            _storedVideoBytes.value = videoRepository.getStoredBytes()
+        }
     }
+
+    /**
+     * 알람이 쓰지 않는 영상을 지운다.
+     *
+     * 목소리와 달리 전부 지우지 않는다. 영상은 알람이 울리는 순간에 다시 받지
+     * 않으므로(그때 네트워크가 없으면 알람이 실패한다), 지금 알람에 걸린 영상을
+     * 지우면 그 알람은 기본 알람음으로 바뀐다.
+     */
+    fun deleteUnusedVideos() {
+        viewModelScope.launch {
+            videoRepository.deleteUnusedVideos(inUseVideoIds())
+            refreshStorage()
+        }
+    }
+
+    /** 지금 알람들이 쓰는 영상 id. */
+    private suspend fun inUseVideoIds(): Set<String> =
+        alarmRepository.getAllAlarms().first().mapNotNull { it.videoId }.toSet()
 
     fun clearStoredVoices() {
         viewModelScope.launch {

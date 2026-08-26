@@ -116,6 +116,22 @@ interface VideoRepository {
     /** 영상을 받아 암호화 저장. 알람 저장 시점에 호출한다. */
     suspend fun downloadAndStoreVideo(video: VideoAsset): Result<Unit>
 
+    /** 기기에 받아 둔 암호화 영상이 차지하는 바이트 수. 설정의 저장 공간 화면이 쓴다. */
+    suspend fun getStoredBytes(): Long
+
+    /**
+     * 한도를 넘긴 만큼, 오래 안 쓴 영상부터 지운다.
+     *
+     * 알람이 쓰는 영상은 건드리지 않는다 — 지우면 그 알람이 기본 알람음으로
+     * 울린다. 판정 규칙은 [com.nemuria.miya.domain.model.VideoStorageBudget]에 있다.
+     *
+     * @return 실제로 지운 개수.
+     */
+    suspend fun pruneToLimit(inUseIds: Set<String>, limitMb: Int): Int
+
+    /** 알람이 쓰지 않는 영상을 모두 지운다. 저장 공간 화면의 "영상 삭제"가 쓴다. */
+    suspend fun deleteUnusedVideos(inUseIds: Set<String>): Int
+
     /** 재생용 복호화 바이트. 없거나 상한 초과면 null. */
     suspend fun getVideoBytes(videoId: String): ByteArray?
 

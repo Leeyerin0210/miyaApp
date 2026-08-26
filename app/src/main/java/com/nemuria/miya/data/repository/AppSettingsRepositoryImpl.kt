@@ -36,6 +36,7 @@ private fun AppSettingsEntity?.toDomain(): AppSettings = this?.let {
         defaultVoiceId = it.defaultVoiceId,
         darkMode = it.darkMode,
         analyticsEnabled = it.analyticsEnabled,
+        videoLimitMb = it.videoLimitMb,
     )
 } ?: AppSettings()
 
@@ -49,4 +50,5 @@ private fun AppSettings.toEntity(): AppSettingsEntity = AppSettingsEntity(
     defaultVoiceId = defaultVoiceId,
     darkMode = darkMode,
     analyticsEnabled = analyticsEnabled,
+    videoLimitMb = videoLimitMb,
 )

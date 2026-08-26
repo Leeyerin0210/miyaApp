@@ -98,6 +98,8 @@ data class AppSettingsEntity(
     /** null이면 시스템 설정을 따른다. 유저가 스위치를 건드리면 그때부터 명시값이 된다. */
     val darkMode: Boolean? = null,
     val analyticsEnabled: Boolean = true,
+    /** 받아 둔 영상 보관 한도(MB). 0이면 제한 없음. */
+    val videoLimitMb: Int = 300,
 )
 
 @Entity(tableName = "dnd_windows")
