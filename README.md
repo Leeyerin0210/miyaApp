@@ -1,6 +1,6 @@
 # 🌙 미야 (Miya)
 
-버튜버 **네무리아 미야** 팬을 위한 안드로이드 알람·대시보드 앱입니다. 미야의 목소리와
+버튜버 팬을 위한 안드로이드 알람·대시보드 앱입니다. 미야의 목소리와
 영상으로 알람을 맞추고, 방송 편성표·공지·기념일을 한 화면에서 봅니다.
 
 앱만 있는 저장소가 아닙니다. **앱 · 관리자 웹 · Cloud Functions · 보안 규칙 · 규칙
@@ -78,7 +78,7 @@ com.nemuria.miya
 
 ### 로컬 저장
 
-- **Room (스키마 버전 13)** — `alarms`, `stream_schedules`, `app_settings`,
+- **Room** — `alarms`, `stream_schedules`, `app_settings`,
   `broadcast_settings`, `dnd_windows`, `ddays`.
   유저의 알람은 서버에 사본이 없습니다. 그래서 **파괴적 폴백을 쓰지 않고** 스키마를
   `app/schemas/`에 커밋하며, 버전을 올릴 때마다 `MiyaDatabase.MIGRATIONS`에 이관을 적고
@@ -96,8 +96,6 @@ com.nemuria.miya
 바탕색·글자색은 앱 고정 상수이고, 나머지 색 슬롯은 강조색에서 파생됩니다
 (`ui/theme/MiyaColors.kt`).
 
-예전 스키마의 `lightTheme` / `darkTheme` 블록(배경·surface·onSurface를 통째로 지정)은
-더 이상 쓰지 않습니다. 구 문서의 `primary` 단일 필드는 읽기만 호환됩니다.
 
 | 필드 | 뜻 |
 |---|---|
