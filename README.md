@@ -144,8 +144,8 @@ com.nemuria.miya
   않습니다**.
 - 숨김 테마는 규칙이 **문서째** 가립니다.
 
-규칙은 `firestore.rules` / `storage.rules`에 있고, `tests/`의 47개 케이스가
-에뮬레이터로 검증합니다.
+규칙은 `firestore.rules` / `storage.rules`에 있고, `tests/`의 케이스가 에뮬레이터로
+검증합니다 — 기본 `npm test`가 41개, 관리자 접근 경로 6개는 파일을 지정해 따로 돌립니다.
 
 ---
 
@@ -200,7 +200,8 @@ cd admin && npm run build && firebase deploy --only hosting
 | DB 이관 | `:app:connectedDebugAndroidTest` | 기기에서 통과 |
 | 관리자 웹 | `vitest` | **114개 통과** |
 | Cloud Functions | `node --test` | 통과 |
-| 보안 규칙 | 에뮬레이터 | **47개** (규칙 25 + 스토리지 16 + 어드민 접근 6) |
+| 보안 규칙 | `cd tests && npm test` (에뮬레이터) | **41개** (Firestore 25 + Storage 16) |
+| 관리자 웹 접근 경로 | `tests/admin-access.test.mjs` | 6개 — 기본 `npm test`에 들어 있지 않아 따로 돌린다 |
 | 실기기 동작 | 손으로 | `docs/DEVICE-QA.md`의 T1~T18 |
 
 알람은 AlarmManager·포그라운드 서비스·재부팅이 얽혀 있어 **유닛 테스트로는 잡히지

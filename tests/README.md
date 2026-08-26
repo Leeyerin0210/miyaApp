@@ -33,7 +33,7 @@ npm test
 
 ## 무엇을 고정하고 있나
 
-`rules.test.mjs`의 22개 케이스가 다음을 지킨다.
+`rules.test.mjs`의 25개 케이스가 다음을 지킨다.
 
 - `themes` 전체 목록 조회는 거부되고, `unlockMethod == "free"`로 좁힌 조회만 통과한다
 - 코드 전용 테마 문서는 개방한 유저에게만 열린다
