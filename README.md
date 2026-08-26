@@ -1,135 +1,232 @@
-# 🌙 Miya (미야) - VTuber Dedicated Fan App
+# 🌙 미야 (Miya)
 
-버튜버 '미야(Miya)' 팬들을 위한 올인원 대시보드 및 알람 애플리케이션입니다. 고딕풍의 우아한 디자인과 팬심을 자극하는 다양한 인터랙티브 기능을 제공합니다.
+버튜버 **네무리아 미야** 팬을 위한 안드로이드 알람·대시보드 앱입니다. 미야의 목소리와
+영상으로 알람을 맞추고, 방송 편성표·공지·기념일을 한 화면에서 봅니다.
+
+앱만 있는 저장소가 아닙니다. **앱 · 관리자 웹 · Cloud Functions · 보안 규칙 · 규칙
+테스트 · 운영 스크립트**가 한곳에 있습니다.
+
+| 경로 | 무엇 | 스택 |
+|---|---|---|
+| `app/` | 안드로이드 앱 | Kotlin, Jetpack Compose, Hilt, Room, Coil |
+| `admin/` | 미야가 콘텐츠를 올리는 관리자 웹 | React 19 + Vite + TypeScript (Hosting 사이트 `miya-admin`) |
+| `functions/` | Cloud Functions — `redeemCode`, `deleteAccount` | TypeScript (Firebase Functions v2, onCall) |
+| `tests/` | Firestore·Storage **보안 규칙** 테스트 | node:test + Firebase 에뮬레이터 |
+| `scripts/` | 시드·토큰 폐기 등 운영 스크립트 | Node (서비스 계정 필요) |
+| `docs/` | 설계·QA·출시 문서 | — |
 
 ---
 
-## 🏗️ Architecture & Project Structure
+## 무엇을 하는 앱인가
 
-본 프로젝트는 **Clean Architecture**와 **MVVM(Model-View-ViewModel)** 패턴을 기반으로 설계되었습니다.
+- **목소리 알람** — 미야가 녹음한 목소리로 울립니다. 코인이 아니라 **테마별로 개방**되며,
+  받은 파일은 기기에서 AES-256/GCM으로 암호화해 보관하고 재생은 메모리에서만 합니다.
+  TTS는 쓰지 않습니다.
+- **영상 알람** — 최대 30초·20MB 영상이 전체화면으로 재생됩니다. 미야가 어드민에서 찍어 둔
+  **초점**을 기준으로 잘라 채우므로 기기 비율이 달라도 얼굴이 가운데에 옵니다.
+  받아 둔 영상은 유저가 정한 보관 한도 안에서 **오래 안 쓴 것부터** 정리됩니다.
+- **방송 알람** — 편성표의 방송 시작 정각에 미야 목소리로 알립니다. 요일별 **방해금지
+  시간**을 두면 그 시간대는 건너뜁니다.
+- **알람의 기본기** — 요일 반복 재예약, 재부팅 복구, 스누즈(재부팅을 넘겨서도 살아남음),
+  자동 종료, 재생 실패 시 시스템 알람음 폴백.
+- **홈 · 편성표 · 공지 · D-Day** — 함께한 날 수, 다음 방송, 기념일 카운터, 공지.
+- **테마** — 무료 개방과 코드 개방이 있습니다. 코드로 여는 숨김 테마는 **서버가 문서째
+  가립니다**(클라이언트 필터가 아닙니다).
 
-### 1. Architecture Strategy
-- **MVVM + Clean Architecture**: UI(Compose), 비즈니스 로직(Domain), 데이터 처리(Data) 레이어를 엄격히 분리하여 유지보수성과 테스트 용이성을 극대화했습니다.
-- **Single Module (Package-based Separation)**: 현재 프로젝트는 빠른 초기 개발을 위해 단일 모듈 구조를 채택하고 있으나, 패키지 단위로 레이어를 명확히 분리하여 추후 기능별 **Multi-module**로의 확장이 용이하도록 설계되었습니다.
+---
 
-### 2. Package Structure
+## 화면
+
+`MainActivity` 하나가 상태 문자열로 전환합니다 — `login` · `email_auth` · `home` ·
+`alarm` · `gallery`(탭 라벨 "테마") · `schedule` · `notice` · `profile`(설정).
+
+알람이 울릴 때 뜨는 화면만 별도 액티비티입니다(`ui/alarm/AlarmActivity.kt`). 잠금화면
+위에 떠야 하고 `singleInstance`로 동작해야 해서 본체와 분리돼 있습니다.
+
+설정은 `SettingsHost`가 스택으로 관리합니다 — 계정 / 알람 / 방송 알림 / 방해금지 /
+권한 / 저장 공간 / 화면 / 정보 / 라이선스.
+
+---
+
+## 아키텍처
+
+**단일 모듈 + 패키지로 레이어 분리**입니다. 멀티 모듈로 나눌 수 있게 경계는 지켰습니다.
+
 ```text
 com.nemuria.miya
-├── domain             # 순수 비즈니스 로직 (Android 의존성 없음)
-│   ├── model          # 엔티티 (Alarm, DDay 등)
-│   └── repository     # 데이터 접근 인터페이스
-├── data               # 데이터 소스 및 Repository 구현부
-│   ├── local          # Room DB, Entity, DAO
-│   └── repository     # Domain Repository 구현체
-├── ui                 # UI 레이어 (Jetpack Compose)
-│   ├── theme          # 고딕 테마 (Color, Type, Theme)
-│   ├── components     # 공통 재사용 컴포넌트 (GothicCard 등)
-│   └── [feature]      # 기능별 Screen 및 ViewModel (home, alarm 등)
-├── di                 # Hilt 의존성 주입 설정
-└── util               # 공통 유틸리티 (시간 계산, 포맷터 등)
+├── domain          # 순수 코틀린. 안드로이드 의존성 없음
+│   ├── model       # 알람·설정·영상 재생 규칙 등. 판정 로직을 여기 순수 함수로 둔다
+│   └── repository  # 저장소 인터페이스
+├── data
+│   ├── local       # Room DB, 엔티티, DAO, 미뤄둔 알람 저장소
+│   └── repository  # 저장소 구현 (Firestore / Storage / 파일)
+├── ui              # Compose 화면과 ViewModel (feature 단위)
+├── service         # AlarmService(포그라운드), 영상 재생 감시자, 알람 세션 신호
+├── receiver        # AlarmReceiver, BootReceiver
+├── di              # Hilt 모듈
+└── util            # AlarmScheduler, 암호화, 방해금지 판정, 루팅 검사 등
 ```
 
----
+- **MVVM + Repository**, Hilt DI, Coroutines/Flow.
+- **화면 전환에 Navigation Compose를 쓰지 않습니다.** `MainActivity`가 문자열 상태와
+  `AnimatedContent`로 전환합니다. `navigation-compose` 의존성은 남아 있지만 `NavHost`는
+  없고, 실제로 쓰는 것은 `hilt-navigation-compose`의 `hiltViewModel()`뿐입니다.
+- **테스트 가능성** — 알람이 울리는 순간은 프레임워크가 얽혀 검증이 어렵습니다. 그래서
+  "다음에 언제 울릴지"(`AlarmTimes`), "몇 번 더 미룰 수 있는지"(`SnoozePolicy`), "영상을
+  어디에 놓을지"(`VideoCrop`), "무엇을 지울지"(`VideoStorageBudget`) 같은 **판정만 순수
+  함수로 빼서** 단위 테스트로 못 박았습니다.
 
-## 🎨 Dynamic Theming & Color System
+### 로컬 저장
 
-본 프로젝트는 여러 스트리머의 고유 색상에 맞춰 앱 전체의 분위기를 실시간으로 변경할 수 있는 **하이브리드 동적 테마(Hybrid Dynamic Theming)** 시스템을 갖추고 있습니다.
-
-### 1. 핵심 컬러 구조 (Hybrid Structure)
-
-테마는 모든 모드에서 유지되는 **공통 브랜드 컬러**와 사용자의 설정(라이트/다크)에 따라 변하는 **모드별 테마 컬러**로 구성됩니다.
-
-| 구분 | 슬롯명            | 역할 (UI Role) |
-| :--- |:---------------| :--- |
-| **공통 (Global)** | **Primary**    | 아티스트 상징색 (브랜드 아이덴티티, 활성 아이콘, 시간 텍스트) |
-| | **Secondary**  | 아티스트 보조색 (포인트 요소, 강조선) |
-| **모드별 (Specific)** | **Background** | 해당 모드의 전체 화면 배경색 |
-| | **Surface A** | 일반 카드 배경색 (미지정 시 Background를 따라감) |
-| | **OnSurface A** | 일반 카드 위 텍스트 및 아이콘 색상 |
-| | **Surface B** | 강조 카드 배경색 (미지정 시 Surface A를 따라감) |
-| | **OnSurface B** | 강조 카드 위 텍스트 색상 (미지정 시 OnSurface A를 따라감) |
-
-### 2. 지능형 폴백 시스템 (Smart Fallback)
-스트리머가 모든 색상을 지정하지 않아도 앱이 자연스럽게 작동하도록 설계되었습니다.
-- **카드 배경 자동화**: `Surface A`가 없으면 `Background`를, `Surface B`가 없으면 `Surface A`를 자동으로 따라가 디자인의 일관성을 유지합니다.
-- **텍스트 색상 자동화**: `OnSurface B`(강조 텍스트)가 데이터에 없을 경우 `OnSurface A`(일반 텍스트)를 자동으로 적용합니다.
-- **부드러운 전환**: 테마 변경이나 라이트/다크 모드 전환 시 모든 색상이 **0.6초간 페이드 애니메이션**과 함께 부드럽게 바뀝니다.
+- **Room (스키마 버전 13)** — `alarms`, `stream_schedules`, `app_settings`,
+  `broadcast_settings`, `dnd_windows`, `ddays`.
+  유저의 알람은 서버에 사본이 없습니다. 그래서 **파괴적 폴백을 쓰지 않고** 스키마를
+  `app/schemas/`에 커밋하며, 버전을 올릴 때마다 `MiyaDatabase.MIGRATIONS`에 이관을 적고
+  기기에서 `MigrationTestHelper`로 확인합니다.
+  (`ddays` 테이블은 쓰이지 않는 잔재입니다 — D-Day는 Firestore에서 읽습니다.)
+- **SharedPreferences** — 테마 캐시(적용 테마·강조색·메인 이미지 URL), 미뤄둔 알람,
+  온보딩 완료 여부.
+- **내부 파일** — `files/voices/*.enc`, `files/videos/*.enc` + 초점을 적은 `*.meta`.
 
 ---
 
-## 🔥 Firestore Data Structure Guide
+## 테마 시스템
 
-### 1. `streamers` Collection 구조 (JSON 예시)
+**테마 문서가 정하는 것은 강조색 두 개(라이트/다크)와 폰트, 메인 이미지뿐입니다.**
+바탕색·글자색은 앱 고정 상수이고, 나머지 색 슬롯은 강조색에서 파생됩니다
+(`ui/theme/MiyaColors.kt`).
 
-```json
-{
-  "name": "네무리아 미야",
-  "mainImage": "https://...",
-  "fontType": "GOTHIC",
-  "primary": "#C5A059",
-  "secondary": "#800101",
-  "lightTheme": {
-    "background": "#FFFFFF",
-    "surfaceA": "#F5F5F5",
-    "onSurfaceA": "#1A1A1A",
-    "surfaceB": "#FFF0F0",
-    "onSurfaceB": "#800101"
-  },
-  "darkTheme": {
-    "background": "#121212",
-    "surfaceA": "#1E1E1E",
-    "onSurfaceA": "#F5F5DC",
-    "surfaceB": "#2A1A1A",
-    "onSurfaceB": "#C5A059"
-  }
-}
+예전 스키마의 `lightTheme` / `darkTheme` 블록(배경·surface·onSurface를 통째로 지정)은
+더 이상 쓰지 않습니다. 구 문서의 `primary` 단일 필드는 읽기만 호환됩니다.
+
+| 필드 | 뜻 |
+|---|---|
+| `name` | 테마 이름 |
+| `primaryLight` / `primaryDark` | 라이트·다크 모드의 강조색 |
+| `fontType` | `GOTHIC` \| `DEFAULT` |
+| `mainImage` | 홈 히어로 이미지 URL |
+| `kind` | `SKIN`(외형) \| `VOICE_PACK`(목소리만) |
+| `unlockMethod` | `free` \| `code` |
+| `isDefault` | 기본 테마 표시. 문서 ID를 코드에 박지 않기 위한 장치 |
+
+---
+
+## Firestore 데이터 구조
+
+| 컬렉션 | 주요 필드 | 쓰는 쪽 |
+|---|---|---|
+| `themes` | 위 표 참고 | 앱 읽기 / 어드민 쓰기 |
+| `voices` | `themeId`, `name`, `audioUrl` | 앱 읽기 / 어드민 쓰기 |
+| `videos` | `themeId`, `name`, `videoUrl`, `durationSec`, `focusX`, `focusY` | 앱 읽기 / 어드민 쓰기 |
+| `schedules` | `date`(`YYYY-MM-DD`), `startTime`(`HH:mm`), `title`, `description`, `category` | 앱 읽기 / 어드민 쓰기 |
+| `notices` | `title`, `body`, `mainImage`, `pinned` | 앱 읽기 / 어드민 쓰기 |
+| `ddays` | `title`, `date`, `emoji`, `mainImage`, `repeatsYearly`, `baseYear`, `order` | 앱 읽기 / 어드민 쓰기 |
+| `codes` | 개방 코드. 문서 ID가 곧 코드이며 `active`, `themeId`를 갖는다 | 어드민 쓰기 / **앱은 읽을 수 없다** — `redeemCode` 함수만 확인 |
+| `users/{uid}` | `appliedThemeId` | 앱 |
+| `users/{uid}/unlocks/{themeId}` | 개방 기록(`via`, `unlockedAt`). 문서의 **존재 자체**가 개방을 뜻한다 — 배열 필드로는 규칙에서 판정할 수 없어 서브컬렉션을 쓴다 | 무료는 앱이 생성(규칙이 `free`만 허용) / 코드는 `redeemCode` 함수가 생성 |
+
+날짜·시각은 `Timestamp`가 아니라 **문자열**입니다(`date`, `startTime`). 어드민에서
+사람이 그대로 읽고 고칠 수 있어야 해서입니다.
+
+---
+
+## 보안 모델
+
+목소리·영상·이미지는 **다운로드 토큰(`?token=`)을 쓰지 않습니다.** 토큰은 그 자체가
+권한이라 URL 한 줄이 새면 보안 규칙이 통째로 우회됩니다.
+
+- 어드민은 업로드 후 토큰 없는 URL을 저장합니다(`admin/src/storageUrl.ts`).
+- 앱은 요청에 **로그인 토큰**을 실어 보냅니다 — 목소리·영상은 Storage SDK가, 이미지는
+  Coil의 `FirebaseStorageAuthInterceptor`가 붙입니다. 그래야 `storage.rules`가
+  `request.auth`와 개방 여부를 보고 판정합니다.
+- 받은 미디어는 **AES-256/GCM으로 암호화**해 앱 내부에만 둡니다. 키는 Android
+  Keystore에 있고, 복호화 결과는 ByteArray로만 다뤄 **평문 파일을 디스크에 만들지
+  않습니다**.
+- 숨김 테마는 규칙이 **문서째** 가립니다.
+
+규칙은 `firestore.rules` / `storage.rules`에 있고, `tests/`의 47개 케이스가
+에뮬레이터로 검증합니다.
+
+---
+
+## 개발 환경
+
+| 항목 | 값 |
+|---|---|
+| minSdk / targetSdk / compileSdk | 26 / 36 / 36 |
+| JDK | 11 |
+| Kotlin / AGP | 2.1.10 / 8.13.2 |
+| Compose BOM | 2025.02.00 |
+| Firebase BOM | 33.9.0 |
+| 버전 | `versionCode 1`, `versionName 1.0.0` (첫 출시 전) |
+
+**`app/google-services.json`이 필요합니다.** `.gitignore`에 있어 저장소에 없습니다.
+서명 설정은 `keystore.properties`(예시: `keystore.properties.example`)를 채우면 동작합니다.
+`scripts/`는 `service-account.json`이 있어야 돕니다.
+
+### 명령
+
+```bash
+# 안드로이드
+./gradlew :app:testDebugUnitTest        # 단위 테스트
+./gradlew :app:lintRelease              # 릴리스 린트
+./gradlew :app:installDebug             # 기기/에뮬레이터에 설치
+./gradlew :app:connectedDebugAndroidTest # DB 이관 테스트 (기기 필요)
+./gradlew :app:bundleRelease            # 서명된 AAB
+
+# 관리자 웹
+cd admin && npm run dev                 # 개발 서버
+cd admin && npm test                    # vitest
+cd admin && npm run lint && npm run build
+
+# Cloud Functions
+cd functions && npm test                # 빌드 + node:test
+
+# 보안 규칙 (에뮬레이터를 띄워 순차 실행)
+cd tests && npm test
+
+# 배포
+firebase deploy --only firestore:rules,storage
+firebase deploy --only functions:redeemCode,functions:deleteAccount
+cd admin && npm run build && firebase deploy --only hosting
 ```
-```
 
-- **Primary/Secondary**: 아티스트의 고유 아이덴티티 컬러입니다.
-- **lightTheme/darkTheme**: 각 환경에서의 가독성과 분위기를 위해 별도로 설계된 색상 세트입니다.
-- **자동 폴백**: 특정 모드에서 `surfaceA` 등을 생략하면 해당 모드의 `background` 값이 적용됩니다.
+### 검증 수단
 
-### 2. `schedules` Collection
-주간 편성표에 표시될 방송 일정 데이터입니다.
+| 대상 | 방법 | 현재 |
+|---|---|---|
+| 앱 판정 로직 | `:app:testDebugUnitTest` | 23개 파일 · **143개 통과** |
+| 앱 정적 검사 | `:app:lintRelease` | **오류 0** |
+| DB 이관 | `:app:connectedDebugAndroidTest` | 기기에서 통과 |
+| 관리자 웹 | `vitest` | **114개 통과** |
+| Cloud Functions | `node --test` | 통과 |
+| 보안 규칙 | 에뮬레이터 | **47개** (규칙 25 + 스토리지 16 + 어드민 접근 6) |
+| 실기기 동작 | 손으로 | `docs/DEVICE-QA.md`의 T1~T18 |
 
-- **Document ID**: 자동 생성 (Auto-ID)
-- **Fields**:
-  - `title` (String): 방송 제목 (예: `미야의 잡담 시간`)
-  - `description` (String): 상세 설명 (예: `오늘은 같이 수다 떨어요!`)
-  - `category` (String): 방송 카테고리 (예: `게임`, `잡담`, `ASMR`)
-  - `startTime` (Timestamp): 방송 시작 일시 (서버 시간 기준)
-
----
-
-## 🛠️ Tech Stack
-
-- **UI**: [Jetpack Compose](https://developer.android.com/jetpack/compose) (Declarative UI)
-- **Architecture**: [Hilt](https://dagger.dev/hilt/) (DI), [Jetpack ViewModel](https://developer.android.com/topic/libraries/architecture/viewmodel), [Coroutines & Flow](https://kotlinlang.org/docs/coroutines-overview.html)
-- **Database**: [Room](https://developer.android.com/training/data-storage/room) (Local Persistence)
-- **Navigation**: [Jetpack Navigation Compose](https://developer.android.com/jetpack/compose/navigation)
-- **Image Loading**: [Coil](https://coil-kt.github.io/coil/)
-- **Build System**: Kotlin DSL (build.gradle.kts), Version Catalog (libs.versions.toml)
+알람은 AlarmManager·포그라운드 서비스·재부팅이 얽혀 있어 **유닛 테스트로는 잡히지
+않습니다.** 알람 관련 변경은 반드시 `docs/DEVICE-QA.md` 절차를 기기에서 돌려야 합니다.
 
 ---
 
-## ✨ Key Features (Roadmap)
+## 문서
 
-1.  **홈 대시보드 (Home Dashboard)**: 버튜버 비주얼, 실시간 방송 상태, D-Day 및 기념일 카운터 제공. (✅ 구현됨)
-2.  **스마트 방송 스케줄 (Stream Schedule)**: 고딕풍 디자인의 주간 편성표 및 방송 알림 예약.
-3.  **고도로 커스터마이징된 알람 (Advanced Alarms)**: 골드 다이얼 방식의 시간 선택기, 상황별 목소리 선택.
-4.  **독점 미디어 갤러리 (Exclusive Gallery)**: 최신 업데이트 카드 및 미디어 보관함.
-
----
-
-## ⚙️ Development Environment
-- **Minimum SDK**: 26 (Android 8.0)
-- **Target SDK**: 36 (Android 15)
-- **Compile SDK**: 36
-- **JDK Version**: 11 (or later)
+| 문서 | 내용 |
+|---|---|
+| `docs/APP-OVERVIEW.md` | 앱 총정리 — 화면별 동작, 데이터 구조, 파일 맵 |
+| `docs/DEVICE-QA.md` | 실기기 QA 절차 (T1~T18) — 왜 보는가 / 준비 / 실행 / 통과 기준 |
+| `docs/RELEASE-CHECKLIST.md` | 출시까지 남은 일과 끝난 일, QA 기록, 수집 데이터 정리 |
+| `docs/SCHEDULE-IMAGE-QA.md` | 편성표 이미지 생성 기능 QA |
+| `admin/README.md`, `tests/README.md`, `scripts/README.md` | 각 도구 사용법 |
 
 ---
 
-## External Library
+## 알려진 제약
 
-- **반투명한 유리 효과** : https://chrisbanes.github.io/haze/latest/
+- **영상 알람은 울리는 순간에 다시 받지 않습니다.** 알람을 저장할 때 미리 받아 둡니다 —
+  울릴 때 네트워크가 없으면 알람이 실패하기 때문입니다. 그래서 저장 공간 정리는 알람이
+  쓰는 영상을 절대 지우지 않습니다.
+- **가로 영상은 `focusY`가 무시됩니다.** 세로 화면을 채우면 세로로 밀 여지가 없어서이며
+  사양입니다(`VideoCrop.offsetFor`). 세로 초점을 쓰려면 세로 영상이 필요합니다.
+- **폴더블의 접힘 전환은 아직 실기기로 확인되지 않았습니다.** 회전으로 대리 검증했습니다.
+- iOS 앱은 없습니다. 목소리 암호화 모델과 AlarmKit의 제약이 맞물려 있어 별도 판단이
+  필요합니다.
