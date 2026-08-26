@@ -46,6 +46,7 @@ import com.nemuria.miya.ui.schedule.ScheduleScreen
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.ThemeManager
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -59,6 +60,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var videoRepository: com.nemuria.miya.domain.repository.VideoRepository
+
+    @Inject
+    lateinit var alarmRepository: com.nemuria.miya.domain.repository.AlarmRepository
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,6 +78,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 videoRepository.syncDownloadedFocus()
+                pruneVideos()
             }
         }
         setContent {
@@ -273,6 +278,26 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * 받아 둔 영상을 설정한 한도 안으로 줄인다.
+     *
+     * 영상은 한 편이 최대 20MB인데 지우는 길이 없어 고를 때마다 쌓이기만 했다.
+     * 한도를 넘으면 오래 안 쓴 것부터 지운다 — 알람이 쓰는 영상은 빼고 고르므로
+     * 여기서 지운 것 때문에 알람이 기본음으로 바뀌는 일은 없다.
+     *
+     * 알람이 울리는 길목이 아니라 앱을 여는 길목에서 한다. 알람 직전에 파일을
+     * 건드리면 그때 실패가 알람 실패로 이어진다.
+     */
+    private suspend fun pruneVideos() {
+        runCatching {
+            val limitMb = appSettingsRepository.getSettingsOnce().videoLimitMb
+            val inUse = alarmRepository.getAllAlarms().first()
+                .mapNotNull { it.videoId }
+                .toSet()
+            videoRepository.pruneToLimit(inUse, limitMb)
         }
     }
 

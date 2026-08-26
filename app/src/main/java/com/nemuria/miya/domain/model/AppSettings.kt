@@ -15,6 +15,8 @@ data class AppSettings(
     val defaultVoiceId: String = "",
     val darkMode: Boolean? = null,
     val analyticsEnabled: Boolean = true,
+    /** 받아 둔 영상을 얼마까지 들고 있을지(MB). 0이면 제한 없이 쌓아 둔다. */
+    val videoLimitMb: Int = 300,
 ) {
     /**
      * 알람 볼륨(0~100)을 재생 배율(0~1)로 옮긴 값.
@@ -31,6 +33,9 @@ data class AppSettings(
 
     val autoStopSummary: String
         get() = if (autoStopMinutes <= 0) "사용 안 함" else "${autoStopMinutes}분"
+
+    val videoLimitSummary: String
+        get() = if (videoLimitMb <= 0) "제한 없음" else "${videoLimitMb}MB"
 }
 
 /** 스누즈 간격 선택지(분). 0은 사용 안 함. */
