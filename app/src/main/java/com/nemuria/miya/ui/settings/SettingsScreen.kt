@@ -60,7 +60,7 @@ private val Entries = listOf(
     SettingsEntry(
         SettingsRoute.Storage,
         "저장 공간",
-        "목소리 용량, 삭제",
+        "목소리·영상 용량, 보관 한도, 삭제",
         Icons.Default.Storage,
     ),
     SettingsEntry(
