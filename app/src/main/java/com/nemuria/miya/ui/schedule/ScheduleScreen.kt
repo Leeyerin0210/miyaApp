@@ -455,20 +455,22 @@ private fun groupWeek(
 
 /** 빈 칸 안내. 아이콘과 문구를 가운데에 둔다. 다가오는 일정과 방송 없는 날이 같이 쓴다. */
 @Composable
-private fun EmptyNotice(text: String, modifier: Modifier = Modifier) {
+private fun EmptyNotice(text: String, modifier: Modifier = Modifier, showIcon: Boolean = true) {
     val colors = MiyaTheme.colors
     Column(
         modifier = modifier.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            imageVector = Icons.Default.CalendarToday,
-            contentDescription = null,
-            tint = colors.inkMuted.copy(alpha = 0.3f),
-            modifier = Modifier.size(28.dp),
-        )
-        Spacer(Modifier.height(8.dp))
+        if (showIcon) {
+            Icon(
+                imageVector = Icons.Default.CalendarToday,
+                contentDescription = null,
+                tint = colors.inkMuted.copy(alpha = 0.3f),
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         Text(
             text = text,
             fontSize = 13.sp,
@@ -524,6 +526,8 @@ private fun DaySection(
             }
             EmptyNotice(
                 text = "방송이 없어요",
+                // 방송 없는 날은 자주 나와서 아이콘까지 달면 목록이 시끄럽다. 글자만 둔다.
+                showIcon = false,
                 modifier = Modifier
                     .weight(1f)
                     .padding(vertical = 18.dp),
