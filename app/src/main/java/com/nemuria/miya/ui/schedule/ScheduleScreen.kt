@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -32,17 +31,21 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +60,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,9 +76,7 @@ import com.nemuria.miya.domain.model.StreamSchedule
 import com.nemuria.miya.ui.components.GradientDivider
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.TopBarGap
-import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.theme.MiyaTheme
-import com.nemuria.miya.ui.theme.PretendardTypography
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
@@ -81,8 +84,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val WeekDayLabels = listOf("월", "화", "수", "목", "금", "토", "일")
-private val SelectedDateFormatter = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREAN)
-private val TimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+// "11월 30일 (월)"은 길어서 "11.30"으로 줄였다.
+private val SelectedDateFormatter = DateTimeFormatter.ofPattern("M.d", Locale.KOREAN)
+// 온리유처럼 "오후 8:00". 24시간제보다 한눈에 읽힌다.
+private val TimeFormatter = DateTimeFormatter.ofPattern("a h:mm", Locale.KOREAN)
 
 @Composable
 fun ScheduleScreen(
@@ -195,66 +200,118 @@ private fun ScheduleSkeleton() {
     }
 }
 
+/**
+ * 스케줄 화면 본문. 온리유의 일정 화면 배치를 따르되, AI 관련 부분
+ * (AI 관리 라벨, 주간 브리핑 카드, "채팅하면 AI가 추가" 안내)과 추가·삭제는 뺐다.
+ * 미야의 일정은 관리자가 올리고 앱에서는 읽기만 한다.
+ *
+ * 화면은 세 칸이다.
+ * 1. 위: 주간(펼치면 월간) 달력. 고정.
+ * 2. 가운데: 날마다 이어 붙인 일정. **이 칸만 스크롤되고**, 전주·다음주로 끝없이 넘어간다.
+ *    방송은 대개 하루에 하나라서 날마다 이어 붙였고, 달력과 서로 따라간다.
+ *    방송이 없는 날이 이어지면 한 묶음으로 줄이되, 주가 바뀌는 월요일에서는 끊는다.
+ *    아래 끝은 배경색으로 흐려져 다음 날이 점점 드러난다.
+ *    - 스크롤하면 맨 위에 걸린 묶음이 달력에서 강조된다.
+ *    - 달력에서 날짜를 누르면 그날이 든 묶음으로 스크롤된다.
+ * 3. 아래: 다가오는 일정. 그 주가 끝난 뒤의 일정을 몇 개만. 고정.
+ */
 @Composable
 fun ScheduleContent(
     schedules: List<StreamSchedule>,
 ) {
     val colors = MiyaTheme.colors
-    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
-    var weekOffset by remember { mutableStateOf(0L) }
-    var monthOffset by remember { mutableStateOf(0L) }
+    val today = remember { LocalDate.now() }
+    val schedulesByDate = remember(schedules) { schedules.groupBy { it.date } }
+
+    var selectedDate by remember { mutableStateOf(today) }
     var isCalendarExpanded by remember { mutableStateOf(false) }
+    var currentMonth by remember { mutableStateOf(YearMonth.from(today)) }
 
-    val baseMonday = remember(weekOffset) {
-        val today = LocalDate.now()
-        today.minusDays(today.dayOfWeek.value.toLong() - 1).plusWeeks(weekOffset)
+    val weekStart = selectedDate.minusDays(selectedDate.dayOfWeek.value.toLong() - 1)
+    val weekDays = remember(weekStart) { (0..6).map { weekStart.plusDays(it.toLong()) } }
+    val weekEnd = weekDays.last()
+
+    // 오늘 앞뒤로 [WEEK_RANGE]주씩. 사실상 끝없이 스크롤된다.
+    val groups = remember(today, schedulesByDate) {
+        val firstMonday = today.minusDays(today.dayOfWeek.value.toLong() - 1).minusWeeks(WEEK_RANGE)
+        (0 until WEEK_RANGE * 2 + 1).flatMap { w ->
+            val monday = firstMonday.plusWeeks(w)
+            groupWeek((0..6).map { monday.plusDays(it.toLong()) }, schedulesByDate)
+        }
     }
-    val weekDays = (0..6).map { baseMonday.plusDays(it.toLong()) }
 
-    val currentMonth = remember(monthOffset) { YearMonth.now().plusMonths(monthOffset) }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = groups.indexOfFirst { today in it }.coerceAtLeast(0),
+    )
+    val scope = rememberCoroutineScope()
+    // 달력을 눌러 스크롤하는 동안에는 지나가는 묶음으로 선택이 흔들리지 않게 막는다.
+    var isJumping by remember { mutableStateOf(false) }
+
+    // 목록 → 달력: 맨 위에 반 넘게 걸린 묶음을 고른다. 이미 그 묶음 안의 날을
+    // 골라 두었다면(방송 없는 날을 달력에서 누른 경우) 그대로 둔다.
+    LaunchedEffect(listState, groups) {
+        snapshotFlow {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            val top = visible.firstOrNull { it.offset + it.size / 2 > 0 } ?: visible.firstOrNull()
+            top?.index
+        }.collect { index ->
+            if (isJumping || index == null) return@collect
+            val group = groups.getOrNull(index) ?: return@collect
+            if (selectedDate !in group) selectedDate = group.start
+        }
+    }
+
+    // 고른 날이 바뀌면 월간 달력도 그 달로 넘긴다.
+    LaunchedEffect(selectedDate) {
+        currentMonth = YearMonth.from(selectedDate)
+    }
+
+    // 달력 → 목록.
+    fun jumpTo(date: LocalDate) {
+        val target = groups.indexOfFirst { date in it }
+        if (target < 0) return
+        isJumping = true
+        selectedDate = date
+        scope.launch {
+            try {
+                // 멀리 뛰면(월간 달력에서 몇 주 건너 누른 경우) 수십 칸을 굴러가지 않고 바로 옮긴다.
+                if (kotlin.math.abs(target - listState.firstVisibleItemIndex) > 20) {
+                    listState.scrollToItem(target)
+                } else {
+                    listState.animateScrollToItem(target)
+                }
+            } finally {
+                isJumping = false
+            }
+        }
+    }
+
     val monthDays = remember(currentMonth) {
         val firstDayOfMonth = currentMonth.atDay(1)
         val startOffset = firstDayOfMonth.dayOfWeek.value - 1
-        val daysInMonth = currentMonth.lengthOfMonth()
-        val totalCells = startOffset + daysInMonth
+        val totalCells = startOffset + currentMonth.lengthOfMonth()
         val weeks = if (totalCells % 7 == 0) totalCells / 7 else totalCells / 7 + 1
         (0 until weeks * 7).map { firstDayOfMonth.plusDays((it - startOffset).toLong()) }
     }
+    val scheduleDates = schedulesByDate.keys
 
-    val scheduleDatesInWeek = weekDays
-        .filter { day -> schedules.any { it.date == day && it.startTime != null } }
-        .toSet()
-    val scheduleDatesInMonth = monthDays
-        .filter { day -> schedules.any { it.date == day && it.startTime != null } }
-        .toSet()
-
-    val schedulesOnSelectedDate = schedules.filter { it.date == selectedDate }
-    val timedSchedules = schedulesOnSelectedDate.filter { it.startTime != null }.sortedBy { it.startTime }
-    val isHiatusDay = timedSchedules.isEmpty()
-    val hiatusSchedule = schedulesOnSelectedDate.firstOrNull { it.startTime == null }
-
+    // 그 주가 끝난 뒤의 일정.
     val upcoming = schedules
-        .filter { it.startTime != null && it.date.isAfter(selectedDate) && it.date.isBefore(selectedDate.plusDays(8)) }
-        .sortedBy { it.startTime }
-        .take(3)
+        .filter { it.date.isAfter(weekEnd) }
+        .sortedWith(compareBy({ it.date }, { it.startTime }))
+        .take(UPCOMING_COUNT)
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(colors.background)
+            .statusBarsPadding()
+            // 바텀 탭이 아래 칸을 가리지 않게 띄운다.
+            .padding(bottom = 96.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                // 다른 화면과 같은 20dp. 예전에는 이 화면만 16dp였고, top에
-                // 16dp가 더 붙어 제목이 다른 화면보다 아래에서 시작했다.
-                .padding(horizontal = 20.dp),
-        ) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             MiyaTopBar(title = "스케줄")
-
             Spacer(Modifier.height(TopBarGap))
-
             CalendarArea(
                 isExpanded = isCalendarExpanded,
                 onToggleExpanded = { isCalendarExpanded = !isCalendarExpanded },
@@ -262,70 +319,233 @@ fun ScheduleContent(
                 monthDays = monthDays,
                 currentMonth = currentMonth,
                 selectedDate = selectedDate,
-                scheduleDatesInWeek = scheduleDatesInWeek,
-                scheduleDatesInMonth = scheduleDatesInMonth,
-                onPrevWeek = { weekOffset-- },
-                onNextWeek = { weekOffset++ },
-                onPrevMonth = { monthOffset-- },
-                onNextMonth = { monthOffset++ },
-                onDateSelect = { selectedDate = it },
+                scheduleDatesInWeek = scheduleDates,
+                scheduleDatesInMonth = scheduleDates,
+                onPrevWeek = { jumpTo(selectedDate.minusWeeks(1)) },
+                onNextWeek = { jumpTo(selectedDate.plusWeeks(1)) },
+                onPrevMonth = { currentMonth = currentMonth.minusMonths(1) },
+                onNextMonth = { currentMonth = currentMonth.plusMonths(1) },
+                onDateSelect = { jumpTo(it) },
             )
+        }
 
-            Spacer(Modifier.height(16.dp))
-            GradientDivider(
-                gradientColors = listOf(Color.Transparent, colors.primary, Color.Transparent),
-                thickness = 2.dp,
-            )
-            Spacer(Modifier.height(16.dp))
+        HorizontalDivider(color = colors.ink.copy(alpha = 0.06f))
 
+        // 일정 목록. 남은 높이를 다 쓰고, 이 칸 안에서만 스크롤된다.
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 140.dp),
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                // 좌우 여백을 contentPadding으로 두어야 카드 그림자가 가장자리에서 잘리지 않는다.
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp),
             ) {
-                item {
-                    SelectedDateHeader(
-                        selectedDate = selectedDate,
-                        scheduleCount = timedSchedules.size,
+                itemsIndexed(groups, key = { _, group -> group.start.toEpochDay() }) { i, group ->
+                    DaySection(
+                        group = group,
+                        isSelected = selectedDate in group,
+                        prevHasBroadcast = groups.getOrNull(i - 1)?.schedules?.isNotEmpty() == true,
                     )
                 }
+            }
+            // 구분선 바로 위를 배경색으로 흐린다. 다음 날이 툭 잘리지 않고 점점 드러난다.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Transparent, colors.background)),
+                    ),
+            )
+        }
 
-                if (isHiatusDay) {
-                    item { HiatusLine(schedule = hiatusSchedule) }
-                } else {
-                    items(timedSchedules, key = { it.id }) { schedule ->
-                        ScheduleItem(schedule = schedule)
+        // 이번 주와 다가오는 일정을 가르는 줄.
+        GradientDivider(
+            gradientColors = listOf(Color.Transparent, colors.primary, Color.Transparent),
+            thickness = 2.dp,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+
+        // 다가오는 일정 칸은 늘 두 줄 높이로 비워 둔다. 일정 수에 따라 위 칸이
+        // 늘었다 줄었다 하면 주를 넘길 때마다 화면이 출렁인다.
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Schedule,
+                        contentDescription = null,
+                        tint = colors.secondary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "다가오는 일정",
+                        fontSize = 13.sp,
+                        color = colors.ink,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Box(modifier = Modifier.fillMaxWidth().height(UpcomingAreaHeight)) {
+                    if (upcoming.isEmpty()) {
+                        EmptyNotice(
+                            text = "다가오는 일정이 없어요",
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        // 칸을 똑같이 나눠 한 줄씩 채운다. 하나뿐이면 아래 칸은 빈 채로 둔다.
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            repeat(UPCOMING_COUNT) { i ->
+                                val schedule = upcoming.getOrNull(i)
+                                if (schedule != null) {
+                                    UpcomingItem(schedule = schedule, modifier = Modifier.weight(1f))
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
+        }
+    }
+}
 
-                if (upcoming.isNotEmpty()) {
-                    item {
-                        Spacer(Modifier.height(8.dp))
-                        HorizontalDivider(color = colors.surfaceMuted)
-                        Spacer(Modifier.height(16.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Schedule,
-                                contentDescription = null,
-                                tint = colors.secondary,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = "다가오는 일정",
-                                fontSize = 13.sp,
-                                color = colors.ink,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    items(upcoming, key = { "up_${it.id}" }) { schedule ->
-                        UpcomingItem(schedule = schedule)
-                    }
+private const val UPCOMING_COUNT = 2
+
+// 목록이 오늘 앞뒤로 품는 주 수. 5년씩이면 사실상 끝이 없다.
+private const val WEEK_RANGE = 260L
+
+// 한 줄에 88dp씩 두 줄. 앱 글꼴은 줄 높이가 커서 72dp로 잡으면 두 번째 줄이 잘린다.
+private val UpcomingAreaHeight = 176.dp
+
+/**
+ * 목록의 한 칸. 방송이 있는 날은 하루 하나씩, 방송이 없는 날은 이어진 만큼 묶는다.
+ * [schedules]가 비어 있으면 방송 없는 묶음이다.
+ */
+private data class DayGroup(
+    val start: LocalDate,
+    val end: LocalDate,
+    val schedules: List<StreamSchedule>,
+) {
+    operator fun contains(date: LocalDate): Boolean = !date.isBefore(start) && !date.isAfter(end)
+}
+
+private fun groupWeek(
+    weekDays: List<LocalDate>,
+    schedulesByDate: Map<LocalDate, List<StreamSchedule>>,
+): List<DayGroup> {
+    val groups = mutableListOf<DayGroup>()
+    for (day in weekDays) {
+        val daySchedules = schedulesByDate[day].orEmpty()
+        val last = groups.lastOrNull()
+        if (daySchedules.isEmpty() && last != null && last.schedules.isEmpty()) {
+            groups[groups.lastIndex] = last.copy(end = day)
+        } else {
+            groups += DayGroup(day, day, daySchedules)
+        }
+    }
+    return groups
+}
+
+/** 빈 칸 안내. 아이콘과 문구를 가운데에 둔다. 다가오는 일정과 방송 없는 날이 같이 쓴다. */
+@Composable
+private fun EmptyNotice(text: String, modifier: Modifier = Modifier) {
+    val colors = MiyaTheme.colors
+    Column(
+        modifier = modifier.padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Default.CalendarToday,
+            contentDescription = null,
+            tint = colors.inkMuted.copy(alpha = 0.3f),
+            modifier = Modifier.size(28.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = text,
+            fontSize = 13.sp,
+            color = colors.inkMuted,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * 한 묶음. 방송이 있는 날은 그날 일정을 타임라인으로 늘어놓고, 첫 줄 시간 위에 날짜를 적는다.
+ * 방송 없는 묶음은 왼쪽에 날짜(범위)를, 오른쪽 가운데에 안내를 둔다. 선은 여기서 끊긴다.
+ *
+ * [prevHasBroadcast]는 바로 위 묶음이 방송인지. 그래야 날을 넘어서도 세로선이 이어진다.
+ * 아래쪽 선은 늘 그어서, 방송 없는 날이 뒤따라도 점으로 끝나 보이지 않게 한다.
+ */
+@Composable
+private fun DaySection(
+    group: DayGroup,
+    isSelected: Boolean,
+    prevHasBroadcast: Boolean,
+) {
+    val colors = MiyaTheme.colors
+    if (group.schedules.isEmpty()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.width(TimeColumnWidth),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                val dateColor = if (isSelected) colors.primary else colors.inkMuted
+                val weight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                Text(
+                    text = group.start.format(DateLabelFormatter),
+                    fontSize = 11.sp,
+                    color = dateColor,
+                    fontWeight = weight,
+                    maxLines = 1,
+                )
+                if (group.end != group.start) {
+                    Text(
+                        text = "~ ${group.end.format(DateLabelFormatter)}",
+                        fontSize = 11.sp,
+                        color = dateColor,
+                        fontWeight = weight,
+                        maxLines = 1,
+                    )
                 }
             }
+            EmptyNotice(
+                text = "방송이 없어요",
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 18.dp),
+            )
+        }
+        return
+    }
+
+    val items = group.schedules.filter { it.startTime == null } +
+        group.schedules.filter { it.startTime != null }.sortedBy { it.startTime }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        items.forEachIndexed { i, schedule ->
+            TimelineItem(
+                schedule = schedule,
+                isUntimed = schedule.startTime == null,
+                // 날짜는 그날 첫 줄에만.
+                dateLabel = if (i == 0) group.start.format(DateLabelFormatter) else null,
+                isSelected = isSelected,
+                connectTop = i > 0 || prevHasBroadcast,
+                // 다음 날 방송이 없어도 그날 선은 끝까지 긋는다. 점으로 끝나 보이지 않게.
+                connectBottom = true,
+            )
         }
     }
 }
@@ -643,164 +863,179 @@ private fun MonthCalendar(
     }
 }
 
+/**
+ * 타임라인 한 줄. 왼쪽에 날짜와 시간, 가운데 점과 세로선, 오른쪽에 강조 막대가 붙은 카드.
+ *
+ * 온리유는 회색 판을 썼지만 미야의 기조대로 흰 카드에 옅은 그림자를 준다.
+ * 시간이 없는 일정(휴방 등)은 강조색을 회색으로 낮춘다.
+ *
+ * 세로선은 줄 높이 전체에 그린다. 위아래 줄도 방송이면 [connectTop]/[connectBottom]으로
+ * 선을 이어, 방송이 이어지는 동안 한 줄로 흐르게 한다. 줄 사이 간격도 줄 안에 넣어야
+ * 선이 끊기지 않는다.
+ */
 @Composable
-private fun SelectedDateHeader(selectedDate: LocalDate, scheduleCount: Int) {
-    val colors = MiyaTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = selectedDate.format(SelectedDateFormatter),
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = colors.ink,
-        )
-        if (scheduleCount > 0) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.primary.copy(alpha = 0.18f))
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
-            ) {
-                Text(
-                    text = "${scheduleCount}개",
-                    fontSize = 12.sp,
-                    color = colors.primary,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HiatusLine(schedule: StreamSchedule?) {
-    val colors = MiyaTheme.colors
-    val text = if (schedule != null) {
-        "${schedule.category ?: "휴방"} · ${schedule.title}"
-    } else {
-        "휴방이에요"
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 40.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = colors.inkMuted,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun ScheduleItem(
+private fun TimelineItem(
     schedule: StreamSchedule,
-    modifier: Modifier = Modifier,
+    isUntimed: Boolean = false,
+    dateLabel: String? = null,
+    isSelected: Boolean = false,
+    connectTop: Boolean = false,
+    connectBottom: Boolean = false,
 ) {
     val colors = MiyaTheme.colors
+    val timeText = schedule.startTime?.format(TimeFormatter) ?: "미정"
+    val accentColor = if (isUntimed) colors.inkMuted else colors.primary
+    val railColor = colors.primary.copy(alpha = 0.25f)
+    // 분류와 설명을 한 줄로 묶는다. 온리유의 장소 줄 자리를 분류가 대신한다.
+    val subText = listOfNotNull(
+        schedule.category?.takeIf { it.isNotBlank() },
+        schedule.description?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
 
-    SoftCard(modifier = modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val x = (TimeColumnWidth + RailGap + RailWidth / 2).toPx()
+                val dotY = RailDotCenter.toPx()
+                val stroke = 2.dp.toPx()
+                if (connectTop) {
+                    drawLine(railColor, Offset(x, 0f), Offset(x, dotY), stroke)
+                }
+                if (connectBottom) {
+                    drawLine(railColor, Offset(x, dotY), Offset(x, size.height), stroke)
+                }
+                drawCircle(accentColor, radius = 4.dp.toPx(), center = Offset(x, dotY))
+            },
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(
+            modifier = Modifier
+                .width(TimeColumnWidth)
+                .padding(top = 16.dp),
+            // 왼쪽 정렬. 글자가 '다가오는 일정'의 시계 아이콘과 같은 선에서 시작한다.
+            horizontalAlignment = Alignment.Start,
         ) {
-            schedule.startTime?.let { time ->
+            dateLabel?.let {
                 Text(
-                    text = time.format(TimeFormatter),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.primary,
+                    text = it,
+                    fontSize = 11.sp,
+                    color = if (isSelected) colors.primary else colors.inkMuted,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
                 )
             }
-            schedule.category?.let { CategoryTag(it) }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = schedule.title,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = colors.ink,
-        )
-
-        schedule.description?.let {
             Text(
-                text = it,
-                fontSize = 13.sp,
-                color = colors.ink,
-                modifier = Modifier.padding(top = 4.dp),
+                text = timeText,
+                fontSize = 11.sp,
+                color = if (isUntimed) colors.inkMuted else colors.secondary,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
             )
+        }
+        Spacer(Modifier.width(RailGap + RailWidth + RailGap))
+        Surface(
+            color = colors.surface,
+            shape = RoundedCornerShape(16.dp),
+            shadowElevation = 2.dp,
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 6.dp),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .width(3.dp)
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(accentColor),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = schedule.title,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ink,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (subText.isNotEmpty()) {
+                        Text(
+                            text = subText,
+                            color = colors.inkMuted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
+// 타임라인 왼쪽 칸 폭. "12월 12일 (토)"가 한 줄에 들어가야 한다.
+private val TimeColumnWidth = 84.dp
+private val RailGap = 10.dp
+private val RailWidth = 8.dp
+// 점의 세로 위치. 왼쪽 칸 첫 줄(날짜) 가운데쯤.
+private val RailDotCenter = 24.dp
+
+private val DateLabelFormatter = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREAN)
+
 @Composable
-private fun UpcomingItem(schedule: StreamSchedule) {
+private fun UpcomingItem(schedule: StreamSchedule, modifier: Modifier = Modifier) {
     val colors = MiyaTheme.colors
     val dateText = schedule.date.format(SelectedDateFormatter)
     val timeText = schedule.startTime?.format(TimeFormatter) ?: "시간 미정"
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.surface)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.primary.copy(alpha = 0.15f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Default.CalendarToday,
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = schedule.title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "$dateText · $timeText",
-                fontSize = 11.sp,
-                color = colors.inkMuted,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CategoryTag(category: String) {
-    val colors = MiyaTheme.colors
     Surface(
-        shape = CircleShape,
-        color = colors.primary.copy(alpha = 0.1f),
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.2f)),
+        color = colors.surface,
+        shape = RoundedCornerShape(16.dp),
+        shadowElevation = 2.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
     ) {
-        Text(
-            text = category,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            color = colors.primary,
-            fontWeight = FontWeight.Bold,
-            style = PretendardTypography.labelMedium,
-        )
+        Row(
+            // 칸 높이가 정해져 있을 때 가운데에 앉도록 세로를 채운다.
+            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.primary.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CalendarToday,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = schedule.title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "$dateText · $timeText",
+                    fontSize = 11.sp,
+                    color = colors.inkMuted,
+                )
+            }
+        }
     }
 }
 
@@ -889,24 +1124,18 @@ private fun MonthCalendarPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "선택한 날짜 머리글")
+@Preview(showBackground = true, name = "타임라인 한 줄")
 @Composable
-private fun SelectedDateHeaderPreview() {
+private fun TimelineItemPreview() {
     MiyaTheme {
-        Column {
-            SelectedDateHeader(selectedDate = previewToday, scheduleCount = 2)
-            SelectedDateHeader(selectedDate = previewToday, scheduleCount = 0)
-        }
-    }
-}
-
-@Preview(showBackground = true, name = "일정 한 줄")
-@Composable
-private fun ScheduleItemPreview() {
-    MiyaTheme {
-        Column {
-            ScheduleItem(schedule = previewSchedule)
-            ScheduleItem(schedule = previewSchedule.copy(startTime = null, category = null, description = null))
+        Column(modifier = Modifier.padding(16.dp)) {
+            TimelineItem(schedule = previewSchedule, dateLabel = "8월 13일 (목)", isSelected = true, connectBottom = true)
+            TimelineItem(
+                schedule = previewSchedule.copy(startTime = null, category = "휴방", title = "개인 일정"),
+                isUntimed = true,
+                dateLabel = "8월 14일 (금)",
+                connectTop = true,
+            )
         }
     }
 }
@@ -914,29 +1143,7 @@ private fun ScheduleItemPreview() {
 @Preview(showBackground = true, name = "다가오는 일정")
 @Composable
 private fun UpcomingItemPreview() {
-    MiyaTheme { UpcomingItem(schedule = previewSchedule.copy(date = previewToday.plusDays(3))) }
-}
-
-@Preview(showBackground = true, name = "휴방 줄")
-@Composable
-private fun HiatusLinePreview() {
-    MiyaTheme {
-        Column {
-            HiatusLine(schedule = null)
-            HiatusLine(schedule = previewSchedule.copy(title = "휴방", startTime = null))
-        }
-    }
-}
-
-@Preview(showBackground = true, name = "분류 태그")
-@Composable
-private fun CategoryTagPreview() {
-    MiyaTheme {
-        Row {
-            CategoryTag(category = "게임")
-            CategoryTag(category = "저챗")
-        }
-    }
+    MiyaTheme { UpcomingItem(schedule = previewSchedule.copy(date = previewToday.plusDays(9))) }
 }
 
 @Preview(showBackground = true, name = "불러오는 중", heightDp = 480)
