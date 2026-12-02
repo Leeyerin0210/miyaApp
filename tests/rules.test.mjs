@@ -137,6 +137,18 @@ describe("voices·videos", () => {
   });
 });
 
+describe("appConfig", () => {
+  it("로그인 유저는 업데이트 안내를 읽을 수 있고 비인증은 못 읽는다", async () => {
+    await assertSucceeds(getDoc(doc(alice(), "appConfig", "latestRelease")));
+    await assertFails(getDoc(doc(anon(), "appConfig", "latestRelease")));
+  });
+
+  it("일반 유저는 업데이트 안내를 쓸 수 없고 관리자는 쓸 수 있다", async () => {
+    await assertFails(setDoc(doc(alice(), "appConfig", "latestRelease"), { versionCode: 999 }));
+    await assertSucceeds(setDoc(doc(adminUser(), "appConfig", "latestRelease"), { versionCode: 2 }));
+  });
+});
+
 describe("voicePacks", () => {
   it("로그인 유저는 보이스팩을 읽을 수 있다", async () => {
     await assertSucceeds(getDocs(collection(alice(), "voicePacks")));

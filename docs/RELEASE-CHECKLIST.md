@@ -149,11 +149,21 @@ adb logcat -d | grep -A 2 MiyaAuth
 테마는 이미지·색·글꼴만, 목소리·영상은 새 `voicePacks` 컬렉션이 맡도록 나눴다.
 서버 반영은 **이 순서**로 한다. 순서가 어긋나면 앱의 보이스팩 탭과 알람 음성 목록이 빈다.
 
-1. 규칙 배포: `firebase deploy --only firestore:rules,storage` (`voicePacks` 경로가 열린다)
+1. 규칙 배포: `firebase deploy --only firestore:rules,storage` (`voicePacks`·`appConfig`·`releases` 경로가 열린다)
 2. 데이터 이관: `cd scripts && npm run migrate-voice-packs` 로 미리 본 뒤 `npm run migrate-voice-packs -- --apply`
 3. 어드민 배포: `cd admin && npm run build && firebase deploy --only hosting` — 옛 어드민은 `themeId`로 쓰므로 이관 직후 바로 올린다
 
 이관 뒤에는 그 전 빌드의 앱에서 목소리가 보이지 않는다(출시 전이라 테스트 기기만 해당).
+
+### 1-9. 앱 안 업데이트 배포 방법
+
+스토어 없이 APK로 배포한다. 어드민의 **앱 업데이트** 화면에서 릴리스 서명 APK와
+versionCode·versionName을 올리면, 앱이 켜질 때 안내창을 띄우고 받아서 설치한다.
+
+- versionCode는 `app/build.gradle.kts`와 같아야 한다. 앱이 받은 파일의 버전·해시를 대조해 다르면 설치하지 않는다.
+- 늘 같은 업로드 키로 서명한다. 키가 다르면 안드로이드가 설치를 거절한다.
+- 유저는 처음 한 번 "출처를 알 수 없는 앱 설치"를 미야에게 허용해야 한다(안내창이 설정으로 보낸다).
+- Play에 올리기로 바뀌면 이 기능은 Play 정책(자체 업데이트 금지)에 걸린다. 그때는 Play In-App Updates로 바꾼다.
 
 ## 2. 끝난 것 (검증 방법 포함)
 

@@ -37,6 +37,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // 앱 업데이트 안내(latestRelease). 앱이 읽고 어드민만 쓴다.
+    match /appConfig/{docId} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
     match /schedules/{scheduleId} {
       allow read: if true;
       allow write: if isAdmin();

@@ -34,6 +34,7 @@ const VIDEO = "videos/vid1/source.mp4";
 const THEME_IMAGE = `themes/${THEME}/main.png`;
 const DDAY_IMAGE = "ddays/dday1/main.png";
 const NOTICE_IMAGE = "notices/n1/main.png";
+const RELEASE_APK = "releases/2/miya.apk";
 /** 규칙에 적지 않은 경로. 새 기능이 규칙을 잊고 올라간 상태를 재현한다. */
 const UNLISTED = "exports/dump.zip";
 
@@ -65,7 +66,7 @@ before(async () => {
 
     // 규칙을 끈 채로 파일을 심는다. 이후 테스트는 읽기 판정만 본다.
     const storage = ctx.storage();
-    for (const path of [VOICE, VIDEO, THEME_IMAGE, DDAY_IMAGE, NOTICE_IMAGE, UNLISTED]) {
+    for (const path of [VOICE, VIDEO, THEME_IMAGE, DDAY_IMAGE, NOTICE_IMAGE, RELEASE_APK, UNLISTED]) {
       await uploadBytes(ref(storage, path), BYTES);
     }
   });
@@ -124,6 +125,18 @@ describe("쓰기 권한", () => {
 
   it("10. 일반 유저는 테마 이미지를 올릴 수 없다", async () => {
     await assertFails(uploadBytes(ref(alice(), THEME_IMAGE), BYTES));
+  });
+});
+
+describe("앱 업데이트 APK", () => {
+  it("로그인 유저는 받을 수 있고 비인증은 못 받는다", async () => {
+    await assertSucceeds(getBytes(ref(alice(), RELEASE_APK)));
+    await assertFails(getBytes(ref(anon(), RELEASE_APK)));
+  });
+
+  it("관리자만 올릴 수 있다", async () => {
+    await assertFails(uploadBytes(ref(alice(), "releases/3/miya.apk"), BYTES));
+    await assertSucceeds(uploadBytes(ref(admin(), "releases/3/miya.apk"), BYTES));
   });
 });
 

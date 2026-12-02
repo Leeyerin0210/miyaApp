@@ -37,6 +37,12 @@ service firebase.storage {
       allow write: if isAdmin();
     }
 
+    // 앱 업데이트 APK. 어드민이 올리고, 앱이 받아 설치한다.
+    match /releases/{file=**} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
     match /ddays/{ddayId}/{file=**} {
       allow read: if request.auth != null;
       allow write: if isAdmin();

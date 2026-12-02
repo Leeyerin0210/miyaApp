@@ -12,6 +12,8 @@ const NAV = [
   { to: '/schedule-image', label: '스케줄표 이미지' },
   { to: '/ddays', label: 'D-Day', collection: 'ddays' },
   { to: '/notices', label: '공지', collection: 'notices' },
+  // 문서가 하나뿐이라 셀 것이 없다.
+  { to: '/releases', label: '앱 업데이트' },
 ] as const satisfies readonly { to: string; label: string; collection?: string }[]
 
 export function NavBar() {

@@ -263,6 +263,9 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    // 새 버전 안내. 세션이 있어야 서버 버전을 읽을 수 있다.
+                    com.nemuria.miya.ui.update.AppUpdatePrompt(enabled = sessionReady)
+
                     // 5. 세션 게이트 (가장 위) — 세션이 없으면 테마도 목소리도 한 줄
                     // 읽지 못한다. 권한 게이트보다 먼저 치워야 할 벽이라 위에 둔다.
                     if (!sessionReady) {
