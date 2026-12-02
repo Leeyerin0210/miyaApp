@@ -174,37 +174,65 @@ fun HomeContent(
         //
         // 섹션 제목(D-DAY)은 없앴다. 두 카드가 서로 다른 것을 말하고, 각자
         // 자기가 무엇인지 안에 적고 있다.
-        Row(
+        // 두 카드의 높이를 더 높은 쪽에 맞춘다. 예전에는 Row에
+        // height(IntrinsicSize.Min)을 걸었는데, 이 앱의 글꼴은 줄 높이가 커서
+        // 고유 높이가 실제보다 작게 잡혔다 — 기념일 카드 맨 아래의 "D-70"이
+        // 반쯤 잘려 나왔다(2026-12-02 에뮬레이터). 지금은 먼저 실제로 재 보고
+        // 그 높이로 다시 그린다.
+        EqualHeightRow(
             modifier = Modifier
                 .fillMaxWidth()
-                // 제목 줄 수가 다르면 카드 높이가 어긋나 한쪽만 짧게 보인다.
-                // 둘 중 더 높은 쪽에 맞춰 나란히 세운다.
-                .height(IntrinsicSize.Min)
                 .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            val dday = uiState.ddays.firstOrNull()
-            if (dday != null) {
-                DDayCard(
-                    dday = dday,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
+            spacing = 14.dp,
+            first = { cardModifier ->
+                val dday = uiState.ddays.firstOrNull()
+                if (dday != null) {
+                    DDayCard(dday = dday, modifier = cardModifier)
+                } else {
+                    // 기념일이 없어도 공지는 오른쪽 절반에 머물러야 한다.
+                    Spacer(modifier = cardModifier)
+                }
+            },
+            second = { cardModifier ->
+                NoticeCard(
+                    notice = uiState.latestNotice,
+                    onClick = { onNavigate("notice") },
+                    modifier = cardModifier,
                 )
-            } else {
-                // 기념일이 없어도 공지는 오른쪽 절반에 머물러야 한다.
-                Spacer(modifier = Modifier.weight(1f))
-            }
-
-            NoticeCard(
-                notice = uiState.latestNotice,
-                onClick = { onNavigate("notice") },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-        }
+            },
+        )
         Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+/**
+ * 반씩 나눈 두 칸을 나란히 세우고, 높이를 둘 중 더 높은 쪽에 맞춘다.
+ *
+ * 한 번 실제로 재서 높이를 정한 뒤 그 높이로 다시 그린다. 고유 높이
+ * (IntrinsicSize)에 기대지 않는 이유는 [HomeContent]의 주석에 있다.
+ */
+@Composable
+private fun EqualHeightRow(
+    spacing: androidx.compose.ui.unit.Dp,
+    first: @Composable (Modifier) -> Unit,
+    second: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.ui.layout.SubcomposeLayout(modifier) { constraints ->
+        val gap = spacing.roundToPx()
+        val cellWidth = ((constraints.maxWidth - gap) / 2).coerceAtLeast(0)
+        val loose = androidx.compose.ui.unit.Constraints(maxWidth = cellWidth, maxHeight = constraints.maxHeight)
+        val height = listOf(
+            subcompose("measureFirst") { first(Modifier) },
+            subcompose("measureSecond") { second(Modifier) },
+        ).flatten().maxOfOrNull { it.measure(loose).height } ?: 0
+        val fixed = androidx.compose.ui.unit.Constraints.fixed(cellWidth, height)
+        val left = subcompose("first") { first(Modifier.fillMaxSize()) }.map { it.measure(fixed) }
+        val right = subcompose("second") { second(Modifier.fillMaxSize()) }.map { it.measure(fixed) }
+        layout(constraints.maxWidth, height) {
+            left.forEach { it.place(0, 0) }
+            right.forEach { it.place(cellWidth + gap, 0) }
+        }
     }
 }
 

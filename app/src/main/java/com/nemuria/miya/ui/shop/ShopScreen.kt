@@ -2,6 +2,7 @@
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAlarm
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -126,7 +128,14 @@ fun ShopScreen(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(uiState.filteredThemes) { theme ->
-                            ShopThemeCard(theme = theme, onClick = { viewModel.selectTheme(theme) })
+                            // 누르면 바로 적용한다. 예전에는 상세 시트를 띄우고 그 안의
+                            // "적용"을 한 번 더 눌러야 했는데, 스킨 시트에는 고를 것이
+                            // 적용 버튼 하나뿐이라 한 단계를 헛돌게 했다.
+                            ShopThemeCard(
+                                theme = theme,
+                                isApplied = theme.id == uiState.appliedThemeId,
+                                onClick = { viewModel.applyTheme(theme.id) },
+                            )
                         }
                         item { Spacer(modifier = Modifier.height(100.dp)) }
                         item { Spacer(modifier = Modifier.height(100.dp)) }
@@ -210,15 +219,26 @@ fun ShopScreen(
 @Composable
 fun ShopThemeCard(
     theme: Theme,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    isApplied: Boolean = false,
 ) {
     val colors = MiyaTheme.colors
+    val shape = RoundedCornerShape(20.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(0.85f)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(shape)
             .background(colors.surfaceMuted)
+            // 적용 중인 테마는 테두리로 표시한다. 시트가 없어졌으니 지금 무엇이
+            // 적용돼 있는지 알려 줄 곳이 카드밖에 없다.
+            .then(
+                if (isApplied) {
+                    Modifier.border(3.dp, colors.primary, shape)
+                } else {
+                    Modifier
+                },
+            )
             .clickable { onClick() }
     ) {
         if (theme.imageUrl != null) {
@@ -256,6 +276,25 @@ fun ShopThemeCard(
                     )
                 )
         )
+
+        if (isApplied) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(colors.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "적용 중",
+                    tint = colors.onPrimary,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
 
         // 테마 이름
         Column(
@@ -650,7 +689,7 @@ private val previewShopVoices = listOf(
 private fun ShopThemeCardPreview() {
     MiyaTheme {
         Row {
-            ShopThemeCard(theme = previewShopTheme, onClick = {})
+            ShopThemeCard(theme = previewShopTheme, onClick = {}, isApplied = true)
             ShopThemeCard(theme = previewVoicePack, onClick = {})
         }
     }
