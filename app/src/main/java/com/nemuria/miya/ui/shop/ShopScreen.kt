@@ -1,5 +1,11 @@
 ﻿package com.nemuria.miya.ui.shop
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAlarm
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -23,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +42,7 @@ import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.ThemeKind
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.components.MiyaTopBar
+import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.TopBarGap
 import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
@@ -48,8 +57,6 @@ fun ShopScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val colors = MiyaTheme.colors
-
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
     Scaffold(
         containerColor = colors.background
@@ -159,23 +166,24 @@ fun ShopScreen(
                         }
                     } else {
                         LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            // 카드 그림자가 아래로 번질 자리를 남긴다.
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            items(uiState.filteredThemes) { pack ->
-                                val voices = uiState.voicesByPack[pack.id].orEmpty()
-                                // 대표 목소리를 지정하는 필드가 없어서 목록의 첫 항목으로
-                                // 갈음한다. voices 질의에 orderBy가 없어 순서는 문서 id 순이다.
-                                val first = voices.firstOrNull()
-                                val isThisRow = first != null && uiState.currentlyPlayingAssetId == first.id
-                                VoicePackRow(
+                            items(uiState.filteredThemes, key = { it.id }) { pack ->
+                                VoicePackCard(
                                     pack = pack,
-                                    voiceCount = voices.size,
-                                    isBuffering = isThisRow && uiState.isBuffering,
-                                    isPlaying = isThisRow && uiState.isPlaying,
-                                    onClick = { viewModel.selectTheme(pack) },
-                                    onPlay = first?.let { voice ->
-                                        { viewModel.playVoice(voice.id, voice.audioUrl) }
+                                    voices = uiState.voicesByPack[pack.id].orEmpty(),
+                                    expanded = uiState.expandedPackId == pack.id,
+                                    playingVoiceId = uiState.currentlyPlayingAssetId,
+                                    isBuffering = uiState.isBuffering,
+                                    isPlaying = uiState.isPlaying,
+                                    onToggle = { viewModel.togglePack(pack.id) },
+                                    onPlayVoice = { voice -> viewModel.playVoice(voice.id, voice.audioUrl) },
+                                    onCreateAlarmWithVoice = { voice ->
+                                        viewModel.stopVoice()
+                                        onCreateAlarmWithVoice(voice.id)
                                     },
                                 )
                             }
@@ -184,32 +192,6 @@ fun ShopScreen(
                         }
                     }
                 }
-            }
-        }
-
-        // Modal Bottom Sheet for Details
-        if (uiState.selectedTheme != null) {
-            ModalBottomSheet(
-                onDismissRequest = { viewModel.selectTheme(null) },
-                sheetState = sheetState,
-                containerColor = colors.surface,
-                dragHandle = { BottomSheetDefaults.DragHandle() },
-            ) {
-                ThemeDetailSheetContent(
-                    theme = uiState.selectedTheme!!,
-                    voiceAssets = uiState.themeVoices,
-                    playingAssetId = uiState.currentlyPlayingAssetId,
-                    isBuffering = uiState.isBuffering,
-                    isPlaying = uiState.isPlaying,
-                    appliedThemeId = uiState.appliedThemeId,
-                    onApply = { viewModel.applyTheme(it) },
-                    onPlayVoice = { id, url -> viewModel.playVoice(id, url) },
-                    onCreateAlarmWithVoice = { voiceId ->
-                        viewModel.stopVoice()
-                        viewModel.selectTheme(null)
-                        onCreateAlarmWithVoice(voiceId)
-                    },
-                )
             }
         }
 
@@ -316,262 +298,122 @@ fun ShopThemeCard(
 }
 
 /**
- * 보이스팩 한 줄.
+ * 보이스팩 한 장. 누르면 아래로 목소리 목록이 펼쳐지고, 목소리마다 따로 들어 볼 수 있다.
  *
- * 팩은 표지가 없을 때가 많고 "적용"도 없다. 그리드 카드로 그리면 누르면 적용되는
- * 물건처럼 보이는데다 정작 판단 기준인 목소리 개수가 들어갈 자리가 없다. 그래서
- * 세로 목록 행으로 따로 그린다.
+ * 홈 화면과 같은 흰 카드와 그림자([SoftCard])를 쓴다. 예전에는 회색 판에 팩의
+ * "첫 목소리"만 재생하는 버튼을 달았고, 나머지 목소리는 아래에서 올라오는 시트를
+ * 열어야 볼 수 있었다.
  *
- * [onPlay]가 null이면 재생할 목소리가 없다는 뜻이라 ▶를 그리지 않는다.
+ * 색은 모두 적용 중인 테마의 primary에서 나온다. 팩마다 다른 강조색을 쓰면
+ * 테마를 바꿨을 때 이 화면만 따로 논다.
  */
 @Composable
-fun VoicePackRow(
+fun VoicePackCard(
     pack: Theme,
-    voiceCount: Int,
+    voices: List<VoiceAsset>,
+    expanded: Boolean,
+    playingVoiceId: String?,
     isBuffering: Boolean,
     isPlaying: Boolean,
-    onClick: () -> Unit,
-    onPlay: (() -> Unit)?,
+    onToggle: () -> Unit,
+    onPlayVoice: (VoiceAsset) -> Unit,
+    onCreateAlarmWithVoice: (VoiceAsset) -> Unit,
 ) {
     val colors = MiyaTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.surfaceMuted)
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
+    val arrowRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "packArrow")
+
+    SoftCard(contentPadding = 0.dp, modifier = Modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(pack.primaryHex.toColor().copy(alpha = 0.2f)),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .clickable(enabled = voices.isNotEmpty()) { onToggle() }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (pack.imageUrl != null) {
-                AsyncImage(
-                    model = pack.imageUrl,
-                    contentDescription = pack.name,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    tint = pack.primaryHex.toColor(),
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(14.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = pack.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.ink,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                // 아직 목소리가 안 올라온 팩을 "목소리 0개"라고 쓰면 고장처럼 읽힌다.
-                text = if (voiceCount == 0) "목소리 준비 중" else "목소리 ${voiceCount}개",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.inkMuted,
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        // 오른쪽 버튼은 행과 별개의 클릭 대상이다. 자체 clickable이 행의 클릭을
-        // 삼켜서, 버튼을 눌렀을 때 상세 시트가 같이 열리지 않는다.
-        when {
-            onPlay != null -> {
-                // 상세 시트의 VoiceAssetRow와 같은 시각 언어를 쓴다.
-                Surface(
-                    shape = CircleShape,
-                    color = colors.secondary.copy(alpha = 0.15f),
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable { onPlay() },
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        if (isBuffering) {
-                            CircularProgressIndicator(
-                                color = colors.secondary,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        } else if (isPlaying) {
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .background(colors.secondary, RoundedCornerShape(2.dp))
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = "미리듣기",
-                                tint = colors.secondary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (pack.imageUrl != null) {
+                    AsyncImage(
+                        model = pack.imageUrl,
+                        contentDescription = pack.name,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
-            // 재생할 목소리가 없으면 오른쪽을 비운다.
-        }
-    }
-}
 
-@Composable
-fun ThemeDetailSheetContent(
-    theme: Theme,
-    voiceAssets: List<VoiceAsset>,
-    playingAssetId: String?,
-    isBuffering: Boolean,
-    isPlaying: Boolean,
-    appliedThemeId: String,
-    onApply: (String) -> Unit,
-    onPlayVoice: (String, String) -> Unit,
-    onCreateAlarmWithVoice: (String) -> Unit,
-) {
-    val colors = MiyaTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Avatar
-        Box(
-            modifier = Modifier
-                .size(100.dp)
-                .clip(CircleShape)
-                .background(
-                    if (theme.imageUrl != null) Color.Gray
-                    else theme.primaryHex.toColor().copy(alpha = 0.25f)
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (theme.imageUrl != null) {
-                AsyncImage(
-                    model = theme.imageUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            } else if (theme.kind == ThemeKind.VOICE_PACK) {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    tint = theme.primaryHex.toColor(),
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-        }
+            Spacer(modifier = Modifier.width(14.dp))
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Name
-        Text(
-            text = theme.name,
-            style = MaterialTheme.typography.titleLarge,
-            color = colors.ink,
-            fontWeight = FontWeight.Bold
-        )
-
-        if (theme.kind == ThemeKind.VOICE_PACK) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "목소리 ${voiceAssets.size}개",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.inkMuted,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // 적용 버튼
-        val isApplied = appliedThemeId == theme.id
-        when {
-            // 보이스팩은 외형이 없어 적용할 대상이 아니다. 버튼 자리를 비우고
-            // 아래 목소리 목록이 주역이 되게 한다.
-            !theme.isApplicable -> {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "알람에서 선택할 수 있습니다",
+                    text = pack.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.ink,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    // 아직 목소리가 안 올라온 팩을 "목소리 0개"라고 쓰면 고장처럼 읽힌다.
+                    text = if (voices.isEmpty()) "목소리 준비 중" else "목소리 ${voices.size}개",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkMuted,
-                    textAlign = TextAlign.Center,
                 )
             }
-            isApplied -> {
-                Surface(
-                    color = Color.Transparent,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f)),
-                    modifier = Modifier.width(160.dp).height(40.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text("적용 중", color = colors.primary, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            else -> {
-                Surface(
-                    color = colors.primary,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.width(160.dp).height(40.dp).clickable { onApply(theme.id) },
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text("적용", color = colors.onPrimary, fontWeight = FontWeight.Bold)
-                    }
-                }
+
+            if (voices.isNotEmpty()) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = if (expanded) "접기" else "펼치기",
+                    tint = colors.inkMuted,
+                    modifier = Modifier.size(24.dp).rotate(arrowRotation),
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(40.dp))
-
-        // Voice Assets Header
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-            Text(
-                text = "Voice Assets",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.ink,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
         ) {
-            items(voiceAssets) { asset ->
-                val isThisAssetBuffering = isBuffering && playingAssetId == asset.id
-                val isThisAssetPlaying = isPlaying && playingAssetId == asset.id
-
-                VoiceAssetRow(
-                    asset = asset,
-                    isBuffering = isThisAssetBuffering,
-                    isPlaying = isThisAssetPlaying,
-                    onPlayClick = { onPlayVoice(asset.id, asset.audioUrl) },
-                    onCreateAlarmClick = { onCreateAlarmWithVoice(asset.id) },
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(
+                    color = colors.ink.copy(alpha = 0.06f),
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
+                Column(
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                ) {
+                    voices.forEach { voice ->
+                        val isThis = playingVoiceId == voice.id
+                        VoiceAssetRow(
+                            asset = voice,
+                            isBuffering = isThis && isBuffering,
+                            isPlaying = isThis && isPlaying,
+                            onPlayClick = { onPlayVoice(voice) },
+                            onCreateAlarmClick = { onCreateAlarmWithVoice(voice) },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+/** 펼친 보이스팩 안의 목소리 한 줄. 재생 버튼, 이름, 이 목소리로 알람 만들기. */
 @Composable
 fun VoiceAssetRow(
     asset: VoiceAsset,
@@ -581,65 +423,63 @@ fun VoiceAssetRow(
     onCreateAlarmClick: () -> Unit,
 ) {
     val colors = MiyaTheme.colors
+    val active = isPlaying || isBuffering
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Play Circle
-        Surface(
-            shape = CircleShape,
-            color = colors.secondary.copy(alpha = 0.15f),
+        Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(40.dp)
                 .clip(CircleShape)
-                .clickable { onPlayClick() }
+                .background(if (active) colors.primary else colors.primary.copy(alpha = 0.12f))
+                .clickable { onPlayClick() },
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                if (isBuffering) {
-                    CircularProgressIndicator(
-                        color = colors.secondary,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(24.dp)
-                    )
-                } else if (isPlaying) {
-                    Box(modifier = Modifier
-                        .size(16.dp)
-                        .background(colors.secondary, RoundedCornerShape(2.dp))
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play",
-                        tint = colors.secondary,
-                        modifier = Modifier.size(24.dp) // adjusted for scale
-                    )
-                }
+            when {
+                isBuffering -> CircularProgressIndicator(
+                    color = colors.onPrimary,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp),
+                )
+                isPlaying -> Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .background(colors.onPrimary, RoundedCornerShape(2.dp)),
+                )
+                else -> Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = "미리듣기",
+                    tint = colors.primary,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
 
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
-        // Text info
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = asset.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.ink,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "Preview",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.ink.copy(alpha = 0.6f)
-            )
-        }
+        Text(
+            text = asset.name,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (active) colors.primary else colors.ink,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+
+        Spacer(modifier = Modifier.width(8.dp))
 
         // 미리듣고 마음에 든 그 목소리로 바로 알람을 만든다.
         Surface(
             shape = RoundedCornerShape(50),
             color = Color.Transparent,
             border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f)),
-            modifier = Modifier.clickable { onCreateAlarmClick() },
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable { onCreateAlarmClick() },
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -695,26 +535,35 @@ private fun ShopThemeCardPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "보이스팩 한 줄")
+@Preview(showBackground = true, name = "보이스팩 카드")
 @Composable
-private fun VoicePackRowPreview() {
+private fun VoicePackCardPreview() {
     MiyaTheme {
-        Column {
-            VoicePackRow(
-                pack = previewShopTheme,
-                voiceCount = 4,
-                isBuffering = false,
-                isPlaying = false,
-                onClick = {},
-                onPlay = {},
-            )
-            VoicePackRow(
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            VoicePackCard(
                 pack = previewVoicePack,
-                voiceCount = 2,
+                voices = previewShopVoices,
+                expanded = true,
+                playingVoiceId = "v1",
+                isBuffering = false,
+                isPlaying = true,
+                onToggle = {},
+                onPlayVoice = {},
+                onCreateAlarmWithVoice = {},
+            )
+            VoicePackCard(
+                pack = previewVoicePack,
+                voices = previewShopVoices,
+                expanded = false,
+                playingVoiceId = null,
                 isBuffering = false,
                 isPlaying = false,
-                onClick = {},
-                onPlay = null,
+                onToggle = {},
+                onPlayVoice = {},
+                onCreateAlarmWithVoice = {},
             )
         }
     }
@@ -740,23 +589,5 @@ private fun VoiceAssetRowPreview() {
                 onCreateAlarmClick = {},
             )
         }
-    }
-}
-
-@Preview(showBackground = true, name = "테마 상세", heightDp = 640)
-@Composable
-private fun ThemeDetailSheetContentPreview() {
-    MiyaTheme {
-        ThemeDetailSheetContent(
-            theme = previewShopTheme,
-            voiceAssets = previewShopVoices,
-            playingAssetId = null,
-            isBuffering = false,
-            isPlaying = false,
-            appliedThemeId = "t0",
-            onApply = {},
-            onPlayVoice = { _, _ -> },
-            onCreateAlarmWithVoice = {},
-        )
     }
 }

@@ -48,12 +48,22 @@ class FirebaseSession @Inject constructor(
      * 타지 않는다 — 그래서 미리듣기만 소리가 나지 않았다(2026-12-02).
      *
      * 세션이 없으면 빈 맵을 돌려준다. 규칙이 거부할 테고, 그게 맞다.
+     *
+     * **Storage 호스트일 때만 붙인다.** URL은 Firestore 문서에서 오므로, 관리자 실수나
+     * 잘못된 데이터로 다른 주소가 들어오면 그쪽에 로그인 토큰을 넘기게 된다.
+     * 이미지 인터셉터와 같은 기준이다. 그리고 https만 받는다.
      */
-    suspend fun storageHeaders(): Map<String, String> {
+    suspend fun storageHeaders(url: String): Map<String, String> {
+        val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return emptyMap()
+        if (uri.scheme != "https" || uri.host != STORAGE_HOST) return emptyMap()
         val token = runCatching {
             auth.currentUser?.getIdToken(false)?.await()?.token
         }.getOrNull() ?: return emptyMap()
         return mapOf("Authorization" to "Firebase $token")
+    }
+
+    private companion object {
+        const val STORAGE_HOST = "firebasestorage.googleapis.com"
     }
 
     /** 세션이 생긴 뒤에야 [open]이 만드는 흐름을 연다. */

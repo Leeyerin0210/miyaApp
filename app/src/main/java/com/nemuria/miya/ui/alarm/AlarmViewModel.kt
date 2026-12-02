@@ -246,7 +246,7 @@ class AlarmViewModel @Inject constructor(
         _isPlaying.value = false
         // 토큰 없는 Storage URL이라 세션 토큰을 헤더로 붙여야 열린다([FirebaseSession.storageHeaders]).
         playJob = viewModelScope.launch {
-            val headers = session.storageHeaders()
+            val headers = session.storageHeaders(audioUrl)
             try {
                 mediaPlayer?.apply {
                     reset()

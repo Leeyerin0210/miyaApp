@@ -28,8 +28,8 @@ data class GalleryUiState(
     val searchQuery: String = "",
     // 화면 제목과 하단 탭 이름이 모두 "테마"라, 첫 화면이 보이스팩이면 어긋난다.
     val filter: GalleryFilter = GalleryFilter.SKIN,
-    val selectedTheme: Theme? = null,
-    val themeVoices: List<VoiceAsset> = emptyList(),
+    /** 펼쳐 둔 보이스팩. 한 번에 하나만 펼친다. 여럿 펼치면 목록이 길어져 어디를 보는지 잃는다. */
+    val expandedPackId: String? = null,
     /** 보이스팩 행의 `목소리 N개`와 미리듣기에 쓰는, themeId로 묶은 목소리. */
     val voicesByPack: Map<String, List<VoiceAsset>> = emptyMap(),
     val currentlyPlayingAssetId: String? = null,
@@ -52,7 +52,6 @@ class ShopViewModel @Inject constructor(
     val uiState: StateFlow<GalleryUiState> = _uiState
 
     private var mediaPlayer: MediaPlayer? = null
-    private var voiceJob: Job? = null
     private var playJob: Job? = null
 
     init {
@@ -80,11 +79,9 @@ class ShopViewModel @Inject constructor(
             ) { themes, voices -> themes to voices }
                 .collectLatest { (themes, voices) ->
                     _uiState.update { state ->
-                        val updatedSelected = state.selectedTheme?.let { sel -> themes.find { it.id == sel.id } }
                         state.copy(
                             themes = themes,
                             filteredThemes = applyGalleryFilter(themes, state.searchQuery, state.filter),
-                            selectedTheme = updatedSelected ?: state.selectedTheme,
                             // 팩이 아닌 테마의 목소리도 맵에 들어가지만, 행을 그릴 때만
                             // 꺼내 쓰므로 걸러낼 필요가 없다.
                             voicesByPack = voices.groupBy { it.themeId },
@@ -120,19 +117,11 @@ class ShopViewModel @Inject constructor(
         }
     }
 
-    fun selectTheme(theme: Theme?) {
+    /** 보이스팩을 펼치거나 접는다. 다른 팩을 누르면 그쪽으로 옮겨 간다. */
+    fun togglePack(packId: String) {
         stopVoice()
-        if (theme == null) {
-            voiceJob?.cancel()
-            _uiState.update { it.copy(selectedTheme = null, themeVoices = emptyList()) }
-            return
-        }
-        _uiState.update { it.copy(selectedTheme = theme) }
-        voiceJob?.cancel()
-        voiceJob = viewModelScope.launch {
-            themeRepository.getThemeVoices(theme.id).collectLatest { voices ->
-                _uiState.update { it.copy(themeVoices = voices) }
-            }
+        _uiState.update {
+            it.copy(expandedPackId = if (it.expandedPackId == packId) null else packId)
         }
     }
 
@@ -156,7 +145,7 @@ class ShopViewModel @Inject constructor(
         _uiState.update { it.copy(currentlyPlayingAssetId = assetId, isBuffering = true, isPlaying = false) }
         // 토큰 없는 Storage URL이라 세션 토큰을 헤더로 붙여야 열린다([FirebaseSession.storageHeaders]).
         playJob = viewModelScope.launch {
-            val headers = session.storageHeaders()
+            val headers = session.storageHeaders(audioUrl)
             try {
                 mediaPlayer?.apply {
                     reset()
