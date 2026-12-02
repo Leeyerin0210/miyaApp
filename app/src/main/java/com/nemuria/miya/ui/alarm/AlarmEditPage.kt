@@ -59,17 +59,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import android.widget.Toast
-import coil.compose.AsyncImage
 import com.kizitonwose.calendar.compose.HorizontalCalendar
 import com.kizitonwose.calendar.compose.rememberCalendarState
 import com.kizitonwose.calendar.core.CalendarDay
@@ -873,29 +870,6 @@ private fun AlarmVoiceSection(
 }
 
 @Composable
-private fun VoiceThumbnail(imageUrl: String?, size: Dp) {
-    val colors = MiyaTheme.colors
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.surface),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (imageUrl != null) {
-            AsyncImage(
-                model = imageUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-        } else {
-            Text(text = "🎙️", fontSize = 18.sp)
-        }
-    }
-}
-
-@Composable
 private fun VoicePlayButton(
     isBuffering: Boolean,
     isPlaying: Boolean,
@@ -1071,7 +1045,6 @@ fun VoiceSelectionPage(
             ) {
                 item {
                     VoiceRow(
-                        imageUrl = null,
                         name = "기본 목소리",
                         subtitle = "시스템 기본음",
                         selected = previewVoiceId == "default_voice",
@@ -1092,8 +1065,7 @@ fun VoiceSelectionPage(
                     }
                     items(voices) { voice ->
                         VoiceRow(
-                            imageUrl = null,
-                            name = voice.name,
+                                name = voice.name,
                             subtitle = pack.name,
                             selected = previewVoiceId == voice.id,
                             isBuffering = isBuffering && playingVoiceId == voice.id,
@@ -1126,7 +1098,6 @@ fun VoiceSelectionPage(
 
 @Composable
 private fun VoiceRow(
-    imageUrl: String?,
     name: String,
     subtitle: String,
     selected: Boolean,
@@ -1142,11 +1113,9 @@ private fun VoiceRow(
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) colors.surfaceMuted else colors.surface)
             .clickable(onClick = onClick)
-            .padding(10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        VoiceThumbnail(imageUrl = imageUrl, size = 44.dp)
-        Spacer(modifier = Modifier.size(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(text = name, color = colors.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Text(text = subtitle, color = colors.inkMuted, fontSize = 12.sp)
@@ -1277,12 +1246,6 @@ private fun AlarmVoiceSectionPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "목소리 썸네일")
-@Composable
-private fun VoiceThumbnailPreview() {
-    MiyaTheme { VoiceThumbnail(imageUrl = null, size = 56.dp) }
-}
-
 @Preview(showBackground = true, name = "재생 버튼 — 세 상태")
 @Composable
 private fun VoicePlayButtonPreview() {
@@ -1301,7 +1264,6 @@ private fun VoiceRowPreview() {
     MiyaTheme {
         Column {
             VoiceRow(
-                imageUrl = null,
                 name = "기본 목소리",
                 subtitle = "미야 기본",
                 selected = true,
@@ -1311,7 +1273,6 @@ private fun VoiceRowPreview() {
                 onPlayClick = {},
             )
             VoiceRow(
-                imageUrl = null,
                 name = "상냥한 아침",
                 subtitle = "이벤트 보이스팩",
                 selected = false,
