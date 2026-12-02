@@ -8,7 +8,9 @@ import androidx.lifecycle.viewModelScope
 import com.nemuria.miya.data.repository.FirebaseSession
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.VoiceAsset
+import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.domain.repository.ThemeRepository
+import com.nemuria.miya.domain.repository.VoicePackRepository
 import com.nemuria.miya.domain.repository.VoiceRepository
 import com.nemuria.miya.ui.theme.ThemeManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,12 +27,14 @@ import javax.inject.Inject
 data class GalleryUiState(
     val themes: List<Theme> = emptyList(),
     val filteredThemes: List<Theme> = emptyList(),
+    val packs: List<VoicePack> = emptyList(),
+    val filteredPacks: List<VoicePack> = emptyList(),
     val searchQuery: String = "",
     // 화면 제목과 하단 탭 이름이 모두 "테마"라, 첫 화면이 보이스팩이면 어긋난다.
     val filter: GalleryFilter = GalleryFilter.SKIN,
     /** 펼쳐 둔 보이스팩. 한 번에 하나만 펼친다. 여럿 펼치면 목록이 길어져 어디를 보는지 잃는다. */
     val expandedPackId: String? = null,
-    /** 보이스팩 행의 `목소리 N개`와 미리듣기에 쓰는, themeId로 묶은 목소리. */
+    /** 보이스팩 행의 `목소리 N개`와 미리듣기에 쓰는, packId로 묶은 목소리. */
     val voicesByPack: Map<String, List<VoiceAsset>> = emptyMap(),
     val currentlyPlayingAssetId: String? = null,
     val isPlaying: Boolean = false,
@@ -42,6 +46,7 @@ data class GalleryUiState(
 @HiltViewModel
 class ShopViewModel @Inject constructor(
     private val themeRepository: ThemeRepository,
+    private val voicePackRepository: VoicePackRepository,
     private val voiceRepository: VoiceRepository,
     private val themeManager: ThemeManager,
     private val session: FirebaseSession,
@@ -75,16 +80,19 @@ class ShopViewModel @Inject constructor(
             // 리스너가 늘지 않는다. 새 저장소 메서드도 새 질의도 필요 없다.
             combine(
                 themeRepository.getVisibleThemes(),
+                voicePackRepository.getVisiblePacks(),
                 voiceRepository.getAllVoices(),
-            ) { themes, voices -> themes to voices }
-                .collectLatest { (themes, voices) ->
+            ) { themes, packs, voices -> Triple(themes, packs, voices) }
+                .collectLatest { (themes, packs, voices) ->
                     _uiState.update { state ->
                         state.copy(
                             themes = themes,
-                            filteredThemes = applyGalleryFilter(themes, state.searchQuery, state.filter),
-                            // 팩이 아닌 테마의 목소리도 맵에 들어가지만, 행을 그릴 때만
-                            // 꺼내 쓰므로 걸러낼 필요가 없다.
-                            voicesByPack = voices.groupBy { it.themeId },
+                            filteredThemes = filterByName(themes, state.searchQuery) { it.name },
+                            packs = packs,
+                            filteredPacks = filterByName(packs, state.searchQuery) { it.name },
+                            // 작업 중인 팩의 목소리도 맵에 들어가지만, 보이는 팩의 행을
+                            // 그릴 때만 꺼내 쓰므로 걸러낼 필요가 없다.
+                            voicesByPack = voices.groupBy { it.packId },
                         )
                     }
                 }
@@ -100,7 +108,8 @@ class ShopViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 searchQuery = query,
-                filteredThemes = applyGalleryFilter(it.themes, query, it.filter),
+                filteredThemes = filterByName(it.themes, query) { theme -> theme.name },
+                filteredPacks = filterByName(it.packs, query) { pack -> pack.name },
             )
         }
     }
@@ -110,10 +119,7 @@ class ShopViewModel @Inject constructor(
         // 사라진다. 칩을 바꿀 때는 무조건 멈춘다.
         stopVoice()
         _uiState.update {
-            it.copy(
-                filter = filter,
-                filteredThemes = applyGalleryFilter(it.themes, it.searchQuery, filter),
-            )
+            it.copy(filter = filter)
         }
     }
 
@@ -125,13 +131,7 @@ class ShopViewModel @Inject constructor(
         }
     }
 
-    /**
-     * 보이스팩은 외형이 없어 적용할 수 없다. UI가 버튼을 안 그리는 것과 별개로
-     * 여기서도 막아, 잘못된 데이터가 홈 화면을 비우지 못하게 한다.
-     */
     fun applyTheme(themeId: String) {
-        val theme = _uiState.value.themes.find { it.id == themeId }
-        if (theme != null && !theme.isApplicable) return
         viewModelScope.launch { themeManager.setAppliedTheme(themeId) }
     }
 

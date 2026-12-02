@@ -1,6 +1,6 @@
 # 운영 스크립트
 
-Firebase를 건드리는 두 스크립트(`seed-firestore.mjs`, `revoke-storage-tokens.mjs`)는
+Firebase를 건드리는 스크립트(`seed-firestore.mjs`, `migrate-voice-packs.mjs`, `seed-dummy-voicepacks.mjs`, `revoke-storage-tokens.mjs`)는
 서비스 계정 키가 필요하다. **`extract-schedule-assets.mjs`는 키가 필요 없다** — 로컬
 PSD 파일만 읽는다.
 
@@ -23,6 +23,21 @@ PSD 파일만 읽는다.
 `seed-data.json`의 `REPLACE_ME` URL(mainImage/audioUrl)을 실제 Storage URL로 교체한 뒤 실행한다.
 
 `merge` 방식이라 여러 번 실행해도 안전하다. 테마/목소리/코드를 추가하려면 `seed-data.json`에 항목을 넣고 다시 실행한다.
+
+---
+
+## 테마·보이스팩 분리 (`npm run migrate-voice-packs`)
+
+테마가 목소리·영상 묶음을 겸하던 데이터를 `voicePacks` 컬렉션으로 옮긴다. 기본은
+**미리 보기**라 아무것도 쓰지 않고 바꿀 내용만 출력한다. 확인한 뒤 `--apply`를 붙여 실행한다.
+
+```
+npm run migrate-voice-packs            # 미리 보기
+npm run migrate-voice-packs -- --apply # 실제로 쓰기
+```
+
+보이스팩은 원래 테마와 같은 ID로 만들어지므로 목소리·영상의 `themeId` 값이 그대로
+`packId`가 된다. 여러 번 실행해도 이미 옮긴 것은 건너뛴다.
 
 ---
 

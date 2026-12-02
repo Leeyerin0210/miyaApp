@@ -6,14 +6,14 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nemuria.miya.data.repository.FirebaseSession
-import com.nemuria.miya.domain.model.Theme
+import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.domain.repository.AlarmRepository
 import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
 import com.nemuria.miya.domain.repository.ScheduleRepository
-import com.nemuria.miya.domain.repository.ThemeRepository
+import com.nemuria.miya.domain.repository.VoicePackRepository
 import com.nemuria.miya.domain.repository.VideoRepository
 import com.nemuria.miya.domain.repository.VoiceRepository
 import com.nemuria.miya.ui.home.HomeDefaults
@@ -56,7 +56,7 @@ class AlarmViewModel @Inject constructor(
     private val repository: AlarmRepository,
     private val voiceRepository: VoiceRepository,
     private val videoRepository: VideoRepository,
-    private val themeRepository: ThemeRepository,
+    private val voicePackRepository: VoicePackRepository,
     private val scheduler: AlarmScheduler,
     private val broadcastSettingsRepository: BroadcastSettingsRepository,
     private val scheduleRepository: ScheduleRepository,
@@ -128,35 +128,35 @@ class AlarmViewModel @Inject constructor(
     val message: SharedFlow<String> = _message.asSharedFlow()
 
     /**
-     * 테마별로 묶은 목소리.
+     * 보이스팩별로 묶은 목소리.
      *
      * 예전에는 "보유한 음성"과 "테마별 보기"가 서로 다른 목록을 봤다 — 전자는
      * 개방한 테마만, 후자는 잠긴 테마까지. 개방이 없어진 뒤로 두 목록이 같아져서
-     * 하나로 합쳤다.
+     * 하나로 합쳤다. 목소리는 이제 테마가 아니라 보이스팩에 묶인다.
      */
-    val themeVoicesMap: StateFlow<Map<Theme, List<VoiceAsset>>> = combine(
-        themeRepository.getVisibleThemes(),
+    val packVoicesMap: StateFlow<Map<VoicePack, List<VoiceAsset>>> = combine(
+        voicePackRepository.getVisiblePacks(),
         voiceRepository.getAllVoices()
-    ) { themes, voices ->
-        // 미다운로드 보이스 자동 다운로드. 갤러리에 보이는 테마의 것만 받는다 —
-        // 목소리 목록은 컬렉션 전체라 작업 중(draft) 테마의 목소리도 섞여 있고,
+    ) { packs, voices ->
+        // 미다운로드 보이스 자동 다운로드. 갤러리에 보이는 팩의 것만 받는다 —
+        // 목소리 목록은 컬렉션 전체라 작업 중(draft) 팩의 목소리도 섞여 있고,
         // 걸러내지 않으면 미야가 아직 올리고 있는 파일을 모든 유저가 받아 간다.
-        val visibleThemeIds = themes.map { it.id }.toSet()
-        voices.filter { it.themeId in visibleThemeIds && !it.isDownloaded }.forEach { voice ->
+        val visiblePackIds = packs.map { it.id }.toSet()
+        voices.filter { it.packId in visiblePackIds && !it.isDownloaded }.forEach { voice ->
             viewModelScope.launch {
                 kotlin.runCatching { voiceRepository.downloadAndStoreVoice(voice) }
             }
         }
-        themes.associateWith { theme -> voices.filter { it.themeId == theme.id } }
+        packs.associateWith { pack -> voices.filter { it.packId == pack.id } }
             .filterValues { it.isNotEmpty() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    /** 테마별 영상 목록. 목소리와 달리 용량이 커서 미리 받지 않는다. */
-    val themeVideosMap: StateFlow<Map<Theme, List<VideoAsset>>> = combine(
-        themeRepository.getVisibleThemes(),
+    /** 보이스팩별 영상 목록. 목소리와 달리 용량이 커서 미리 받지 않는다. */
+    val packVideosMap: StateFlow<Map<VoicePack, List<VideoAsset>>> = combine(
+        voicePackRepository.getVisiblePacks(),
         videoRepository.getAllVideos(),
-    ) { themes, videos ->
-        themes.associateWith { theme -> videos.filter { it.themeId == theme.id } }
+    ) { packs, videos ->
+        packs.associateWith { pack -> videos.filter { it.packId == pack.id } }
             .filterValues { it.isNotEmpty() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 

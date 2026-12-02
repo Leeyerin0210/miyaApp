@@ -58,9 +58,9 @@ before(async () => {
 
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await setDoc(doc(db, "themes", THEME), { kind: "skin" });
-    await setDoc(doc(db, "voices", "v1"), { themeId: THEME });
-    await setDoc(doc(db, "videos", "vid1"), { themeId: THEME });
+    await setDoc(doc(db, "themes", THEME), { font: "ghana" });
+    await setDoc(doc(db, "voices", "v1"), { packId: "pack1" });
+    await setDoc(doc(db, "videos", "vid1"), { packId: "pack1" });
     await setDoc(doc(db, "admins", ADMIN), { grantedAt: 0 });
 
     // 규칙을 끈 채로 파일을 심는다. 이후 테스트는 읽기 판정만 본다.

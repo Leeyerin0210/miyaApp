@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nemuria.miya.domain.model.Theme
+import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.domain.model.VideoAlarmLimits
 import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.ui.components.SoftCard
@@ -82,7 +82,7 @@ private fun ModeTab(
  */
 @Composable
 fun AlarmVideoSection(
-    themeVideosMap: Map<Theme, List<VideoAsset>>,
+    packVideosMap: Map<VoicePack, List<VideoAsset>>,
     selectedVideoId: String?,
     preparingVideoId: String?,
     errorMessage: String?,
@@ -93,7 +93,7 @@ fun AlarmVideoSection(
     SoftCard {
         Text(text = "알람 영상", fontWeight = FontWeight.Bold, color = colors.primary)
 
-        if (themeVideosMap.isEmpty()) {
+        if (packVideosMap.isEmpty()) {
             Text(
                 text = "아직 사용할 수 있는 영상이 없습니다.\n테마를 개방하면 영상이 채워집니다.",
                 fontSize = 13.sp,
@@ -109,9 +109,9 @@ fun AlarmVideoSection(
             color = colors.inkMuted,
         )
 
-        themeVideosMap.forEach { (theme, videos) ->
+        packVideosMap.forEach { (pack, videos) ->
             Text(
-                text = theme.name,
+                text = pack.name,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.inkMuted,
@@ -192,19 +192,19 @@ private fun VideoRow(
 // 프리뷰
 // =================================================================
 
-private val previewTheme = Theme(id = "t1", name = "기본 테마")
+private val previewTheme = VoicePack(id = "t1", name = "기본 보이스팩")
 
 private val previewVideos = listOf(
-    VideoAsset(id = "v1", themeId = "t1", name = "아침 인사", videoUrl = "", durationSec = 12),
+    VideoAsset(id = "v1", packId = "t1", name = "아침 인사", videoUrl = "", durationSec = 12),
     VideoAsset(
         id = "v2",
-        themeId = "t1",
+        packId = "t1",
         name = "저녁 인사",
         videoUrl = "",
         durationSec = 30,
         isDownloaded = true,
     ),
-    VideoAsset(id = "v3", themeId = "t1", name = "", videoUrl = "", durationSec = 8),
+    VideoAsset(id = "v3", packId = "t1", name = "", videoUrl = "", durationSec = 8),
 )
 
 @Preview(showBackground = true, name = "모드 토글 — 목소리")
@@ -239,7 +239,7 @@ private fun ModeTabPreview() {
 private fun AlarmVideoSectionPreview() {
     MiyaTheme {
         AlarmVideoSection(
-            themeVideosMap = mapOf(previewTheme to previewVideos),
+            packVideosMap = mapOf(previewTheme to previewVideos),
             selectedVideoId = "v2",
             preparingVideoId = "v1",
             errorMessage = null,
@@ -253,7 +253,7 @@ private fun AlarmVideoSectionPreview() {
 private fun AlarmVideoSectionEmptyPreview() {
     MiyaTheme {
         AlarmVideoSection(
-            themeVideosMap = emptyMap(),
+            packVideosMap = emptyMap(),
             selectedVideoId = null,
             preparingVideoId = null,
             errorMessage = null,
@@ -267,7 +267,7 @@ private fun AlarmVideoSectionEmptyPreview() {
 private fun AlarmVideoSectionErrorPreview() {
     MiyaTheme {
         AlarmVideoSection(
-            themeVideosMap = mapOf(previewTheme to previewVideos.take(1)),
+            packVideosMap = mapOf(previewTheme to previewVideos.take(1)),
             selectedVideoId = null,
             preparingVideoId = null,
             errorMessage = "영상을 준비하지 못했습니다.",

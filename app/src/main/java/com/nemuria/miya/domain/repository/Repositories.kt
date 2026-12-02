@@ -9,6 +9,7 @@ import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VideoPlayback
 import com.nemuria.miya.domain.model.VoiceAsset
+import com.nemuria.miya.domain.model.VoicePack
 import kotlinx.coroutines.flow.Flow
 
 interface AlarmRepository {
@@ -36,11 +37,16 @@ interface ScheduleRepository {
  * 서버에 올라온 테마를 읽는다 (Firestore).
  */
 interface ThemeRepository {
-    /** 갤러리와 알람 편집이 함께 쓰는 목록. 작업 중(draft) 테마는 빠진다. */
+    /** 갤러리가 쓰는 목록. 작업 중(draft) 테마는 빠진다. */
     fun getVisibleThemes(): Flow<List<Theme>>
+}
 
-    /** 특정 테마의 목소리 목록. */
-    fun getThemeVoices(themeId: String): Flow<List<VoiceAsset>>
+/**
+ * 서버에 올라온 보이스팩을 읽는다 (Firestore `voicePacks`).
+ */
+interface VoicePackRepository {
+    /** 갤러리와 알람 편집이 함께 쓰는 목록. 작업 중(draft) 팩은 빠지고 order 순이다. */
+    fun getVisiblePacks(): Flow<List<VoicePack>>
 }
 
 /**
@@ -89,9 +95,6 @@ interface BroadcastSettingsRepository {
 interface VideoRepository {
     /** 전체 영상 목록. */
     fun getAllVideos(): Flow<List<VideoAsset>>
-
-    /** 특정 테마의 영상 목록. */
-    fun getThemeVideos(themeId: String): Flow<List<VideoAsset>>
 
     /** 암호화 파일이 기기에 있는지. */
     fun isDownloaded(videoId: String): Boolean

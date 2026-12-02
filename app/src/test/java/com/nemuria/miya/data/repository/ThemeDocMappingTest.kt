@@ -1,32 +1,48 @@
 package com.nemuria.miya.data.repository
 
+import com.nemuria.miya.domain.model.BundledFont
 import com.nemuria.miya.domain.model.Theme
-import com.nemuria.miya.domain.model.ThemeKind
+import com.nemuria.miya.domain.model.ThemeFont
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThemeDocMappingTest {
 
-    private fun theme(
-        id: String,
-        isDefault: Boolean = false,
-        kind: ThemeKind = ThemeKind.SKIN,
-    ) = Theme(id = id, name = id, isDefault = isDefault, kind = kind)
+    private fun theme(id: String, isDefault: Boolean = false) = Theme(id = id, name = id, isDefault = isDefault)
 
     @Test
-    fun `kind 필드가 없으면 스킨 테마로 본다`() {
-        assertEquals(ThemeKind.SKIN, themeKindOf(null))
-        assertEquals(ThemeKind.SKIN, themeKindOf("skin"))
-        assertEquals(ThemeKind.SKIN, themeKindOf("알수없는값"))
-        assertEquals(ThemeKind.VOICE_PACK, themeKindOf("voicePack"))
+    fun `font 필드가 없으면 기본 글꼴이다`() {
+        assertEquals(ThemeFont.Default, themeFontOf(null, null, null))
+        assertEquals(ThemeFont.Default, themeFontOf("알수없는값", null, null))
     }
 
     @Test
-    fun `보이스팩은 적용할 수 없고 스킨 테마는 적용할 수 있다`() {
-        assertTrue(theme("skin").isApplicable)
-        assertFalse(theme("pack", kind = ThemeKind.VOICE_PACK).isApplicable)
+    fun `앱에 든 글꼴은 키로 고른다`() {
+        assertEquals(ThemeFont.Bundled(BundledFont.PRETENDARD), themeFontOf("pretendard", null, null))
+        assertEquals(ThemeFont.Bundled(BundledFont.HEIR), themeFontOf("heir", "https://무시됨", null))
+    }
+
+    @Test
+    fun `서버 글꼴은 custom과 fontUrl이 함께 있어야 한다`() {
+        assertEquals(
+            ThemeFont.Remote(regularUrl = "https://a", boldUrl = "https://b"),
+            themeFontOf(CUSTOM_FONT_KEY, "https://a", "https://b"),
+        )
+        assertEquals(ThemeFont.Remote(regularUrl = "https://a", boldUrl = null), themeFontOf(CUSTOM_FONT_KEY, "https://a", ""))
+    }
+
+    @Test
+    fun `custom인데 파일이 아직 없으면 기본 글꼴이다`() {
+        assertEquals(ThemeFont.Default, themeFontOf(CUSTOM_FONT_KEY, null, null))
+        assertEquals(ThemeFont.Default, themeFontOf(CUSTOM_FONT_KEY, "  ", "https://b"))
+    }
+
+    @Test
+    fun `목소리·영상의 팩은 packId를 먼저 보고 없으면 옛 themeId를 쓴다`() {
+        assertEquals("pack", assetPackIdOf("pack", "theme"))
+        assertEquals("theme", assetPackIdOf(null, "theme"))
+        assertEquals("theme", assetPackIdOf("", "theme"))
+        assertEquals("", assetPackIdOf(null, null))
     }
 
     @Test

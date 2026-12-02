@@ -30,6 +30,7 @@ import {
 
 const THEME = "spring_theme";
 const DRAFT_THEME = "work_in_progress";
+const PACK = "morning_pack";
 
 /** 평범한 유저 */
 const ALICE = "alice";
@@ -50,14 +51,14 @@ before(async () => {
 
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await setDoc(doc(db, "themes", THEME), { name: "봄바람", kind: "skin" });
+    await setDoc(doc(db, "themes", THEME), { name: "봄바람", font: "ghana" });
     await setDoc(doc(db, "themes", DRAFT_THEME), {
       name: "만들고 있는 테마",
-      kind: "skin",
       draft: true,
     });
-    await setDoc(doc(db, "voices", "v1"), { themeId: THEME, name: "상냥한 아침" });
-    await setDoc(doc(db, "videos", "vid1"), { themeId: THEME, name: "아침 영상" });
+    await setDoc(doc(db, "voicePacks", PACK), { name: "아침 인사", order: 0 });
+    await setDoc(doc(db, "voices", "v1"), { packId: PACK, name: "상냥한 아침" });
+    await setDoc(doc(db, "videos", "vid1"), { packId: PACK, name: "아침 영상" });
     await setDoc(doc(db, "admins", ADMIN), { grantedAt: 0 });
     await setDoc(doc(db, "notices", "n1"), {
       title: "업데이트 안내",
@@ -132,7 +133,22 @@ describe("voices·videos", () => {
   });
 
   it("11. 일반 유저는 목소리를 쓸 수 없다", async () => {
-    await assertFails(setDoc(doc(alice(), "voices", "v_fake"), { themeId: THEME }));
+    await assertFails(setDoc(doc(alice(), "voices", "v_fake"), { packId: PACK }));
+  });
+});
+
+describe("voicePacks", () => {
+  it("로그인 유저는 보이스팩을 읽을 수 있다", async () => {
+    await assertSucceeds(getDocs(collection(alice(), "voicePacks")));
+  });
+
+  it("비인증은 보이스팩을 읽을 수 없다", async () => {
+    await assertFails(getDocs(collection(anon(), "voicePacks")));
+  });
+
+  it("일반 유저는 보이스팩을 쓸 수 없고 관리자는 쓸 수 있다", async () => {
+    await assertFails(setDoc(doc(alice(), "voicePacks", "fake"), { name: "위조" }));
+    await assertSucceeds(setDoc(doc(adminUser(), "voicePacks", "admin_pack"), { name: "관리자" }));
   });
 });
 

@@ -57,7 +57,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.nemuria.miya.domain.model.Theme
+import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VoiceAsset
@@ -88,14 +88,14 @@ fun AlarmScreen(
 ) {
     val alarms by viewModel.alarms.collectAsState()
     val editingAlarm by viewModel.editingAlarm.collectAsState()
-    val themeVoicesMap by viewModel.themeVoicesMap.collectAsState()
+    val packVoicesMap by viewModel.packVoicesMap.collectAsState()
     val playingVoiceId by viewModel.currentlyPlayingId.collectAsState()
     val isBuffering by viewModel.isBuffering.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
     val broadcastAlarmEnabled by viewModel.broadcastAlarmEnabled.collectAsState()
     val nextBroadcast by viewModel.nextBroadcast.collectAsState()
     val dndSummaryText by viewModel.dndSummaryText.collectAsState()
-    val themeVideosMap by viewModel.themeVideosMap.collectAsState()
+    val packVideosMap by viewModel.packVideosMap.collectAsState()
     val preparingVideoId by viewModel.preparingVideoId.collectAsState()
     val videoError by viewModel.videoError.collectAsState()
     val context = LocalContext.current
@@ -129,14 +129,14 @@ fun AlarmScreen(
     AlarmContent(
         alarms = alarms,
         editingAlarm = editingAlarm,
-        themeVoicesMap = themeVoicesMap,
+        packVoicesMap = packVoicesMap,
         playingVoiceId = playingVoiceId,
         isBuffering = isBuffering,
         isPlaying = isPlaying,
         broadcastAlarmEnabled = broadcastAlarmEnabled,
         nextBroadcast = nextBroadcast,
         dndSummaryText = dndSummaryText,
-        themeVideosMap = themeVideosMap,
+        packVideosMap = packVideosMap,
         preparingVideoId = preparingVideoId,
         videoError = videoError,
         onVideoSelected = { video -> scope.launch { viewModel.prepareVideo(video) } },
@@ -157,14 +157,14 @@ fun AlarmScreen(
 fun AlarmContent(
     alarms: List<MiyaAlarm>,
     editingAlarm: MiyaAlarm?,
-    themeVoicesMap: Map<Theme, List<VoiceAsset>>,
+    packVoicesMap: Map<VoicePack, List<VoiceAsset>>,
     playingVoiceId: String?,
     isBuffering: Boolean,
     isPlaying: Boolean,
     broadcastAlarmEnabled: Boolean = false,
     nextBroadcast: NextBroadcastAlarmUi? = null,
     dndSummaryText: String = "설정 안 함",
-    themeVideosMap: Map<Theme, List<VideoAsset>> = emptyMap(),
+    packVideosMap: Map<VoicePack, List<VideoAsset>> = emptyMap(),
     preparingVideoId: String? = null,
     videoError: String? = null,
     onVideoSelected: (VideoAsset) -> Unit = {},
@@ -279,7 +279,7 @@ fun AlarmContent(
                         items(filteredAlarms) { alarm ->
                             AlarmItem(
                                 alarm = alarm,
-                                themeVoicesMap = themeVoicesMap,
+                                packVoicesMap = packVoicesMap,
                                 onToggle = { onToggleAlarm(alarm) },
                                 onDelete = { onDeleteAlarm(alarm) },
                                 onClick = { onStartEditing(alarm) },
@@ -297,11 +297,11 @@ fun AlarmContent(
         } else {
             AlarmEditPage(
                 alarm = editingAlarm,
-                themeVoicesMap = themeVoicesMap,
+                packVoicesMap = packVoicesMap,
                 playingVoiceId = playingVoiceId,
                 isBuffering = isBuffering,
                 isPlaying = isPlaying,
-                themeVideosMap = themeVideosMap,
+                packVideosMap = packVideosMap,
                 preparingVideoId = preparingVideoId,
                 videoError = videoError,
                 onVideoSelected = onVideoSelected,
@@ -528,7 +528,7 @@ fun AlarmListPreview() {
         AlarmContent(
             alarms = mockAlarms,
             editingAlarm = null,
-            themeVoicesMap = emptyMap(),
+            packVoicesMap = emptyMap(),
             playingVoiceId = null,
             isBuffering = false,
             isPlaying = false,

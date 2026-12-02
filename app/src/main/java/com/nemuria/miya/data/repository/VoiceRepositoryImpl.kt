@@ -50,7 +50,7 @@ class VoiceRepositoryImpl @Inject constructor(
                 snapshot.documents.map { doc ->
                     VoiceAsset(
                         id = doc.id,
-                        themeId = doc.getString("themeId") ?: "",
+                        packId = packIdOf(doc),
                         name = doc.getString("name") ?: "",
                         audioUrl = doc.getString("audioUrl") ?: "",
                         isDownloaded = File(voiceDir, "${doc.id}.enc").exists(),

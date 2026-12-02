@@ -41,9 +41,34 @@ enum class DDayType {
     CUSTOM,
 }
 
-enum class MiyaFontType {
-    GOTHIC,
-    DEFAULT,
+/** 앱에 들어 있는 글꼴. Firestore의 `font` 필드 값이 [key]다. */
+enum class BundledFont(val key: String) {
+    GHANA("ghana"),
+    PRETENDARD("pretendard"),
+    HEIR("heir"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): BundledFont? = entries.firstOrNull { it.key == key }
+    }
+}
+
+/**
+ * 테마가 쓰는 글꼴.
+ *
+ * 앱에 든 글꼴은 바로 쓸 수 있고, 서버에 올린 글꼴은 처음 한 번 받아 기기에
+ * 저장한 뒤 쓴다. 받는 동안에는 [Default]로 보인다.
+ */
+sealed interface ThemeFont {
+    data class Bundled(val font: BundledFont) : ThemeFont
+
+    /** [boldUrl]이 없으면 굵은 글씨는 [regularUrl]을 두껍게 그려 흉내 낸다. */
+    data class Remote(val regularUrl: String, val boldUrl: String? = null) : ThemeFont
+
+    companion object {
+        /** `font` 필드가 없는 테마의 글꼴. 테마별 글꼴이 생기기 전 앱 전체가 쓰던 것이다. */
+        val Default: ThemeFont = Bundled(BundledFont.GHANA)
+    }
 }
 
 /**
@@ -53,7 +78,7 @@ enum class MiyaFontType {
 data class StreamerTheme(
     val primaryLightHex: String,
     val primaryDarkHex: String,
-    val fontType: MiyaFontType = MiyaFontType.DEFAULT,
+    val font: ThemeFont = ThemeFont.Default,
     val mainImageUrl: String? = null,
 )
 
@@ -62,19 +87,8 @@ data class StreamerTheme(
 // =================================================================
 
 /**
- * 테마의 종류.
- *
- * 테마는 원래 두 역할을 겸했다 — 앱 외형을 바꾸는 스킨이자, 목소리를 묶는 단위.
- * [VOICE_PACK]은 후자만 필요한 경우다. 이벤트 대사 묶음처럼 비주얼을 준비할
- * 이유가 없을 때 쓰며, 목소리만 쓰고 앱 외형에는 적용할 수 없다.
- */
-enum class ThemeKind {
-    SKIN,
-    VOICE_PACK,
-}
-
-/**
- * 미야의 비주얼 테마.
+ * 미야의 비주얼 테마. 앱 외형(이미지·색·글꼴)만 정하고 목소리·영상은 갖지 않는다.
+ * 목소리·영상은 [VoicePack]에 묶인다.
  *
  * 올라온 테마는 모두에게 열려 있으므로 유저별 개방 상태가 없다.
  */
@@ -84,19 +98,26 @@ data class Theme(
     val imageUrl: String? = null,
     val primaryHex: String = "#C5A059",
     val isDefault: Boolean = false,
-    val kind: ThemeKind = ThemeKind.SKIN,
-) {
-    /** 보이스팩은 앱 외형을 바꾸지 않으므로 "적용"이 없다. */
-    val isApplicable: Boolean get() = kind == ThemeKind.SKIN
-}
+)
 
 /**
- * 테마에 소속된 목소리. 알람 소리로 고를 수 있다.
+ * 목소리와 알람 영상의 묶음. 앱 외형은 바꾸지 않는다.
+ *
+ * 예전에는 테마가 이 역할을 겸했다(themes 문서의 kind=voicePack). 지금은
+ * `voicePacks` 컬렉션으로 따로 둔다.
+ */
+data class VoicePack(
+    val id: String,
+    val name: String,
+)
+
+/**
+ * 보이스팩에 소속된 목소리. 알람 소리로 고를 수 있다.
  * [isDownloaded] 는 기기 내부에 암호화 파일이 있는지 여부.
  */
 data class VoiceAsset(
     val id: String,
-    val themeId: String,
+    val packId: String,
     val name: String,
     val audioUrl: String,
     val isDownloaded: Boolean = false,
@@ -105,7 +126,7 @@ data class VoiceAsset(
 /** 알람이 울릴 때 전체화면으로 재생되는 영상. 목소리와 같은 방식으로 암호화 보관된다. */
 data class VideoAsset(
     val id: String,
-    val themeId: String,
+    val packId: String,
     val name: String,
     val videoUrl: String,
     val durationSec: Int,

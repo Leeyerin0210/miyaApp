@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val primaryLightHex by themeManager.currentPrimaryLightHex.collectAsState()
             val primaryDarkHex by themeManager.currentPrimaryDarkHex.collectAsState()
-            val currentFontType by themeManager.currentFontType.collectAsState()
+            val currentFontFamily by themeManager.currentFontFamily.collectAsState()
 
             // 설정 화면의 다크 모드 스위치. 아직 아무도 건드리지 않았으면 null이라
             // MiyaTheme이 시스템 설정을 따른다.
@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
             MiyaTheme(
                 primaryLightHex = primaryLightHex,
                 primaryDarkHex = primaryDarkHex,
-                fontType = currentFontType,
+                fontFamily = currentFontFamily,
                 darkModeOverride = appSettings.darkMode,
             ) {
                 val colors = MiyaTheme.colors

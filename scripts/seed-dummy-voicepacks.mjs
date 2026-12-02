@@ -54,19 +54,14 @@ async function create() {
 
   const batch = db.batch();
   PACKS.forEach((pack, i) => {
-    batch.set(db.collection("themes").doc(packId(i)), {
+    batch.set(db.collection("voicePacks").doc(packId(i)), {
       name: pack.name,
-      kind: "voicePack",
       draft: false,
-      isDefault: false,
       order: 100 + i,
-      fontType: "DEFAULT",
-      primaryLight: "#C5A059",
-      primaryDark: "#D9B978",
     });
     pack.voices.forEach((name, j) => {
       batch.set(db.collection("voices").doc(voiceId(i, j)), {
-        themeId: packId(i),
+        packId: packId(i),
         name,
         audioUrl: sample,
       });
@@ -79,9 +74,10 @@ async function create() {
 
 async function remove() {
   const batch = db.batch();
-  const themes = await db.collection("themes").get();
-  const voices = await db.collection("voices").get();
-  const doomed = [...themes.docs, ...voices.docs].filter((d) => d.id.startsWith("dummy_"));
+  // 테마와 보이스팩을 나누기 전에 만든 더미는 themes에 있다. 어느 쪽이든 지운다.
+  const collections = ["themes", "voicePacks", "voices"];
+  const snaps = await Promise.all(collections.map((c) => db.collection(c).get()));
+  const doomed = snaps.flatMap((s) => s.docs).filter((d) => d.id.startsWith("dummy_"));
   doomed.forEach((d) => batch.delete(d.ref));
   await batch.commit();
   await getStorage().bucket().file(AUDIO_PATH).delete({ ignoreNotFound: true });

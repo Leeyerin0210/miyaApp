@@ -144,6 +144,17 @@ adb logcat -d | grep -A 2 MiyaAuth
 
 ---
 
+### 1-8. 테마·보이스팩 분리 반영 (2026-12-02)
+
+테마는 이미지·색·글꼴만, 목소리·영상은 새 `voicePacks` 컬렉션이 맡도록 나눴다.
+서버 반영은 **이 순서**로 한다. 순서가 어긋나면 앱의 보이스팩 탭과 알람 음성 목록이 빈다.
+
+1. 규칙 배포: `firebase deploy --only firestore:rules,storage` (`voicePacks` 경로가 열린다)
+2. 데이터 이관: `cd scripts && npm run migrate-voice-packs` 로 미리 본 뒤 `npm run migrate-voice-packs -- --apply`
+3. 어드민 배포: `cd admin && npm run build && firebase deploy --only hosting` — 옛 어드민은 `themeId`로 쓰므로 이관 직후 바로 올린다
+
+이관 뒤에는 그 전 빌드의 앱에서 목소리가 보이지 않는다(출시 전이라 테스트 기기만 해당).
+
 ## 2. 끝난 것 (검증 방법 포함)
 
 | 항목 | 상태 | 확인 방법 |

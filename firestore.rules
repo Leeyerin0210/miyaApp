@@ -21,6 +21,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // 목소리·영상의 묶음. 테마와 같은 규칙이다 — 작업 중(draft) 팩도 앱이 거른다.
+    match /voicePacks/{packId} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
     match /voices/{voiceId} {
       allow read: if request.auth != null;
       allow write: if isAdmin();

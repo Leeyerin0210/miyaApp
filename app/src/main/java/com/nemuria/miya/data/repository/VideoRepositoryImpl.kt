@@ -87,7 +87,7 @@ class VideoRepositoryImpl @Inject constructor(
      */
     private fun toVideoAsset(doc: DocumentSnapshot) = VideoAsset(
         id = doc.id,
-        themeId = doc.getString("themeId") ?: "",
+        packId = packIdOf(doc),
         name = doc.getString("name") ?: "",
         videoUrl = doc.getString("videoUrl") ?: "",
         durationSec = (doc.getLong("durationSec") ?: 0L).toInt(),
@@ -183,9 +183,6 @@ class VideoRepositoryImpl @Inject constructor(
     }
 
     override fun getAllVideos(): Flow<List<VideoAsset>> = allVideosShared
-
-    override fun getThemeVideos(themeId: String): Flow<List<VideoAsset>> =
-        allVideosShared.map { videos -> videos.filter { it.themeId == themeId } }
 
     override fun isDownloaded(videoId: String): Boolean =
         File(videoDir, "$videoId.enc").exists()

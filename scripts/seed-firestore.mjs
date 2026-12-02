@@ -23,6 +23,10 @@ async function run() {
     const { id, ...data } = theme;
     batch.set(db.collection("themes").doc(id), data, { merge: true });
   }
+  for (const pack of seed.voicePacks) {
+    const { id, ...data } = pack;
+    batch.set(db.collection("voicePacks").doc(id), data, { merge: true });
+  }
   for (const voice of seed.voices) {
     const { id, ...data } = voice;
     batch.set(db.collection("voices").doc(id), data, { merge: true });
@@ -30,7 +34,7 @@ async function run() {
 
   await batch.commit();
   console.log(
-    `Seeded ${seed.themes.length} themes, ${seed.voices.length} voices.`,
+    `Seeded ${seed.themes.length} themes, ${seed.voicePacks.length} voice packs, ${seed.voices.length} voices.`,
   );
 }
 

@@ -45,6 +45,9 @@ class AccessibleThemes @Inject constructor(
             .map { snapshot ->
                 snapshot.documents
                     .filterNot { it.getBoolean("draft") == true }
+                    // 테마와 보이스팩을 나누기 전 보이스팩 문서다. 이관 전까지 남아 있어도
+                    // 테마 목록에 섞이지 않게 뺀다.
+                    .filterNot { it.isLegacyVoicePack() }
                     .sortedBy { it.getLong("order") ?: Long.MAX_VALUE } // 갤러리 노출 순서
                     .map { it.toTheme() }
             }
@@ -59,5 +62,7 @@ internal fun DocumentSnapshot.toTheme(): Theme = Theme(
     imageUrl = getString("mainImage"),
     primaryHex = getString("primaryLight") ?: getString("primary") ?: DefaultPrimaryLightHex,
     isDefault = getBoolean("isDefault") ?: false,
-    kind = themeKindOf(getString("kind")),
 )
+
+/** 테마와 보이스팩을 나누기 전, themes 컬렉션에 들어 있던 보이스팩 문서. */
+internal fun DocumentSnapshot.isLegacyVoicePack(): Boolean = getString("kind") == "voicePack"

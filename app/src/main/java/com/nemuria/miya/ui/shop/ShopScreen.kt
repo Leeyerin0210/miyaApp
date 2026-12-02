@@ -39,8 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.nemuria.miya.domain.model.Theme
-import com.nemuria.miya.domain.model.ThemeKind
 import com.nemuria.miya.domain.model.VoiceAsset
+import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.TopBarGap
@@ -151,7 +151,7 @@ fun ShopScreen(
                 }
 
                 GalleryFilter.VOICE_PACK -> {
-                    if (uiState.filteredThemes.isEmpty()) {
+                    if (uiState.filteredPacks.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
                                 text = if (uiState.searchQuery.isBlank()) {
@@ -171,7 +171,7 @@ fun ShopScreen(
                             contentPadding = PaddingValues(vertical = 4.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            items(uiState.filteredThemes, key = { it.id }) { pack ->
+                            items(uiState.filteredPacks, key = { it.id }) { pack ->
                                 VoicePackCard(
                                     pack = pack,
                                     voices = uiState.voicesByPack[pack.id].orEmpty(),
@@ -324,7 +324,7 @@ fun ShopThemeCard(
  */
 @Composable
 fun VoicePackCard(
-    pack: Theme,
+    pack: VoicePack,
     voices: List<VoiceAsset>,
     expanded: Boolean,
     playingVoiceId: String?,
@@ -352,21 +352,12 @@ fun VoicePackCard(
                     .background(colors.primary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (pack.imageUrl != null) {
-                    AsyncImage(
-                        model = pack.imageUrl,
-                        contentDescription = pack.name,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(24.dp),
+                )
             }
 
             Spacer(modifier = Modifier.width(14.dp))
@@ -528,15 +519,20 @@ private val previewShopTheme = Theme(
     primaryHex = "#C5A059",
 )
 
-private val previewVoicePack = Theme(
+private val previewShopTheme2 = Theme(
+    id = "t3",
+    name = "새벽 스킨",
+    primaryHex = "#6B7FD7",
+)
+
+private val previewVoicePack = VoicePack(
     id = "t2",
     name = "생일 보이스팩",
-    kind = ThemeKind.VOICE_PACK,
 )
 
 private val previewShopVoices = listOf(
-    VoiceAsset(id = "v1", themeId = "t1", name = "상냥한 아침", audioUrl = ""),
-    VoiceAsset(id = "v2", themeId = "t1", name = "발랄한 인사", audioUrl = ""),
+    VoiceAsset(id = "v1", packId = "t2", name = "상냥한 아침", audioUrl = ""),
+    VoiceAsset(id = "v2", packId = "t2", name = "발랄한 인사", audioUrl = ""),
 )
 
 @Preview(showBackground = true, name = "테마 카드")
@@ -545,7 +541,7 @@ private fun ShopThemeCardPreview() {
     MiyaTheme {
         Row {
             ShopThemeCard(theme = previewShopTheme, onClick = {}, isApplied = true)
-            ShopThemeCard(theme = previewVoicePack, onClick = {})
+            ShopThemeCard(theme = previewShopTheme2, onClick = {})
         }
     }
 }

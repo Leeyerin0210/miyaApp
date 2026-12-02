@@ -118,12 +118,12 @@ class AlarmActivity : ComponentActivity() {
             // 다른 색으로 뜨던 이유다.
             val primaryLightHex by themeManager.currentPrimaryLightHex.collectAsState()
             val primaryDarkHex by themeManager.currentPrimaryDarkHex.collectAsState()
-            val fontType by themeManager.currentFontType.collectAsState()
+            val fontFamily by themeManager.currentFontFamily.collectAsState()
 
             MiyaTheme(
                 primaryLightHex = primaryLightHex,
                 primaryDarkHex = primaryDarkHex,
-                fontType = fontType,
+                fontFamily = fontFamily,
             ) {
                 // 알람이 바뀌면 안에 든 상태(복호화한 영상·남은 스누즈)를 통째로
                 // 새로 시작한다. 남겨 두면 새 알람 위로 앞 알람의 영상이 계속 돈다.

@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.nemuria.miya.R
+import com.nemuria.miya.domain.model.BundledFont
 
 val GhanaChocolate = FontFamily(
     Font(R.font.ghana_chocolate, FontWeight.Normal)
@@ -88,7 +89,7 @@ val PretendardTypography = Typography(
 )
 
 /** Pretendard 기반 전체 스케일에서 글꼴만 교체 — 특정 스타일만 덮으면 나머지가 기본 Roboto로 새는 문제를 방지. */
-private fun Typography.withFontFamily(family: FontFamily) = Typography(
+internal fun Typography.withFontFamily(family: FontFamily) = Typography(
     displayLarge = displayLarge.copy(fontFamily = family),
     headlineMedium = headlineMedium.copy(fontFamily = family),
     titleLarge = titleLarge.copy(fontFamily = family),
@@ -101,6 +102,13 @@ private fun Typography.withFontFamily(family: FontFamily) = Typography(
     labelMedium = labelMedium.copy(fontFamily = family),
     labelSmall = labelSmall.copy(fontFamily = family),
 )
+
+/** 테마 문서의 `font` 키가 가리키는 앱 속 글꼴. */
+fun BundledFont.family(): FontFamily = when (this) {
+    BundledFont.GHANA -> GhanaChocolate
+    BundledFont.PRETENDARD -> Pretendard
+    BundledFont.HEIR -> HeirOfLight
+}
 
 val GhanaTypography = PretendardTypography.withFontFamily(GhanaChocolate)
 

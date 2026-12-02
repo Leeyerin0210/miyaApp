@@ -1,7 +1,9 @@
 package com.nemuria.miya.data.repository
 
+import com.google.firebase.firestore.DocumentSnapshot
+import com.nemuria.miya.domain.model.BundledFont
 import com.nemuria.miya.domain.model.Theme
-import com.nemuria.miya.domain.model.ThemeKind
+import com.nemuria.miya.domain.model.ThemeFont
 
 /**
  * Firestore 문서 필드를 도메인 값으로 옮기는 순수 변환.
@@ -9,9 +11,36 @@ import com.nemuria.miya.domain.model.ThemeKind
  * Firestore에 닿지 않는 부분만 모아 둔 이유는 단위 테스트를 위해서다.
  */
 
-/** 문서에 kind가 없으면 스킨 테마로 본다(기존 문서 호환). */
-internal fun themeKindOf(raw: String?): ThemeKind =
-    if (raw == "voicePack") ThemeKind.VOICE_PACK else ThemeKind.SKIN
+/** 서버에 올린 글꼴을 쓴다는 `font` 필드 값. 이때 `fontUrl`이 있어야 한다. */
+internal const val CUSTOM_FONT_KEY = "custom"
+
+/**
+ * 테마 문서의 글꼴 필드를 읽는다.
+ *
+ * - `font`가 앱에 든 글꼴 키면 그것을 쓴다.
+ * - `font`가 `custom`이고 `fontUrl`이 있으면 서버 글꼴을 쓴다. `fontBoldUrl`은 선택이다.
+ * - 그 밖에는 (필드가 없거나, custom인데 파일이 아직 안 올라왔거나) [ThemeFont.Default].
+ */
+internal fun themeFontOf(font: String?, fontUrl: String?, fontBoldUrl: String?): ThemeFont {
+    if (font == CUSTOM_FONT_KEY) {
+        val regular = fontUrl?.takeIf { it.isNotBlank() } ?: return ThemeFont.Default
+        return ThemeFont.Remote(regularUrl = regular, boldUrl = fontBoldUrl?.takeIf { it.isNotBlank() })
+    }
+    return BundledFont.fromKey(font)?.let { ThemeFont.Bundled(it) } ?: ThemeFont.Default
+}
+
+/**
+ * 목소리·영상 문서가 속한 보이스팩.
+ *
+ * 테마와 보이스팩을 나누기 전 문서는 `themeId`만 갖고 있다. 이관 스크립트
+ * (scripts/migrate-voice-packs.mjs)는 같은 ID로 보이스팩을 만들기 때문에
+ * `themeId` 값이 그대로 팩 ID가 된다. 이관이 끝나기 전에도 앱이 동작하도록 읽어 준다.
+ */
+internal fun assetPackIdOf(packId: String?, legacyThemeId: String?): String =
+    packId?.takeIf { it.isNotBlank() } ?: legacyThemeId.orEmpty()
+
+internal fun packIdOf(doc: DocumentSnapshot): String =
+    assetPackIdOf(doc.getString("packId"), doc.getString("themeId"))
 
 /**
  * 기본으로 삼을 테마를 고른다.

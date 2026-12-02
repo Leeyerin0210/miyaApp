@@ -10,8 +10,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import com.nemuria.miya.domain.model.MiyaFontType
+import androidx.compose.ui.text.font.FontFamily
 
 val LocalMiyaColors = staticCompositionLocalOf { MiyaDefaultColors }
 
@@ -19,7 +20,8 @@ val LocalMiyaColors = staticCompositionLocalOf { MiyaDefaultColors }
 fun MiyaTheme(
     primaryLightHex: String = DefaultPrimaryLightHex,
     primaryDarkHex: String = DefaultPrimaryDarkHex,
-    fontType: MiyaFontType = MiyaFontType.DEFAULT,
+    /** 적용 테마의 글꼴. [ThemeManager.currentFontFamily]가 준다. */
+    fontFamily: FontFamily = GhanaChocolate,
     /** 설정 화면의 다크 모드 스위치. null이면 시스템 설정을 따른다. */
     darkModeOverride: Boolean? = null,
     content: @Composable () -> Unit,
@@ -43,12 +45,8 @@ fun MiyaTheme(
         onPrimary = animateColorAsState(targetColors.onPrimary, tween(600), label = "onPrimary").value,
     )
 
-    // 글꼴은 하나로 통일한다. 테마가 fontType을 실어 보내도 보지 않는다 —
-    // 테마마다 글꼴이 갈리면 같은 앱인데 화면마다 인상이 달라진다.
-    //
-    // 되돌리려면 아래 한 줄을 fontType 분기로 바꾸면 된다. 값은 Firestore와
-    // ThemeManager에 그대로 흐르고 있어서 배선을 다시 깔 필요가 없다.
-    val typography = GhanaTypography
+    // 글꼴은 테마가 정한다. 앱 전체가 한 글꼴을 쓰므로 화면마다 인상이 갈리지는 않는다.
+    val typography = remember(fontFamily) { PretendardTypography.withFontFamily(fontFamily) }
 
     val colorScheme = if (isDark) {
         darkColorScheme(

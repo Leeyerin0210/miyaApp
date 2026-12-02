@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore'
 import { db } from '../firebase'
 import { useStorageObjectUrl } from '../components/useStorageObjectUrl'
-import type { ThemeDoc } from './types'
+import { themeFontLabel, type ThemeDoc } from './types'
 
 /**
  * 카드 표지.
@@ -45,7 +45,7 @@ export function ThemeListPage() {
       <div className="page-header">
         <div>
           <p className="eyebrow">테마</p>
-          <h1>테마 · 목소리</h1>
+          <h1>테마</h1>
         </div>
         <div className="page-header-actions">
           <Link to="/themes/new" className="btn btn--primary">
@@ -57,7 +57,7 @@ export function ThemeListPage() {
       {loaded && themes.length === 0 ? (
         <div className="empty">
           <strong>아직 테마가 없습니다</strong>
-          <span>첫 테마를 만들면 앱에서 색과 목소리를 고를 수 있게 됩니다.</span>
+          <span>첫 테마를 만들면 앱에서 이미지·색·글꼴을 고를 수 있게 됩니다.</span>
         </div>
       ) : (
         <div className="theme-grid">
@@ -75,7 +75,7 @@ export function ThemeListPage() {
                 </div>
                 <div className="theme-card-meta">
                   {theme.draft ? '작업 중' : '공개'} ·{' '}
-                  {theme.fontType === 'GOTHIC' ? '고딕' : 'PRETENDARD'}
+                  {themeFontLabel(theme)}
                 </div>
               </div>
             </Link>

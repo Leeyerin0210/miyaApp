@@ -75,7 +75,7 @@ import com.kizitonwose.calendar.compose.rememberCalendarState
 import com.kizitonwose.calendar.core.CalendarDay
 import com.kizitonwose.calendar.core.DayPosition
 import com.kizitonwose.calendar.core.firstDayOfWeekFromLocale
-import com.nemuria.miya.domain.model.Theme
+import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VoiceAsset
@@ -399,11 +399,11 @@ fun MiyaTimePicker(
 @Composable
 fun AlarmEditPage(
     alarm: MiyaAlarm,
-    themeVoicesMap: Map<Theme, List<VoiceAsset>>,
+    packVoicesMap: Map<VoicePack, List<VoiceAsset>>,
     playingVoiceId: String?,
     isBuffering: Boolean,
     isPlaying: Boolean,
-    themeVideosMap: Map<Theme, List<VideoAsset>> = emptyMap(),
+    packVideosMap: Map<VoicePack, List<VideoAsset>> = emptyMap(),
     preparingVideoId: String? = null,
     videoError: String? = null,
     onVideoSelected: (VideoAsset) -> Unit = {},
@@ -532,7 +532,7 @@ fun AlarmEditPage(
 
                 if (isVideoMode) {
                     AlarmVideoSection(
-                        themeVideosMap = themeVideosMap,
+                        packVideosMap = packVideosMap,
                         selectedVideoId = videoId?.takeIf { it.isNotBlank() },
                         preparingVideoId = preparingVideoId,
                         errorMessage = videoError,
@@ -543,7 +543,7 @@ fun AlarmEditPage(
                     )
                 } else {
                     AlarmVoiceSection(
-                        themeVoicesMap = themeVoicesMap,
+                        packVoicesMap = packVoicesMap,
                         selectedVoiceId = voiceId,
                         playingVoiceId = playingVoiceId,
                         isBuffering = isBuffering,
@@ -612,7 +612,7 @@ fun AlarmEditPage(
 
         if (showVoiceSelection) {
             VoiceSelectionPage(
-                themeVoicesMap = themeVoicesMap,
+                packVoicesMap = packVoicesMap,
                 selectedVoiceId = voiceId,
                 playingVoiceId = playingVoiceId,
                 isBuffering = isBuffering,
@@ -804,7 +804,7 @@ private fun RepeatDayChip(
 
 @Composable
 private fun AlarmVoiceSection(
-    themeVoicesMap: Map<Theme, List<VoiceAsset>>,
+    packVoicesMap: Map<VoicePack, List<VoiceAsset>>,
     selectedVoiceId: String,
     playingVoiceId: String?,
     isBuffering: Boolean,
@@ -814,8 +814,8 @@ private fun AlarmVoiceSection(
 ) {
     val colors = MiyaTheme.colors
 
-    val selectedTheme = themeVoicesMap.entries.find { (_, voices) -> voices.any { it.id == selectedVoiceId } }?.key
-    val selectedVoice = themeVoicesMap.values.flatten().find { it.id == selectedVoiceId }
+    val selectedPack = packVoicesMap.entries.find { (_, voices) -> voices.any { it.id == selectedVoiceId } }?.key
+    val selectedVoice = packVoicesMap.values.flatten().find { it.id == selectedVoiceId }
 
     SoftCard {
         Row(
@@ -856,7 +856,7 @@ private fun AlarmVoiceSection(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = selectedTheme?.name ?: "미야 기본",
+                    text = selectedPack?.name ?: "미야 기본",
                     color = colors.inkMuted,
                     fontSize = 12.sp,
                 )
@@ -1003,7 +1003,7 @@ private fun buildAlarmScheduleSummary(
 
 @Composable
 fun VoiceSelectionPage(
-    themeVoicesMap: Map<Theme, List<VoiceAsset>>,
+    packVoicesMap: Map<VoicePack, List<VoiceAsset>>,
     selectedVoiceId: String,
     playingVoiceId: String?,
     isBuffering: Boolean,
@@ -1016,11 +1016,11 @@ fun VoiceSelectionPage(
     var previewVoiceId by remember { mutableStateOf(selectedVoiceId) }
     val context = LocalContext.current
 
-    val previewName = remember(previewVoiceId, themeVoicesMap) {
+    val previewName = remember(previewVoiceId, packVoicesMap) {
         if (previewVoiceId == "default_voice") {
             "기본 목소리"
         } else {
-            themeVoicesMap.values.flatten()
+            packVoicesMap.values.flatten()
                 .find { it.id == previewVoiceId }?.name ?: "기본 목소리"
         }
     }
@@ -1081,10 +1081,10 @@ fun VoiceSelectionPage(
                         onPlayClick = null,
                     )
                 }
-                themeVoicesMap.forEach { (theme, voices) ->
+                packVoicesMap.forEach { (pack, voices) ->
                     item {
                         Text(
-                            text = theme.name,
+                            text = pack.name,
                             fontWeight = FontWeight.Bold,
                             color = colors.primary,
                             modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
@@ -1092,9 +1092,9 @@ fun VoiceSelectionPage(
                     }
                     items(voices) { voice ->
                         VoiceRow(
-                            imageUrl = theme.imageUrl,
+                            imageUrl = null,
                             name = voice.name,
-                            subtitle = theme.name,
+                            subtitle = pack.name,
                             selected = previewVoiceId == voice.id,
                             isBuffering = isBuffering && playingVoiceId == voice.id,
                             isPlaying = isPlaying && playingVoiceId == voice.id,
@@ -1177,11 +1177,11 @@ private fun VoiceRow(
 // 봐야 하는 것들은 상태별로 따로 두었다.
 // =================================================================
 
-private val previewTheme = Theme(id = "t1", name = "기본 테마")
+private val previewTheme = VoicePack(id = "t1", name = "기본 보이스팩")
 
 private val previewVoices = listOf(
-    VoiceAsset(id = "v1", themeId = "t1", name = "기본 목소리", audioUrl = ""),
-    VoiceAsset(id = "v2", themeId = "t1", name = "상냥한 아침", audioUrl = "", isDownloaded = true),
+    VoiceAsset(id = "v1", packId = "t1", name = "기본 목소리", audioUrl = ""),
+    VoiceAsset(id = "v2", packId = "t1", name = "상냥한 아침", audioUrl = "", isDownloaded = true),
 )
 
 @Preview(showBackground = true, name = "헤더")
@@ -1266,7 +1266,7 @@ private fun AlarmMemoSectionFilledPreview() {
 private fun AlarmVoiceSectionPreview() {
     MiyaTheme {
         AlarmVoiceSection(
-            themeVoicesMap = mapOf(previewTheme to previewVoices),
+            packVoicesMap = mapOf(previewTheme to previewVoices),
             selectedVoiceId = "v1",
             playingVoiceId = null,
             isBuffering = false,
@@ -1329,7 +1329,7 @@ private fun VoiceRowPreview() {
 private fun VoiceSelectionPagePreview() {
     MiyaTheme {
         VoiceSelectionPage(
-            themeVoicesMap = mapOf(previewTheme to previewVoices),
+            packVoicesMap = mapOf(previewTheme to previewVoices),
             selectedVoiceId = "v1",
             playingVoiceId = null,
             isBuffering = false,
@@ -1382,7 +1382,7 @@ fun AlarmEditPageDarkPreview() {
         Box(modifier = Modifier.background(MiyaTheme.colors.background)) {
             AlarmEditPage(
                 alarm = mockAlarm,
-                themeVoicesMap = emptyMap(),
+                packVoicesMap = emptyMap(),
                 playingVoiceId = null,
                 isBuffering = false,
                 isPlaying = false,

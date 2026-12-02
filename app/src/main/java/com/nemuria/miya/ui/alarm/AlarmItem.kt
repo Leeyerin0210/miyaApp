@@ -29,7 +29,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nemuria.miya.domain.model.MiyaAlarm
-import com.nemuria.miya.domain.model.Theme
+import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.theme.MiyaTheme
@@ -44,7 +44,7 @@ import java.util.Locale
 @Composable
 fun AlarmItem(
     alarm: MiyaAlarm,
-    themeVoicesMap: Map<Theme, List<VoiceAsset>>,
+    packVoicesMap: Map<VoicePack, List<VoiceAsset>>,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit,
@@ -80,7 +80,7 @@ fun AlarmItem(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(top = 6.dp),
                 ) {
-                    val voiceName = resolveVoiceName(alarm.voiceId, themeVoicesMap)
+                    val voiceName = resolveVoiceName(alarm.voiceId, packVoicesMap)
                     if (voiceName != null) {
                         AlarmTag(text = "미야 - $voiceName", alpha = contentAlpha)
                     }
@@ -151,9 +151,9 @@ private fun AlarmTag(text: String, alpha: Float) {
     }
 }
 
-private fun resolveVoiceName(voiceId: String, themeVoicesMap: Map<Theme, List<VoiceAsset>>): String? {
+private fun resolveVoiceName(voiceId: String, packVoicesMap: Map<VoicePack, List<VoiceAsset>>): String? {
     if (voiceId == "default_voice") return "기본 목소리"
-    return themeVoicesMap.values.flatten().firstOrNull { it.id == voiceId }?.name
+    return packVoicesMap.values.flatten().firstOrNull { it.id == voiceId }?.name
 }
 
 /** 알람이 다음번에 실제로 울릴 시각. */
@@ -195,11 +195,11 @@ private fun dayLabel(target: LocalDate, today: LocalDate): String = when (target
 // 프리뷰
 // =================================================================
 
-private val previewItemTheme = Theme(id = "t1", name = "기본 테마")
+private val previewItemTheme = VoicePack(id = "t1", name = "기본 보이스팩")
 
 private val previewItemVoices = mapOf(
     previewItemTheme to listOf(
-        VoiceAsset(id = "v1", themeId = "t1", name = "상냥한 아침", audioUrl = ""),
+        VoiceAsset(id = "v1", packId = "t1", name = "상냥한 아침", audioUrl = ""),
     ),
 )
 
@@ -216,7 +216,7 @@ private fun AlarmItemRepeatPreview() {
                 repeatDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
                 isEnabled = true,
             ),
-            themeVoicesMap = previewItemVoices,
+            packVoicesMap = previewItemVoices,
             onToggle = {},
             onDelete = {},
             onClick = {},
@@ -237,7 +237,7 @@ private fun AlarmItemDisabledPreview() {
                 repeatDays = emptySet(),
                 isEnabled = false,
             ),
-            themeVoicesMap = previewItemVoices,
+            packVoicesMap = previewItemVoices,
             onToggle = {},
             onDelete = {},
             onClick = {},

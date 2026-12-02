@@ -5,7 +5,8 @@ import { collection, onSnapshot } from 'firebase/firestore'
 import { auth, db } from '../firebase'
 
 const NAV = [
-  { to: '/themes', label: '테마 · 목소리', collection: 'themes' },
+  { to: '/themes', label: '테마', collection: 'themes' },
+  { to: '/voice-packs', label: '보이스팩', collection: 'voicePacks' },
   { to: '/schedules', label: '방송 스케줄', collection: 'schedules' },
   // 이 화면은 자기 컬렉션이 없다. 스케줄을 읽어 이미지를 만들 뿐이라 셀 것이 없다.
   { to: '/schedule-image', label: '스케줄표 이미지' },

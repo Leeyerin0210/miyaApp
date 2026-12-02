@@ -2,20 +2,29 @@ package com.nemuria.miya.ui.theme
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.nemuria.miya.data.repository.CUSTOM_FONT_KEY
 import com.nemuria.miya.data.repository.FirebaseSession
+import com.nemuria.miya.data.repository.RemoteFontStore
 import com.nemuria.miya.data.repository.defaultThemeIdFrom
-import com.nemuria.miya.data.repository.themeKindOf
+import com.nemuria.miya.data.repository.isLegacyVoicePack
+import com.nemuria.miya.data.repository.themeFontOf
 import com.nemuria.miya.data.repository.toTheme
-import com.nemuria.miya.domain.model.MiyaFontType
+import com.nemuria.miya.di.ApplicationScope
 import com.nemuria.miya.domain.model.StreamerTheme
-import com.nemuria.miya.domain.model.ThemeKind
+import com.nemuria.miya.domain.model.ThemeFont
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,6 +38,8 @@ class ThemeManager
         @ApplicationContext private val context: Context,
         private val firestore: FirebaseFirestore,
         private val session: FirebaseSession,
+        private val fontStore: RemoteFontStore,
+        @ApplicationScope private val appScope: CoroutineScope,
     ) {
         private val prefs: SharedPreferences =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -61,8 +72,20 @@ class ThemeManager
         )
         val currentPrimaryDarkHex: StateFlow<String> = _currentPrimaryDarkHex.asStateFlow()
 
-        private val _currentFontType = MutableStateFlow(MiyaFontType.DEFAULT)
-        val currentFontType: StateFlow<MiyaFontType> = _currentFontType.asStateFlow()
+        /** 지금 적용하려는 글꼴. 서버 글꼴을 받는 사이 테마가 바뀌면 늦게 끝난 쪽을 버리는 데 쓴다. */
+        @Volatile
+        private var requestedFont: ThemeFont = readCachedFont()
+
+        /**
+         * 화면에 쓸 글꼴. 앱을 켜자마자 지난번 글꼴로 그리도록 캐시에서 시작한다.
+         * 서버 글꼴도 기기에 받아 둔 파일이 있으면 네트워크 없이 바로 쓴다.
+         */
+        private val _currentFontFamily = MutableStateFlow(localFamilyOf(requestedFont) ?: defaultFontFamily())
+        val currentFontFamily: StateFlow<FontFamily> = _currentFontFamily.asStateFlow()
+
+        /** [_currentFontFamily]가 [requestedFont]를 실제로 그리고 있는지. 받는 중이면 false다. */
+        @Volatile
+        private var fontReady: Boolean = localFamilyOf(requestedFont) != null
 
         private val _currentMainImageUrl = MutableStateFlow(prefs.getString(KEY_MAIN_IMAGE, null))
         val currentMainImageUrl: StateFlow<String?> = _currentMainImageUrl.asStateFlow()
@@ -79,9 +102,9 @@ class ThemeManager
                 .document(_appliedThemeId.value)
                 .addSnapshotListener { doc, error ->
                     if (error != null || doc == null || !doc.exists()) return@addSnapshotListener
-                    // 보이스팩은 외형이 없다. 관리자가 스킨 테마를 보이스팩으로 바꾸거나
-                    // 데이터가 어긋나면 홈이 빈 채로 남으므로 기본 테마로 되돌린다.
-                    if (themeKindOf(doc.getString("kind")) == ThemeKind.VOICE_PACK) {
+                    // 테마와 보이스팩을 나누기 전의 보이스팩 문서는 외형이 없다. 그런 문서가
+                    // 적용돼 있으면 홈이 빈 채로 남으므로 기본 테마로 되돌린다.
+                    if (doc.isLegacyVoicePack()) {
                         fallbackToDefaultTheme()
                         return@addSnapshotListener
                     }
@@ -94,7 +117,11 @@ class ThemeManager
                         StreamerTheme(
                             primaryLightHex = light,
                             primaryDarkHex = dark,
-                            fontType = doc.getString("fontType").toMiyaFontType(),
+                            font = themeFontOf(
+                                font = doc.getString("font"),
+                                fontUrl = doc.getString("fontUrl"),
+                                fontBoldUrl = doc.getString("fontBoldUrl"),
+                            ),
                             mainImageUrl = doc.getString("mainImage"),
                         ),
                     )
@@ -178,7 +205,7 @@ class ThemeManager
         fun updateTheme(theme: StreamerTheme) {
             _currentPrimaryLightHex.value = theme.primaryLightHex
             _currentPrimaryDarkHex.value = theme.primaryDarkHex
-            _currentFontType.value = theme.fontType
+            applyFont(theme.font)
             _currentMainImageUrl.value = theme.mainImageUrl
             saveThemeToCache(theme)
         }
@@ -187,18 +214,88 @@ class ThemeManager
             prefs.edit().apply {
                 putString(KEY_PRIMARY_LIGHT, theme.primaryLightHex)
                 putString(KEY_PRIMARY_DARK, theme.primaryDarkHex)
-                putString(KEY_FONT_TYPE, theme.fontType.name)
+                when (val font = theme.font) {
+                    is ThemeFont.Bundled -> {
+                        putString(KEY_FONT, font.font.key)
+                        remove(KEY_FONT_URL)
+                        remove(KEY_FONT_BOLD_URL)
+                    }
+                    is ThemeFont.Remote -> {
+                        putString(KEY_FONT, CUSTOM_FONT_KEY)
+                        putString(KEY_FONT_URL, font.regularUrl)
+                        putString(KEY_FONT_BOLD_URL, font.boldUrl)
+                    }
+                }
                 putString(KEY_MAIN_IMAGE, theme.mainImageUrl)
                 apply()
             }
         }
 
-        private fun String?.toMiyaFontType(): MiyaFontType =
-            try {
-                MiyaFontType.valueOf(this?.uppercase() ?: "DEFAULT")
-            } catch (e: Exception) {
-                MiyaFontType.DEFAULT
+        /**
+         * 글꼴을 바꾼다.
+         *
+         * 앱에 든 글꼴과 받아 둔 서버 글꼴은 바로 바뀐다. 아직 안 받은 서버 글꼴은
+         * 받는 동안 기본 글꼴로 그리고, 다 받으면 바꾼다. 받지 못하면 기본 글꼴로 남고
+         * 다음에 테마 문서가 다시 올 때(앱을 다시 열 때) 또 받으러 간다.
+         */
+        private fun applyFont(font: ThemeFont) {
+            // 같은 테마 문서가 다시 와도(다른 필드가 바뀌었거나 리스너가 다시 붙었거나)
+            // 글꼴을 새로 만들지 않는다. 만들 때마다 앱 전체가 다시 그려진다.
+            if (font == requestedFont && fontReady) return
+            requestedFont = font
+
+            val local = localFamilyOf(font)
+            if (local != null) {
+                _currentFontFamily.value = local
+                fontReady = true
+                fontStore.keepOnly(urlsOf(font))
+                return
             }
+
+            fontReady = false
+            _currentFontFamily.value = defaultFontFamily()
+            if (font !is ThemeFont.Remote) return
+            appScope.launch {
+                val regular = fontStore.fetch(font.regularUrl) ?: return@launch
+                // 굵은 글꼴을 못 받으면 보통 글꼴을 두껍게 그린다. 글꼴 전체를 포기할 일은 아니다.
+                val bold = font.boldUrl?.let { fontStore.fetch(it) }
+                if (requestedFont != font) return@launch
+                _currentFontFamily.value = familyOf(regular, bold)
+                fontReady = true
+                fontStore.keepOnly(urlsOf(font))
+            }
+        }
+
+        /** 네트워크 없이 만들 수 있는 글꼴. 서버 글꼴인데 기기에 파일이 없으면 null. */
+        private fun localFamilyOf(font: ThemeFont): FontFamily? = when (font) {
+            is ThemeFont.Bundled -> font.font.family()
+            is ThemeFont.Remote -> {
+                val regular = fontStore.cachedFile(font.regularUrl)
+                val bold = font.boldUrl?.let { fontStore.cachedFile(it) }
+                // 굵은 글꼴이 있어야 하는데 아직 없으면, 받으러 가도록 null로 둔다.
+                if (regular == null || (font.boldUrl != null && bold == null)) null else familyOf(regular, bold)
+            }
+        }
+
+        private fun familyOf(regular: File, bold: File?): FontFamily = FontFamily(
+            listOfNotNull(
+                Font(regular, FontWeight.Normal),
+                bold?.let { Font(it, FontWeight.Bold) },
+            ),
+        )
+
+        private fun urlsOf(font: ThemeFont): List<String> = when (font) {
+            is ThemeFont.Bundled -> emptyList()
+            is ThemeFont.Remote -> listOfNotNull(font.regularUrl, font.boldUrl)
+        }
+
+        private fun defaultFontFamily(): FontFamily = (ThemeFont.Default as ThemeFont.Bundled).font.family()
+
+        private fun readCachedFont(): ThemeFont = themeFontOf(
+            font = prefs.getString(KEY_FONT, null),
+            fontUrl = prefs.getString(KEY_FONT_URL, null),
+            fontBoldUrl = prefs.getString(KEY_FONT_BOLD_URL, null),
+        )
 
         companion object {
             /**
@@ -213,7 +310,9 @@ class ThemeManager
             private const val PREFS_NAME = "miya_theme_cache"
             private const val KEY_PRIMARY_LIGHT = "primaryLight"
             private const val KEY_PRIMARY_DARK = "primaryDark"
-            private const val KEY_FONT_TYPE = "fontType"
+            private const val KEY_FONT = "font"
+            private const val KEY_FONT_URL = "fontUrl"
+            private const val KEY_FONT_BOLD_URL = "fontBoldUrl"
             private const val KEY_MAIN_IMAGE = "mainImage"
             private const val KEY_APPLIED_THEME = "appliedThemeId"
         }
