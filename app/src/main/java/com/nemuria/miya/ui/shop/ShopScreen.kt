@@ -224,12 +224,27 @@ fun ShopThemeCard(
             .clickable { onClick() }
     ) {
         if (theme.imageUrl != null) {
+            // 표지를 받아 오는 데 시간이 걸린다. 그동안 빈 회색 칸만 두면 고장처럼
+            // 보이므로, 카드마다 다 받을 때까지 가운데에 로딩을 돌린다.
+            var isImageLoading by remember(theme.imageUrl) { mutableStateOf(true) }
             AsyncImage(
                 model = theme.imageUrl,
                 contentDescription = theme.name,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Crop,
+                onLoading = { isImageLoading = true },
+                onSuccess = { isImageLoading = false },
+                onError = { isImageLoading = false },
             )
+            if (isImageLoading) {
+                CircularProgressIndicator(
+                    color = colors.primary,
+                    strokeWidth = 3.dp,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(28.dp),
+                )
+            }
         } else {
             // 표지가 없을 수 있다. 빈 칸으로 두면 그리드가 깨져 보이므로
             // 그 테마의 강조색으로 카드를 직접 그린다.
