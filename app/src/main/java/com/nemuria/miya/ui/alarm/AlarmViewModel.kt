@@ -1,8 +1,11 @@
 package com.nemuria.miya.ui.alarm
 
+import android.content.Context
 import android.media.MediaPlayer
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nemuria.miya.data.repository.FirebaseSession
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VideoAsset
@@ -18,6 +21,8 @@ import com.nemuria.miya.util.AlarmScheduler
 import com.nemuria.miya.util.BroadcastAlarmScheduler
 import com.nemuria.miya.util.DateTimeProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -57,6 +62,8 @@ class AlarmViewModel @Inject constructor(
     private val scheduleRepository: ScheduleRepository,
     private val broadcastAlarmScheduler: BroadcastAlarmScheduler,
     private val dateTimeProvider: DateTimeProvider,
+    private val session: FirebaseSession,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     val broadcastAlarmEnabled: StateFlow<Boolean> = broadcastSettingsRepository.getSettings()
@@ -237,19 +244,27 @@ class AlarmViewModel @Inject constructor(
         _currentlyPlayingId.value = assetId
         _isBuffering.value = true
         _isPlaying.value = false
-        try {
-            mediaPlayer?.apply {
-                reset()
-                setDataSource(audioUrl)
-                prepareAsync()
+        // 토큰 없는 Storage URL이라 세션 토큰을 헤더로 붙여야 열린다([FirebaseSession.storageHeaders]).
+        playJob = viewModelScope.launch {
+            val headers = session.storageHeaders()
+            try {
+                mediaPlayer?.apply {
+                    reset()
+                    setDataSource(context, Uri.parse(audioUrl), headers)
+                    prepareAsync()
+                }
+            } catch (e: Exception) {
+                _currentlyPlayingId.value = null
+                _isBuffering.value = false
             }
-        } catch (e: Exception) {
-            _currentlyPlayingId.value = null
-            _isBuffering.value = false
         }
     }
 
+    private var playJob: Job? = null
+
     fun stopVoice() {
+        // 토큰을 받는 사이에 멈추거나 다른 목소리를 누르면 그 재생은 버린다.
+        playJob?.cancel()
         if (mediaPlayer?.isPlaying == true) {
             mediaPlayer?.pause()
         }

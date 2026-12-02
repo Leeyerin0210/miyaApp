@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,6 +36,24 @@ class FirebaseSession @Inject constructor(
             auth.addAuthStateListener(listener)
             awaitClose { auth.removeAuthStateListener(listener) }
         }.first { it }
+    }
+
+    /**
+     * Storage 파일을 HTTP로 직접 열 때 붙일 헤더.
+     *
+     * 관리자 웹은 다운로드 토큰 없는 URL을 저장한다(토큰이 박힌 URL은 보안 규칙을
+     * 우회해서다). 그래서 URL만 넘기면 Storage가 403으로 거절한다. 이미지는 Coil의
+     * [com.nemuria.miya.util.FirebaseStorageAuthInterceptor]가, 다운로드는
+     * Storage SDK가 토큰을 붙이지만, MediaPlayer로 바로 여는 미리듣기는 둘 다
+     * 타지 않는다 — 그래서 미리듣기만 소리가 나지 않았다(2026-12-02).
+     *
+     * 세션이 없으면 빈 맵을 돌려준다. 규칙이 거부할 테고, 그게 맞다.
+     */
+    suspend fun storageHeaders(): Map<String, String> {
+        val token = runCatching {
+            auth.currentUser?.getIdToken(false)?.await()?.token
+        }.getOrNull() ?: return emptyMap()
+        return mapOf("Authorization" to "Firebase $token")
     }
 
     /** 세션이 생긴 뒤에야 [open]이 만드는 흐름을 연다. */

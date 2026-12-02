@@ -1,14 +1,18 @@
 package com.nemuria.miya.ui.shop
 
+import android.content.Context
 import android.media.MediaPlayer
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nemuria.miya.data.repository.FirebaseSession
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.domain.repository.ThemeRepository
 import com.nemuria.miya.domain.repository.VoiceRepository
 import com.nemuria.miya.ui.theme.ThemeManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +44,8 @@ class ShopViewModel @Inject constructor(
     private val themeRepository: ThemeRepository,
     private val voiceRepository: VoiceRepository,
     private val themeManager: ThemeManager,
+    private val session: FirebaseSession,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(GalleryUiState())
@@ -47,6 +53,7 @@ class ShopViewModel @Inject constructor(
 
     private var mediaPlayer: MediaPlayer? = null
     private var voiceJob: Job? = null
+    private var playJob: Job? = null
 
     init {
         mediaPlayer = MediaPlayer().apply {
@@ -147,14 +154,24 @@ class ShopViewModel @Inject constructor(
         stopVoice()
         if (audioUrl.isBlank()) return
         _uiState.update { it.copy(currentlyPlayingAssetId = assetId, isBuffering = true, isPlaying = false) }
-        try {
-            mediaPlayer?.apply { reset(); setDataSource(audioUrl); prepareAsync() }
-        } catch (e: Exception) {
-            _uiState.update { it.copy(currentlyPlayingAssetId = null, isBuffering = false, isPlaying = false) }
+        // 토큰 없는 Storage URL이라 세션 토큰을 헤더로 붙여야 열린다([FirebaseSession.storageHeaders]).
+        playJob = viewModelScope.launch {
+            val headers = session.storageHeaders()
+            try {
+                mediaPlayer?.apply {
+                    reset()
+                    setDataSource(context, Uri.parse(audioUrl), headers)
+                    prepareAsync()
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(currentlyPlayingAssetId = null, isBuffering = false, isPlaying = false) }
+            }
         }
     }
 
     fun stopVoice() {
+        // 토큰을 받는 사이에 멈추거나 다른 목소리를 누르면 그 재생은 버린다.
+        playJob?.cancel()
         if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
         mediaPlayer?.reset()
         _uiState.update { it.copy(currentlyPlayingAssetId = null, isPlaying = false, isBuffering = false) }
