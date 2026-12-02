@@ -714,6 +714,8 @@ private fun AlarmMemoSection(
             value = memo,
             onValueChange = { if (it.length <= ALARM_MEMO_MAX_LENGTH) onMemoChange(it) },
             maxLines = 2,
+            // 예시 문장은 미야가 한 말처럼 보여서, 어디에 쓰이는지만 알린다.
+            placeholder = { Text(text = "알람이 울릴 때 화면에 띄울 말", color = colors.ink.copy(alpha = 0.4f)) },
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = Color.Transparent,
                 unfocusedContainerColor = Color.Transparent,
