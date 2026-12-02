@@ -705,12 +705,6 @@ private fun AlarmMemoSection(
             value = memo,
             onValueChange = { if (it.length <= ALARM_MEMO_MAX_LENGTH) onMemoChange(it) },
             maxLines = 2,
-            placeholder = {
-                Text(
-                    text = "오늘도 잘할 수 있어, 화이팅! - Miya",
-                    color = colors.ink.copy(alpha = 0.4f),
-                )
-            },
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = Color.Transparent,
                 unfocusedContainerColor = Color.Transparent,
@@ -751,6 +745,9 @@ private fun AlarmScheduleSection(
                 )
             }
         }
+
+        // 제목과 요일 칩이 붙어 보이지 않게 띄운다.
+        Spacer(modifier = Modifier.height(12.dp))
 
         if (date != null) {
             Text(
@@ -841,17 +838,16 @@ private fun AlarmVoiceSection(
             }
         }
 
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // 회색 판과 썸네일 없이 이름만 두고, 오른쪽에 미리듣기를 둔다.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceMuted)
                 .clickable { onOpenSelection() }
-                .padding(10.dp),
+                .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            VoiceThumbnail(imageUrl = selectedTheme?.imageUrl, size = 48.dp)
-            Spacer(modifier = Modifier.size(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = selectedVoice?.name ?: "기본 목소리",
@@ -910,7 +906,8 @@ private fun VoicePlayButton(
         modifier = Modifier
             .size(36.dp)
             .clip(RoundedCornerShape(50))
-            .background(colors.surface)
+            // 흰 카드 위에서도 버튼으로 보이게 강조색을 옅게 깐다.
+            .background(colors.primary.copy(alpha = 0.12f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
