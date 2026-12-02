@@ -18,6 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -31,6 +37,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
@@ -40,7 +48,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -57,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -989,6 +1001,21 @@ fun VoiceSelectionPage(
     val colors = MiyaTheme.colors
     var previewVoiceId by remember { mutableStateOf(selectedVoiceId) }
     val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    // 처음에는 지금 고른 목소리가 든 팩을 펼쳐 둔다. 한 번에 하나만 펼친다 — 갤러리와 같다.
+    var expandedPackId by remember {
+        mutableStateOf(packVoicesMap.entries.firstOrNull { (_, v) -> v.any { it.id == selectedVoiceId } }?.key?.id)
+    }
+    val packs = packVoicesMap.entries.toList()
+    // 검색어가 이름에 들어간 목소리를 가진 팩. 검색 중에는 이 팩들이 모두 펼쳐진다.
+    val matchedPackIds = remember(query, packVoicesMap) { packIdsMatching(packVoicesMap, query) }
+    val listState = rememberLazyListState()
+
+    // 검색어에 걸린 첫 팩으로 옮겨 간다. 0번 줄은 기본 목소리라 1을 더한다.
+    LaunchedEffect(matchedPackIds) {
+        val first = packs.indexOfFirst { it.key.id in matchedPackIds }
+        if (first >= 0) listState.animateScrollToItem(first + 1)
+    }
 
     val previewName = remember(previewVoiceId, packVoicesMap) {
         if (previewVoiceId == "default_voice") {
@@ -1038,7 +1065,27 @@ fun VoiceSelectionPage(
             Spacer(modifier = Modifier.size(48.dp))
             }
 
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                placeholder = { Text("목소리 이름으로 검색...", color = colors.primary.copy(alpha = 0.5f)) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = colors.primary) },
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.primary,
+                    unfocusedBorderColor = colors.primary.copy(alpha = 0.3f),
+                    focusedTextColor = colors.ink,
+                    unfocusedTextColor = colors.ink,
+                    cursorColor = colors.primary,
+                ),
+            )
+
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1054,24 +1101,34 @@ fun VoiceSelectionPage(
                         onPlayClick = null,
                     )
                 }
-                packVoicesMap.forEach { (pack, voices) ->
+                items(packs, key = { it.key.id }) { (pack, voices) ->
+                    val searching = query.isNotBlank()
+                    VoicePackSection(
+                        pack = pack,
+                        voices = voices,
+                        expanded = if (searching) pack.id in matchedPackIds else expandedPackId == pack.id,
+                        query = query,
+                        selectedVoiceId = previewVoiceId,
+                        playingVoiceId = playingVoiceId,
+                        isBuffering = isBuffering,
+                        isPlaying = isPlaying,
+                        onToggle = {
+                            // 검색 중에 접으면 검색을 끝낸 것으로 보고 그 팩만 남긴다.
+                            if (searching) query = ""
+                            expandedPackId = if (expandedPackId == pack.id && !searching) null else pack.id
+                        },
+                        onSelect = { previewVoiceId = it.id },
+                        onPlay = { onPlayToggle(it.id, it.audioUrl) },
+                    )
+                }
+                if (query.isNotBlank() && matchedPackIds.isEmpty()) {
                     item {
                         Text(
-                            text = pack.name,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.primary,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-                        )
-                    }
-                    items(voices) { voice ->
-                        VoiceRow(
-                                name = voice.name,
-                            subtitle = pack.name,
-                            selected = previewVoiceId == voice.id,
-                            isBuffering = isBuffering && playingVoiceId == voice.id,
-                            isPlaying = isPlaying && playingVoiceId == voice.id,
-                            onClick = { previewVoiceId = voice.id },
-                            onPlayClick = { onPlayToggle(voice.id, voice.audioUrl) },
+                            text = "\"${query.trim()}\"와 맞는 목소리가 없어요",
+                            color = colors.inkMuted,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
                         )
                     }
                 }
@@ -1096,15 +1153,102 @@ fun VoiceSelectionPage(
         }
     }
 
+/** 이름에 [query]가 들어간 목소리를 가진 팩의 id. 검색어가 비면 없다. */
+internal fun packIdsMatching(packVoicesMap: Map<VoicePack, List<VoiceAsset>>, query: String): Set<String> {
+    val needle = query.trim()
+    if (needle.isEmpty()) return emptySet()
+    return packVoicesMap.filter { (_, voices) -> voices.any { it.name.contains(needle, ignoreCase = true) } }
+        .keys.map { it.id }.toSet()
+}
+
+/**
+ * 보이스팩 한 묶음. 접혀 있으면 이름과 목소리 개수만, 펼치면 목소리 목록이 보인다.
+ * 검색 중이면 이름이 걸린 목소리를 강조색으로 칠한다.
+ */
+@Composable
+private fun VoicePackSection(
+    pack: VoicePack,
+    voices: List<VoiceAsset>,
+    expanded: Boolean,
+    query: String,
+    selectedVoiceId: String,
+    playingVoiceId: String?,
+    isBuffering: Boolean,
+    isPlaying: Boolean,
+    onToggle: () -> Unit,
+    onSelect: (VoiceAsset) -> Unit,
+    onPlay: (VoiceAsset) -> Unit,
+) {
+    val colors = MiyaTheme.colors
+    val arrowRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "voicePackArrow")
+    val hasSelected = voices.any { it.id == selectedVoiceId }
+
+    SoftCard(contentPadding = 0.dp, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = pack.name, color = colors.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(
+                    // 접혀 있어도 이 팩의 목소리를 골라 둔 것은 알 수 있게 한다.
+                    text = if (hasSelected) "목소리 ${voices.size}개 · 선택됨" else "목소리 ${voices.size}개",
+                    color = if (hasSelected) colors.primary else colors.inkMuted,
+                    fontSize = 12.sp,
+                )
+            }
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = if (expanded) "접기" else "펼치기",
+                tint = colors.inkMuted,
+                modifier = Modifier.size(24.dp).rotate(arrowRotation),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                HorizontalDivider(
+                    color = colors.ink.copy(alpha = 0.06f),
+                    modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 4.dp),
+                )
+                voices.forEach { voice ->
+                    val matched = query.isNotBlank() && voice.name.contains(query.trim(), ignoreCase = true)
+                    VoiceRow(
+                        name = voice.name,
+                        subtitle = null,
+                        selected = selectedVoiceId == voice.id,
+                        highlighted = matched,
+                        isBuffering = isBuffering && playingVoiceId == voice.id,
+                        isPlaying = isPlaying && playingVoiceId == voice.id,
+                        onClick = { onSelect(voice) },
+                        onPlayClick = { onPlay(voice) },
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun VoiceRow(
     name: String,
-    subtitle: String,
+    subtitle: String?,
     selected: Boolean,
     isBuffering: Boolean,
     isPlaying: Boolean,
     onClick: () -> Unit,
     onPlayClick: (() -> Unit)?,
+    highlighted: Boolean = false,
 ) {
     val colors = MiyaTheme.colors
     Row(
@@ -1117,8 +1261,13 @@ private fun VoiceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = name, color = colors.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text(text = subtitle, color = colors.inkMuted, fontSize = 12.sp)
+            Text(
+                text = name,
+                color = if (highlighted) colors.primary else colors.ink,
+                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
+                fontSize = 14.sp,
+            )
+            if (subtitle != null) Text(text = subtitle, color = colors.inkMuted, fontSize = 12.sp)
         }
         if (onPlayClick != null) {
             VoicePlayButton(
