@@ -9,7 +9,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 /** 설정 안의 화면들. 하나의 탭 안에서만 오가므로 앱 전역 라우트로 올리지 않는다. */
 enum class SettingsRoute {
     Main,
-    Account,
     Alarm,
     Broadcast,
     Dnd,
@@ -19,13 +18,13 @@ enum class SettingsRoute {
     Info,
     License,
     Contact,
-    Analytics,
+    Privacy,
 }
 
 /**
  * 설정 탭 전체.
  *
- * [MainActivity]의 화면 분기에 열두 개를 더하는 대신, 설정은 자기 안에서 스택을
+ * [MainActivity]의 화면 분기에 열한 개를 더하는 대신, 설정은 자기 안에서 스택을
  * 들고 뒤로가기를 처리한다. 바깥에서 보면 화면 하나다.
  *
  * 뷰모델은 여기서 한 번 만들어 하위 화면에 내려준다. 화면마다 `hiltViewModel()`을
@@ -33,10 +32,8 @@ enum class SettingsRoute {
  */
 @Composable
 fun SettingsHost(
-    onSignedOut: () -> Unit,
     onNavigateToThemes: () -> Unit,
     settingsViewModel: SettingsViewModel = hiltViewModel(),
-    accountViewModel: AccountViewModel = hiltViewModel(),
 ) {
     val stack = remember { mutableStateListOf(SettingsRoute.Main) }
     fun push(route: SettingsRoute) { stack.add(route) }
@@ -46,12 +43,6 @@ fun SettingsHost(
 
     when (stack.last()) {
         SettingsRoute.Main -> SettingsScreen(onOpen = { push(it) })
-
-        SettingsRoute.Account -> AccountSettingsScreen(
-            viewModel = accountViewModel,
-            onBack = { pop() },
-            onSignedOut = onSignedOut,
-        )
 
         SettingsRoute.Alarm -> AlarmSettingsScreen(
             viewModel = settingsViewModel,
@@ -83,7 +74,6 @@ fun SettingsHost(
         )
 
         SettingsRoute.Info -> InfoSettingsScreen(
-            viewModel = settingsViewModel,
             onBack = { pop() },
             onOpen = { push(it) },
         )
@@ -92,9 +82,6 @@ fun SettingsHost(
 
         SettingsRoute.Contact -> ContactScreen(onBack = { pop() })
 
-        SettingsRoute.Analytics -> AnalyticsConsentScreen(
-            viewModel = settingsViewModel,
-            onBack = { pop() },
-        )
+        SettingsRoute.Privacy -> PrivacyInfoScreen(onBack = { pop() })
     }
 }

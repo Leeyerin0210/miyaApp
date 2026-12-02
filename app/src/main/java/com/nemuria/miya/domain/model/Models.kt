@@ -61,17 +61,12 @@ data class StreamerTheme(
 // 테마 & 보이스 도메인 모델
 // =================================================================
 
-enum class ThemeUnlockMethod {
-    FREE, // 갤러리에서 무료 "받기"
-    CODE, // 코드 입력으로만 개방 (미개방 시 서버가 문서째 가린다)
-}
-
 /**
  * 테마의 종류.
  *
  * 테마는 원래 두 역할을 겸했다 — 앱 외형을 바꾸는 스킨이자, 목소리를 묶는 단위.
  * [VOICE_PACK]은 후자만 필요한 경우다. 이벤트 대사 묶음처럼 비주얼을 준비할
- * 이유가 없을 때 쓰며, 개방만 되고 앱 외형에는 적용할 수 없다.
+ * 이유가 없을 때 쓰며, 목소리만 쓰고 앱 외형에는 적용할 수 없다.
  */
 enum class ThemeKind {
     SKIN,
@@ -80,7 +75,8 @@ enum class ThemeKind {
 
 /**
  * 미야의 비주얼 테마.
- * [isUnlocked] 는 현재 유저의 개방 여부(기본 테마는 항상 true).
+ *
+ * 올라온 테마는 모두에게 열려 있으므로 유저별 개방 상태가 없다.
  */
 data class Theme(
     val id: String,
@@ -88,8 +84,6 @@ data class Theme(
     val imageUrl: String? = null,
     val primaryHex: String = "#C5A059",
     val isDefault: Boolean = false,
-    val unlockMethod: ThemeUnlockMethod = ThemeUnlockMethod.FREE,
-    val isUnlocked: Boolean = false,
     val kind: ThemeKind = ThemeKind.SKIN,
 ) {
     /** 보이스팩은 앱 외형을 바꾸지 않으므로 "적용"이 없다. */
@@ -97,7 +91,7 @@ data class Theme(
 }
 
 /**
- * 테마에 소속된 목소리. 소속 테마가 개방되면 알람에 사용 가능.
+ * 테마에 소속된 목소리. 알람 소리로 고를 수 있다.
  * [isDownloaded] 는 기기 내부에 암호화 파일이 있는지 여부.
  */
 data class VoiceAsset(

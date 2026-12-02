@@ -33,12 +33,6 @@ data class GalleryUiState(
     val isBuffering: Boolean = false,
     // 첫 프레임용 임시값. 곧 themeManager.appliedThemeId가 실제 값으로 덮는다.
     val appliedThemeId: String = ThemeManager.SEED_THEME_ID,
-    val unlockError: String? = null,
-    val showCodeDialog: Boolean = false,
-    val codeInput: String = "",
-    val codeError: String? = null,
-    val codeRedeeming: Boolean = false,
-    val codeSuccessThemeName: String? = null,
 )
 
 @HiltViewModel
@@ -74,7 +68,7 @@ class ShopViewModel @Inject constructor(
             // getAllVoices()는 앱 스코프 shareIn이라 알람 화면이 이미 떠 있으면
             // 리스너가 늘지 않는다. 새 저장소 메서드도 새 질의도 필요 없다.
             combine(
-                themeRepository.getVisibleThemesWithState(),
+                themeRepository.getVisibleThemes(),
                 voiceRepository.getAllVoices(),
             ) { themes, voices -> themes to voices }
                 .collectLatest { (themes, voices) ->
@@ -123,25 +117,14 @@ class ShopViewModel @Inject constructor(
         stopVoice()
         if (theme == null) {
             voiceJob?.cancel()
-            _uiState.update { it.copy(selectedTheme = null, themeVoices = emptyList(), unlockError = null) }
+            _uiState.update { it.copy(selectedTheme = null, themeVoices = emptyList()) }
             return
         }
-        _uiState.update { it.copy(selectedTheme = theme, unlockError = null) }
+        _uiState.update { it.copy(selectedTheme = theme) }
         voiceJob?.cancel()
         voiceJob = viewModelScope.launch {
             themeRepository.getThemeVoices(theme.id).collectLatest { voices ->
                 _uiState.update { it.copy(themeVoices = voices) }
-            }
-        }
-    }
-
-    fun unlockTheme(themeId: String) {
-        _uiState.update { it.copy(unlockError = null) }
-        viewModelScope.launch {
-            themeRepository.unlockTheme(themeId).onFailure { e ->
-                _uiState.update {
-                    it.copy(unlockError = e.message ?: "테마를 받지 못했습니다. 잠시 후 다시 시도해 주세요.")
-                }
             }
         }
     }
@@ -175,24 +158,6 @@ class ShopViewModel @Inject constructor(
         if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
         mediaPlayer?.reset()
         _uiState.update { it.copy(currentlyPlayingAssetId = null, isPlaying = false, isBuffering = false) }
-    }
-
-    fun openCodeDialog() { _uiState.update { it.copy(showCodeDialog = true, codeInput = "", codeError = null, codeSuccessThemeName = null, codeRedeeming = false) } }
-    fun closeCodeDialog() { _uiState.update { it.copy(showCodeDialog = false) } }
-    fun onCodeInputChange(v: String) { _uiState.update { it.copy(codeInput = v, codeError = null) } }
-
-    fun submitCode() {
-        val code = _uiState.value.codeInput.trim()
-        if (code.isBlank()) { _uiState.update { it.copy(codeError = "코드를 입력해 주세요.") }; return }
-        _uiState.update { it.copy(codeRedeeming = true, codeError = null) }
-        viewModelScope.launch {
-            val result = themeRepository.redeemCode(code)
-            result.onSuccess { theme ->
-                _uiState.update { it.copy(codeRedeeming = false, codeSuccessThemeName = theme.name) }
-            }.onFailure { e ->
-                _uiState.update { it.copy(codeRedeeming = false, codeError = e.message ?: "개방에 실패했습니다.") }
-            }
-        }
     }
 
     override fun onCleared() {

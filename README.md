@@ -10,7 +10,6 @@
 |---|---|---|
 | `app/` | 안드로이드 앱 | Kotlin, Jetpack Compose, Hilt, Room, Coil |
 | `admin/` | 미야가 콘텐츠를 올리는 관리자 웹 | React 19 + Vite + TypeScript (Hosting 사이트 `miya-admin`) |
-| `functions/` | Cloud Functions — `redeemCode`, `deleteAccount` | TypeScript (Firebase Functions v2, onCall) |
 | `tests/` | Firestore·Storage **보안 규칙** 테스트 | node:test + Firebase 에뮬레이터 |
 | `scripts/` | 시드·토큰 폐기 등 운영 스크립트 | Node (서비스 계정 필요) |
 | `docs/` | 설계·QA·출시 문서 | — |
@@ -19,8 +18,8 @@
 
 ## 무엇을 하는 앱인가
 
-- **목소리 알람** — 미야가 녹음한 목소리로 울립니다. 코인이 아니라 **테마별로 개방**되며,
-  받은 파일은 기기에서 AES-256/GCM으로 암호화해 보관하고 재생은 메모리에서만 합니다.
+- **목소리 알람** — 미야가 녹음한 목소리로 울립니다. 코인도 개방 단계도 없이 **올라오는
+  즉시 모두가** 쓸 수 있고, 받은 파일은 기기에서 AES-256/GCM으로 암호화해 보관하고 재생은 메모리에서만 합니다.
   TTS는 쓰지 않습니다.
 - **영상 알람** — 최대 30초·20MB 영상이 전체화면으로 재생됩니다. 미야가 어드민에서 찍어 둔
   **초점**을 기준으로 잘라 채우므로 기기 비율이 달라도 얼굴이 가운데에 옵니다.
@@ -30,20 +29,20 @@
 - **알람의 기본기** — 요일 반복 재예약, 재부팅 복구, 스누즈(재부팅을 넘겨서도 살아남음),
   자동 종료, 재생 실패 시 시스템 알람음 폴백.
 - **홈 · 편성표 · 공지 · D-Day** — 함께한 날 수, 다음 방송, 기념일 카운터, 공지.
-- **테마** — 무료 개방과 코드 개방이 있습니다. 코드로 여는 숨김 테마는 **서버가 문서째
-  가립니다**(클라이언트 필터가 아닙니다).
+- **테마** — 앱 외형(이미지·강조색·폰트)을 바꾸는 스킨과 목소리만 묶은 보이스팩이 있습니다.
+  받기 단계 없이 모두에게 열려 있고, 미야가 작업 중으로 둔 테마만 갤러리에서 빠집니다.
 
 ---
 
 ## 화면
 
-`MainActivity` 하나가 상태 문자열로 전환합니다 — `login` · `email_auth` · `home` ·
+`MainActivity` 하나가 상태 문자열로 전환합니다 — `home` ·
 `alarm` · `gallery`(탭 라벨 "테마") · `schedule` · `notice` · `profile`(설정).
 
 알람이 울릴 때 뜨는 화면만 별도 액티비티입니다(`ui/alarm/AlarmActivity.kt`). 잠금화면
 위에 떠야 하고 `singleInstance`로 동작해야 해서 본체와 분리돼 있습니다.
 
-설정은 `SettingsHost`가 스택으로 관리합니다 — 계정 / 알람 / 방송 알림 / 방해금지 /
+설정은 `SettingsHost`가 스택으로 관리합니다 — 알람 / 방송 알림 / 방해금지 /
 권한 / 저장 공간 / 화면 / 정보 / 라이선스.
 
 ---
@@ -104,7 +103,7 @@ com.nemuria.miya
 | `fontType` | `GOTHIC` \| `DEFAULT` |
 | `mainImage` | 홈 히어로 이미지 URL |
 | `kind` | `SKIN`(외형) \| `VOICE_PACK`(목소리만) |
-| `unlockMethod` | `free` \| `code` |
+| `draft` | `true`면 앱 갤러리에서 빠진다. **앱이 거르는 표시이고 서버는 가리지 않는다** |
 | `isDefault` | 기본 테마 표시. 문서 ID를 코드에 박지 않기 위한 장치 |
 
 ---
@@ -119,9 +118,9 @@ com.nemuria.miya
 | `schedules` | `date`(`YYYY-MM-DD`), `startTime`(`HH:mm`), `title`, `description`, `category` | 앱 읽기 / 어드민 쓰기 |
 | `notices` | `title`, `body`, `mainImage`, `pinned` | 앱 읽기 / 어드민 쓰기 |
 | `ddays` | `title`, `date`, `emoji`, `mainImage`, `repeatsYearly`, `baseYear`, `order` | 앱 읽기 / 어드민 쓰기 |
-| `codes` | 개방 코드. 문서 ID가 곧 코드이며 `active`, `themeId`를 갖는다 | 어드민 쓰기 / **앱은 읽을 수 없다** — `redeemCode` 함수만 확인 |
-| `users/{uid}` | `appliedThemeId` | 앱 |
-| `users/{uid}/unlocks/{themeId}` | 개방 기록(`via`, `unlockedAt`). 문서의 **존재 자체**가 개방을 뜻한다 — 배열 필드로는 규칙에서 판정할 수 없어 서브컬렉션을 쓴다 | 무료는 앱이 생성(규칙이 `free`만 허용) / 코드는 `redeemCode` 함수가 생성 |
+
+**앱이 쓰는 컬렉션은 없습니다.** 유저별 문서(`users`)가 없고, 적용 중인 테마도 기기에만
+저장합니다.
 
 날짜·시각은 `Timestamp`가 아니라 **문자열**입니다(`date`, `startTime`). 어드민에서
 사람이 그대로 읽고 고칠 수 있어야 해서입니다.
@@ -134,13 +133,14 @@ com.nemuria.miya
 권한이라 URL 한 줄이 새면 보안 규칙이 통째로 우회됩니다.
 
 - 어드민은 업로드 후 토큰 없는 URL을 저장합니다(`admin/src/storageUrl.ts`).
-- 앱은 요청에 **로그인 토큰**을 실어 보냅니다 — 목소리·영상은 Storage SDK가, 이미지는
+- 앱은 요청에 **익명 세션 토큰**을 실어 보냅니다 — 목소리·영상은 Storage SDK가, 이미지는
   Coil의 `FirebaseStorageAuthInterceptor`가 붙입니다. 그래야 `storage.rules`가
-  `request.auth`와 개방 여부를 보고 판정합니다.
+  `request.auth`를 보고 판정합니다.
 - 받은 미디어는 **AES-256/GCM으로 암호화**해 앱 내부에만 둡니다. 키는 Android
   Keystore에 있고, 복호화 결과는 ByteArray로만 다뤄 **평문 파일을 디스크에 만들지
   않습니다**.
-- 숨김 테마는 규칙이 **문서째** 가립니다.
+- 판정은 "세션이 있는가" 하나입니다. 유저마다 다른 테마를 내보내지 않으므로 규칙이 다른
+  문서를 짚지 않습니다.
 
 규칙은 `firestore.rules` / `storage.rules`에 있고, `tests/`의 케이스가 에뮬레이터로
 검증합니다 — 기본 `npm test`가 41개, 관리자 접근 경로 6개는 파일을 지정해 따로 돌립니다.
@@ -177,15 +177,11 @@ cd admin && npm run dev                 # 개발 서버
 cd admin && npm test                    # vitest
 cd admin && npm run lint && npm run build
 
-# Cloud Functions
-cd functions && npm test                # 빌드 + node:test
-
 # 보안 규칙 (에뮬레이터를 띄워 순차 실행)
 cd tests && npm test
 
 # 배포
 firebase deploy --only firestore:rules,storage
-firebase deploy --only functions:redeemCode,functions:deleteAccount
 cd admin && npm run build && firebase deploy --only hosting
 ```
 
@@ -193,13 +189,12 @@ cd admin && npm run build && firebase deploy --only hosting
 
 | 대상 | 방법 | 현재 |
 |---|---|---|
-| 앱 판정 로직 | `:app:testDebugUnitTest` | 23개 파일 · **143개 통과** |
+| 앱 판정 로직 | `:app:testDebugUnitTest` | 22개 파일 · **131개 통과** |
 | 앱 정적 검사 | `:app:lintRelease` | **오류 0** |
 | DB 이관 | `:app:connectedDebugAndroidTest` | 기기에서 통과 |
 | 관리자 웹 | `vitest` | **114개 통과** |
-| Cloud Functions | `node --test` | 통과 |
-| 보안 규칙 | `cd tests && npm test` (에뮬레이터) | **41개** (Firestore 25 + Storage 16) |
-| 관리자 웹 접근 경로 | `tests/admin-access.test.mjs` | 6개 — 기본 `npm test`에 들어 있지 않아 따로 돌린다 |
+| 보안 규칙 | `cd tests && npm test` (에뮬레이터) | **34개** (Firestore 21 + Storage 13) |
+| 관리자 웹 접근 경로 | `tests/admin-access.test.mjs` | 4개 — 기본 `npm test`에 들어 있지 않아 따로 돌린다 |
 | 실기기 동작 | 손으로 | `docs/DEVICE-QA.md`의 T1~T18 |
 
 알람은 AlarmManager·포그라운드 서비스·재부팅이 얽혀 있어 **유닛 테스트로는 잡히지

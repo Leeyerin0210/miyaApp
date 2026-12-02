@@ -1,9 +1,7 @@
 package com.nemuria.miya.ui.settings
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.analytics.FirebaseAnalytics
 import com.nemuria.miya.domain.model.AppSettings
 import com.nemuria.miya.domain.model.BroadcastAlarmSettings
 import com.nemuria.miya.domain.model.DndWindow
@@ -16,7 +14,6 @@ import com.nemuria.miya.domain.repository.VoiceRepository
 import com.nemuria.miya.ui.theme.ThemeManager
 import com.nemuria.miya.util.BroadcastAlarmScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +32,6 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val appSettingsRepository: AppSettingsRepository,
     private val broadcastSettingsRepository: BroadcastSettingsRepository,
     private val voiceRepository: VoiceRepository,
@@ -49,7 +45,7 @@ class SettingsViewModel @Inject constructor(
     /** 화면 설정에서 지금 적용 중인 테마를 보여주기 위한 값. */
     val appliedTheme: StateFlow<Theme?> = combine(
         themeManager.appliedThemeId,
-        themeRepository.getVisibleThemesWithState(),
+        themeRepository.getVisibleThemes(),
     ) { appliedId, themes -> themes.find { it.id == appliedId } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -103,14 +99,6 @@ class SettingsViewModel @Inject constructor(
     // ---- 화면 ----
 
     fun setDarkMode(enabled: Boolean) = update { it.copy(darkMode = enabled) }
-
-    // ---- 수집 동의 ----
-
-    fun setAnalyticsEnabled(enabled: Boolean) {
-        // 저장만 하고 끝내면 다음 실행까지 수집이 계속된다. 즉시 SDK에도 반영한다.
-        FirebaseAnalytics.getInstance(context).setAnalyticsCollectionEnabled(enabled)
-        update { it.copy(analyticsEnabled = enabled) }
-    }
 
     // ---- 방송 알림 ----
 

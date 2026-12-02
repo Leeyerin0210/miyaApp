@@ -83,7 +83,7 @@ interface SettingsDao {
         DndWindowEntity::class,
         AppSettingsEntity::class,
     ],
-    version = 13,
+    version = 14,
     // 스키마를 app/schemas에 남긴다. 버전을 올릴 때 이 파일과 대조해 마이그레이션을
     // 쓰고, 기기 테스트로 실제 이관을 확인한다.
     exportSchema = true,
@@ -123,6 +123,41 @@ abstract class MiyaDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_12_13)
+        /**
+         * 13 → 14: 수집 동의 값(`analyticsEnabled`)을 설정에서 뺀다.
+         *
+         * Analytics 자체를 의존성에서 걷어냈으므로 저장할 값이 없어졌다
+         * (app/build.gradle.kts 주석 참고). 열을 남겨 두면 "끌 수 있는 수집이
+         * 있다"는 오해가 스키마에 남는다.
+         *
+         * `DROP COLUMN`을 쓰지 않는다. SQLite 3.35+에서만 되는데 minSdk 26
+         * 기기에는 없다. Room이 권하는 대로 새 테이블을 만들어 옮겨 담는다.
+         * `DEFAULT`를 붙이지 않는 것도 의도다 — Room이 내보낸 생성문에 없어서,
+         * 넣으면 스키마 대조에서 갈라질 수 있다.
+         */
+        private val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `app_settings_new` (" +
+                        "`id` INTEGER NOT NULL, `snoozeMinutes` INTEGER NOT NULL, " +
+                        "`snoozeCount` INTEGER NOT NULL, `alarmVolume` INTEGER NOT NULL, " +
+                        "`vibrate` INTEGER NOT NULL, `autoStopMinutes` INTEGER NOT NULL, " +
+                        "`defaultVoiceId` TEXT NOT NULL, `darkMode` INTEGER, " +
+                        "`videoLimitMb` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "INSERT INTO `app_settings_new` (" +
+                        "`id`, `snoozeMinutes`, `snoozeCount`, `alarmVolume`, `vibrate`, " +
+                        "`autoStopMinutes`, `defaultVoiceId`, `darkMode`, `videoLimitMb`) " +
+                        "SELECT `id`, `snoozeMinutes`, `snoozeCount`, `alarmVolume`, " +
+                        "`vibrate`, `autoStopMinutes`, `defaultVoiceId`, `darkMode`, " +
+                        "`videoLimitMb` FROM `app_settings`",
+                )
+                db.execSQL("DROP TABLE `app_settings`")
+                db.execSQL("ALTER TABLE `app_settings_new` RENAME TO `app_settings`")
+            }
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_12_13, MIGRATION_13_14)
     }
 }

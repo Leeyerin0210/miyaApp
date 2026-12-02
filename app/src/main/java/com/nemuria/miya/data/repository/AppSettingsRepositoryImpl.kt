@@ -35,7 +35,6 @@ private fun AppSettingsEntity?.toDomain(): AppSettings = this?.let {
         autoStopMinutes = it.autoStopMinutes,
         defaultVoiceId = it.defaultVoiceId,
         darkMode = it.darkMode,
-        analyticsEnabled = it.analyticsEnabled,
         videoLimitMb = it.videoLimitMb,
     )
 } ?: AppSettings()
@@ -49,6 +48,5 @@ private fun AppSettings.toEntity(): AppSettingsEntity = AppSettingsEntity(
     autoStopMinutes = autoStopMinutes,
     defaultVoiceId = defaultVoiceId,
     darkMode = darkMode,
-    analyticsEnabled = analyticsEnabled,
     videoLimitMb = videoLimitMb,
 )

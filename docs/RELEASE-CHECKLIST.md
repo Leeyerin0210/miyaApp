@@ -4,6 +4,9 @@
 
 코드로 끝낼 수 있는 것은 끝냈다. 남은 것은 **키·문서·콘솔 설정처럼 사람이 값을 정해야 하는 일**뿐이다.
 
+> **가장 먼저 할 것: 1-7(익명 인증 켜기).** 이게 꺼져 있으면 앱이 첫 화면에서
+> 멈춰 아무것도 못 한다. 나머지는 그 뒤에 해도 된다.
+
 ---
 
 ## 1. 남은 일 (사람이 해야 함)
@@ -31,31 +34,41 @@ unzip -l app/build/outputs/bundle/release/app-release.aab | grep "META-INF/.*\.R
 # 줄이 나오면 서명된 것이다
 ```
 
-### 1-2. 문서 세 개와 문의 창구
+### 1-2. 문의 창구
 
 `app/src/main/java/com/nemuria/miya/ui/settings/SettingsLinks.kt`의 상수가 비어 있다. 채우면 설정 화면의 해당 줄이 곧바로 동작한다. 비어 있는 동안에는 "아직 준비 중이에요"가 뜬다.
 
 | 상수 | 필요한 것 |
 |---|---|
-| `PRIVACY_POLICY` | 개인정보처리방침 URL — **Play 등록 필수**. 콘솔에도 같은 주소를 넣는다 |
-| `TERMS` | 이용약관 URL |
 | `FAQ` | 자주 묻는 질문 URL |
 | `INQUIRY` | 1:1 문의 폼 URL |
 | `SUPPORT_EMAIL` | 문의용 메일 주소 |
-| `ANALYTICS_INFO` | Analytics 수집 안내 문서 URL |
 
-방침 문서를 쓸 때 필요한 "실제로 무엇을 수집하는가"는 아래 3절에 코드 기준으로 정리해 뒀다.
+**개인정보처리방침·이용약관·Analytics 안내 주소는 목록에서 빠졌다.** 빠뜨린 것이 아니라
+필요가 없어졌다 — 앱이 개인정보를 수집하지 않으므로 처리방침을 수립·공개할 의무가
+없고(개인정보 보호법 §2 5호·§30은 개인정보처리자에게만 걸린다), 개인 배포라 스토어가
+요구하지도 않는다. 대신 **설정 > 정보 > 개인정보**가 수집하지 않는다는 사실을 앱 안에서
+밝힌다(`InfoSettingsScreen.PrivacyInfoScreen`).
 
-### 1-3. 계정 삭제 함수 배포
+Play에 올리기로 방향이 바뀌면 방침 URL이 다시 필요해진다. 그때 쓸 내용은 아래 3절에
+코드 기준으로 정리해 뒀다.
 
-함수는 작성돼 있다(`functions/src/index.ts`의 `deleteAccount`). 배포만 하면 된다.
+### 1-3. 걷어낸 한정 테마의 흔적 정리
 
-```bash
-cd functions && npm run build
-firebase deploy --only functions:deleteAccount
-```
+코드 전용 한정 테마와 그것을 받치던 서버 계층을 2026-12-02에 걷어냈다. 저장소에서는 끝났고,
+**실제 Firebase 프로젝트에 남은 것**만 사람이 지우면 된다. 규칙이 이미 막고 있어서 남겨 둬도
+새지는 않지만, 남긴 채로 두면 나중에 "이게 뭐였지"를 다시 알아내야 한다.
 
-배포 전까지 설정 → 계정 → 계정 삭제는 실패 문구를 띄운다.
+- **Cloud Functions** — 배포한 적이 있다면 내린다. 앱은 더 이상 부르지 않는다.
+  ```bash
+  firebase functions:list
+  firebase functions:delete redeemCode deleteAccount --region asia-northeast3
+  ```
+- **Firestore 컬렉션** — `codes`, `rateLimits`, `users`(하위 `unlocks` 포함). 콘솔에서
+  컬렉션째 지운다. 규칙에서 빠졌으므로 관리자 웹으로는 못 지운다.
+- **테마·목소리·영상 문서의 `unlockMethod` 필드** — 앱도 규칙도 더 이상 읽지 않는다.
+  지우지 않아도 동작은 같다. 다만 예전에 `code`였던 테마는 이제 **모두에게 보인다** —
+  아직 공개하면 안 되는 것이 있으면 관리자 웹에서 **공개 상태 → 작업 중**으로 돌린다.
 
 ### 1-4. Play 콘솔에서 할 일
 
@@ -66,7 +79,7 @@ firebase deploy --only functions:deleteAccount
 
 ### 1-5. 보안 규칙 배포 + Storage 토큰 폐기
 
-`firestore.rules`·`storage.rules`가 저장소 것과 실제 프로젝트에 올라간 것이 같은지 확인한다. 코드 전용 테마 은폐가 이 두 규칙에 걸려 있다.
+`firestore.rules`·`storage.rules`가 저장소 것과 실제 프로젝트에 올라간 것이 같은지 확인한다. 옛 규칙이 올라가 있으면 앱이 테마 목록을 받지 못한다 — 옛 규칙은 `unlockMethod == 'free'`로 좁히지 않은 조회를 거부하는데, 지금 앱은 좁히지 않고 묻는다.
 
 ```bash
 firebase deploy --only firestore:rules,storage
@@ -102,6 +115,33 @@ gsutil cors get gs://miya-app-42753.firebasestorage.app   # 확인
 규칙 테스트와 앱으로만 검증했기 때문에 드러나지 않았다 — **어드민 변경은 브라우저에서
 직접 봐야 한다.**
 
+### 1-7. Firebase 콘솔에서 익명 인증 켜기 — 이게 없으면 앱이 안 열린다
+
+로그인이 없어진 뒤로 앱은 켜질 때 익명 세션을 만든다(§2.1). 보안 규칙이 세션을
+요구하므로, 세션이 없으면 테마도 목소리도 한 줄 읽지 못하고 `SignInGate`에서 멈춘다.
+
+Firebase 콘솔 → Authentication → Sign-in method → **익명(Anonymous)** 사용 설정.
+
+꺼져 있으면 `signInAnonymously()`가 거부된다. **2026-11-30 에뮬레이터에서 실제로 확인한
+모습은 이렇다:**
+
+```
+W MiyaAuth: 익명 로그인 실패. 콘솔에서 익명 인증이 켜져 있는지 확인할 것
+W MiyaAuth: com.google.firebase.auth.FirebaseAuthException:
+            This operation is restricted to administrators only.
+```
+
+화면에는 "서버에 연결하지 못했어요"만 보인다. 유저가 할 수 있는 일이 다시 시도뿐이라
+일부러 그렇게 뒀지만, **네트워크 문제와 구분이 안 되므로 의심되면 로그를 봐야 한다.**
+
+```bash
+adb logcat -d | grep -A 2 MiyaAuth
+```
+
+구글·이메일 공급자는 더 이상 쓰지 않는다. 기존 계정이 콘솔에 남아 있어도 앱이 쓰지
+않지만, 그 계정들에는 이메일이 들어 있다 — **개인정보를 남기지 않으려면 콘솔에서 함께
+지워야 한다.**
+
 ---
 
 ## 2. 끝난 것 (검증 방법 포함)
@@ -110,17 +150,25 @@ gsutil cors get gs://miya-app-42753.firebasestorage.app   # 확인
 |---|---|---|
 | release 빌드 (R8 난독화·리소스 축소) | 통과 | `./gradlew :app:bundleRelease` |
 | lint (전체 / 치명) | 오류 0 | `./gradlew :app:lintRelease` |
-| 단위 테스트 | 123개 통과 | `./gradlew :app:testDebugUnitTest` |
+| 단위 테스트 | 131개 통과 | `./gradlew :app:testDebugUnitTest` |
 | DB 마이그레이션 전략 | 정해짐 | 파괴적 폴백 제거, 스키마를 `app/schemas/`에 커밋 |
 | 서명 설정 배관 | 준비됨 | `keystore.properties`만 채우면 동작 |
 | 백업에서 민감 파일 제외 | 완료 | `backup_rules.xml`, `data_extraction_rules.xml` |
-| 계정 삭제 서버 함수 | 작성됨 (배포 남음) | `functions/src/index.ts` |
-| 광고 ID 권한 제거 | 완료 | 병합 매니페스트에 `gms.permission.AD_ID` 없음 |
+| 광고 ID 권한 제거 | 완료 | 병합 매니페스트에 `gms.permission.AD_ID`·`ACCESS_ADSERVICES_*` 없음 |
 | 앱 이름 / 버전 | 미야 / 1.0.0 | `aapt2 dump badging` |
 | 스누즈 | 실기기 동작 확인 | 아래 3절 밖, 커밋 로그 참고 |
 | 영상 알람 T11~T13 | 통과 (T12는 대리 검증) | `docs/DEVICE-QA.md`, 아래 기록 참고 |
 
 **versionCode는 올릴 때마다 1씩 키운다.** 같은 값으로 두 번 올릴 수 없다.
+
+**DB 13 → 14 이관은 기기에서 확인했다**(Pixel_9a 에뮬레이터 · SDK 37, 계측 테스트 2개 실패 0).
+수집 동의 열을 지우는 이관이고(`Database.MIGRATION_13_14`), 테이블을 새로 만들어 옮겨 담는
+방식이라 옮기다 빠뜨린 열이 있으면 유저가 정해 둔 설정이 기본값으로 돌아간다. 테스트가
+값을 하나하나 대조한다(`migrate13To14_수집_동의_열만_사라지고_나머지는_그대로다`).
+
+```bash
+./gradlew :app:connectedDebugAndroidTest
+```
 
 ### 영상 변경분 QA 기록 (2026-08-24)
 
@@ -148,7 +196,8 @@ gsutil cors get gs://miya-app-42753.firebasestorage.app   # 확인
 ### 알람 화면·저장 변경분 QA 기록 (2026-08-26)
 
 기기: **Pixel_9a AVD / Android 17 / 1080×2424 / 16KB 페이지 이미지**(`sdk_gphone16k_x86_64`).
-로그인·실계정 데이터(테마 "기본 테마"의 영상 `테스트`·`테스트2`)로 돌렸다.
+실계정 데이터(테마 "기본 테마"의 영상 `테스트`·`테스트2`)로 돌렸다. **이 회차는 로그인이
+있던 시절의 기록이다** — 알람·영상 경로는 인증 방식과 무관하므로 결과는 그대로 유효하다.
 
 `docs/DEVICE-QA.md`의 **T14~T18을 돌렸다. T1~T13은 이번에 돌리지 않았다** —
 재부팅·스누즈 존속처럼 실시간이 오래 걸리는 케이스는 그대로 남아 있다.
@@ -173,19 +222,23 @@ QA 중에 확인된, 고치지 않은 동작 하나 — **알람 두 개가 1분
 
 ## 3. 이 앱이 실제로 다루는 데이터 (코드 기준)
 
-데이터 안전 양식과 방침 문서를 쓸 때 그대로 쓰면 된다.
+**개인정보는 수집하지 않는다.** 로그인·회원가입이 없고(§2.1), Analytics를 의존성에서
+걷어냈다. 그래서 동의 절차도 처리방침 문서도 없다. 이 전제가 깨지는 조건은 아래 "깨지는
+순간"에 적어 뒀다.
 
 ### 서버로 나가는 것
 
 | 데이터 | 어디에 | 언제 | 근거 |
 |---|---|---|---|
-| 이메일 주소 | Firebase Auth, Firestore `users/{uid}` | 회원가입·로그인 | 계정 식별 |
-| 이름·프로필 사진 URL | Firestore `users/{uid}` | 구글 로그인 시 | 구글 계정에서 받음 |
-| 사용자 ID(uid) | Firebase Auth | 계정 생성 시 | 모든 데이터의 키 |
-| 적용 중인 테마 id | Firestore `users/{uid}.appliedThemeId` | 테마 적용 시 | 기기 간 동기화 |
-| 개방한 테마 목록 | Firestore `users/{uid}/unlocks/*` | 테마를 받을 때 | 소유 판정 |
-| 코드 입력 실패 시각 | Firestore `rateLimits/{uid}` | 코드 입력 실패 시 | 무차별 대입 차단. 성공하면 지움 |
-| 앱 사용 이벤트 | Firebase Analytics | 앱 사용 중 | **설정에서 끌 수 있음** |
+| 익명 세션 id(uid) | Firebase Auth | 첫 실행 | 보안 규칙이 요구. 설치본에 묶인 난수이고 사람과 연결되지 않는다 |
+
+**이것뿐이다.** 앱이 Firestore에 쓰는 문서가 하나도 없다 — 서버에서 읽기만 한다. 그래서
+uid는 Auth에 존재할 뿐 어떤 데이터에도 붙지 않는다.
+
+예전에는 더 있었다. `users/{uid}`에 이메일·이름·사진(로그인 시절), 적용 중인 테마 id,
+개방한 테마 목록(`unlocks`), 코드 입력 실패 시각(`rateLimits/{uid}`)을 썼고 Firebase
+Analytics가 사용 이벤트를 보냈다. 로그인·Analytics를 걷어내고 한정 테마까지 없앤
+2026-12-02 작업에서 모두 빠졌다.
 
 ### 기기에만 있는 것 (서버로 나가지 않음)
 
@@ -195,17 +248,39 @@ QA 중에 확인된, 고치지 않은 동작 하나 — **알람 두 개가 1분
 
 ### 수집하지 않는 것
 
-위치, 연락처, 사진, 마이크, 카메라, 광고 ID, 기기 식별자(Analytics 자동 수집 항목 제외).
+이메일, 이름, 프로필 사진, 위치, 연락처, 사진, 마이크, 카메라, 광고 ID, 기기 식별자,
+앱 사용 이벤트(Analytics).
+
+최종 병합 매니페스트의 권한으로도 확인된다 — `AD_ID`와 `ACCESS_ADSERVICES_*`가 모두
+사라졌다(Analytics가 끌고 들어오던 것들이다).
+
+```bash
+./gradlew :app:assembleRelease
+# app/build/intermediates/merged_manifest/release/.../AndroidManifest.xml 의 권한 목록 확인
+```
 
 ### 삭제 경로
 
-설정 → 계정 → 계정 삭제. `deleteAccount` 함수가 `users/{uid}` 문서와 하위 컬렉션, `rateLimits/{uid}`, 인증 계정을 지운다. **웹에서 접근 가능한 삭제 경로도 Play가 요구한다** — 방침 문서에 삭제 요청 방법(메일 주소 등)을 함께 적어야 한다.
+**서버에 지울 것이 없으므로 앱 안의 삭제 경로도 없다.** (있던 "설정 > 내 데이터"와
+`deleteAccount` 함수는 지울 대상이 사라져 함께 걷어냈다.) 기기에 있는 것은 앱을 삭제하면
+함께 사라지고, 받아 둔 목소리·영상만 지우려면 설정 > 저장 공간에서 한다.
 
----
+익명 계정 자체는 Firebase Auth에 쌓인다. 아무 데이터에도 묶이지 않은 난수라 개인정보는
+아니지만, 정리하고 싶으면 Auth를 일괄로 지우는 스크립트를 따로 만들어야 한다 — 콘솔의
+"30일 지난 익명 계정 자동 정리"는 **생성일 기준**이라 지금 쓰는 유저의 세션까지 끊는다.
+
+### 이 전제가 깨지는 순간
+
+아래 중 **하나라도 더하면** uid에 식별정보가 붙어 전체가 개인정보가 되고, 동의 절차와
+처리방침 의무가 되살아난다. 더하기 전에 다시 판단해야 한다.
+
+- 사연·편지 보내기, 앱 안 문의 폼 (닉네임·이메일 입력)
+- 푸시 알림(FCM 토큰), 크래시 리포팅, Analytics 재도입
+- 후원·굿즈 (전자상거래법까지 따라온다)
 
 ## 4. 알아 두면 좋은 것 (막지는 않음)
 
 - **`WAKE_LOCK`은 앱 매니페스트에서 뺐지만 최종 앱에는 남는다.** Firebase가 자체 매니페스트에 선언해 병합된다. 스토어 권한 목록에도 그대로 보인다.
-- **`ACCESS_ADSERVICES_*`도 firebase-analytics가 끌고 온다.** 광고 ID 권한과 달리 이건 남겼다. 빼면 Analytics 동작에 영향이 갈 수 있어서다.
+- **`ACCESS_ADSERVICES_*`는 이제 없다.** firebase-analytics가 끌고 오던 것이고, 그 의존성을 걷어내면서 함께 사라졌다. `AD_ID` 제거 선언(`tools:node="remove"`)은 남겨 뒀다 — 어떤 의존성이 다시 끌고 들어오는 것을 막는 빗장이다.
 - **미뤄둔 알람은 재부팅해도 남지만, 한참 지난 것은 버린다.** 부팅에 걸린 시간만큼 늦은 것(5분 안쪽)은 켜지자마자 울리고, 그보다 오래된 것은 뜬금없이 울리지 않도록 버린다. 기준값은 `SnoozeRestore.LATE_GRACE_MILLIS`.
 - **DB 스키마를 바꾸려면 이관을 써야 한다.** 파괴적 마이그레이션을 뺐으므로(2절 참고), 버전만 올리고 `MiyaDatabase.MIGRATIONS`를 비워 두면 앱이 켜질 때 예외로 죽는다. 조용히 알람이 지워지는 것보다 낫다는 판단이다. 절차는 `Database.kt`의 `MIGRATIONS` 주석에 적어 뒀다.

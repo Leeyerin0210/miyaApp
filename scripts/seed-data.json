@@ -10,8 +10,7 @@
       "lightTheme": { "background": "#FFFFFF", "surfaceA": "#F5F5F5", "onSurfaceA": "#1A1A1A", "surfaceB": "#FFF0F0", "onSurfaceB": "#800101" },
       "darkTheme": { "background": "#121212", "surfaceA": "#1E1E1E", "onSurfaceA": "#F5F5DC", "surfaceB": "#2A1A1A", "onSurfaceB": "#C5A059" },
       "isDefault": true,
-      "order": 0,
-      "unlockMethod": "free"
+      "order": 0
     },
     {
       "id": "miya_halloween",
@@ -23,8 +22,7 @@
       "lightTheme": { "background": "#FFF8F0", "surfaceA": "#FBEFE0", "onSurfaceA": "#2A1A0A", "surfaceB": "#F3E0FF", "onSurfaceB": "#5B2A86" },
       "darkTheme": { "background": "#160D08", "surfaceA": "#241509", "onSurfaceA": "#F5E6D0", "surfaceB": "#2A1636", "onSurfaceB": "#E8770F" },
       "isDefault": false,
-      "order": 1,
-      "unlockMethod": "free"
+      "order": 1
     },
     {
       "id": "miya_secret_gift",
@@ -37,7 +35,7 @@
       "darkTheme": { "background": "#06120F", "surfaceA": "#0A2019", "onSurfaceA": "#D0F5EC", "surfaceB": "#0A1E2A", "onSurfaceB": "#00C2A8" },
       "isDefault": false,
       "order": 2,
-      "unlockMethod": "code"
+      "draft": true
     }
   ],
   "voices": [
@@ -45,8 +43,5 @@
     { "id": "miya_default_energetic", "themeId": "nemuria_miya", "name": "활기찬 기상", "audioUrl": "https://REPLACE_ME/voices/default_energetic.mp3" },
     { "id": "miya_hw_spooky", "themeId": "miya_halloween", "name": "으스스한 인사", "audioUrl": "https://REPLACE_ME/voices/hw_spooky.mp3" },
     { "id": "miya_secret_special", "themeId": "miya_secret_gift", "name": "비밀 메시지", "audioUrl": "https://REPLACE_ME/voices/secret_special.mp3" }
-  ],
-  "codes": [
-    { "code": "MIYA-SECRET-2026", "themeId": "miya_secret_gift", "active": true }
   ]
 }

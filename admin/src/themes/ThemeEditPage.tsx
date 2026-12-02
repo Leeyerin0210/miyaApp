@@ -20,13 +20,7 @@ import { StorageMedia } from '../components/StorageMedia'
 import { ColorPickerField } from '../components/ColorPickerField'
 import { useToast } from '../components/Toast'
 import { ThemePreview } from './ThemePreview'
-import {
-  EMPTY_THEME,
-  generateCode,
-  normalizeTheme,
-  type CodeDoc,
-  type ThemeDoc,
-} from './types'
+import { EMPTY_THEME, normalizeTheme, type ThemeDoc } from './types'
 
 interface VoiceDoc {
   id: string
@@ -57,8 +51,6 @@ export function ThemeEditPage() {
   const [focusEditing, setFocusEditing] = useState<VideoDoc | null>(null)
   const [newVideoName, setNewVideoName] = useState('')
   const [newVoiceName, setNewVoiceName] = useState('')
-  const [newCode, setNewCode] = useState('')
-  const [codes, setCodes] = useState<CodeDoc[]>([])
   const [saving, setSaving] = useState(false)
   const isVoicePack = theme.kind === 'voicePack'
 
@@ -76,11 +68,8 @@ export function ThemeEditPage() {
   useEffect(() => {
     if (!themeId) return
     getDoc(doc(db, 'themes', themeId)).then((snap) => {
-      // 옛 문서는 unlockMethod·kind가 비어 있다. 채워서 들고 있다가 저장 때 정규화한다.
+      // 옛 문서는 kind가 비어 있다. 채워서 들고 있다가 저장 때 정규화한다.
       if (snap.exists()) setTheme(normalizeTheme(snap.data() as Partial<ThemeDoc>))
-    })
-    getDocs(query(collection(db, 'codes'), where('themeId', '==', themeId))).then((snap) => {
-      setCodes(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as CodeDoc))
     })
     const q = query(collection(db, 'voices'), where('themeId', '==', themeId))
     getDocs(q).then((snap) => {
@@ -102,30 +91,10 @@ export function ThemeEditPage() {
         navigate(`/themes/${draftId}`)
       } else {
         await setDoc(doc(db, 'themes', themeId!), theme, { merge: true })
-        await syncAssetUnlockMethod(themeId!, theme.unlockMethod)
         showToast('테마를 저장했습니다')
       }
     } finally {
       setSaving(false)
-    }
-  }
-
-  /**
-   * 테마의 개방 방식을 그 테마의 목소리·영상 문서에도 복사한다.
-   *
-   * Storage 규칙은 에셋 파일을 판정할 때 테마 문서를 짚지 않는다 — Firestore를
-   * 두 번까지만 볼 수 있어 에셋 문서에서 바로 읽어야 한다(storage.rules 주석).
-   * 그래서 여기서 갱신하지 않으면 무료로 바꾼 테마의 파일이 계속 막히고,
-   * 반대로 잠근 테마의 파일이 계속 열린다.
-   */
-  async function syncAssetUnlockMethod(id: string, unlockMethod: ThemeDoc['unlockMethod']) {
-    for (const name of ['voices', 'videos']) {
-      const snap = await getDocs(query(collection(db, name), where('themeId', '==', id)))
-      await Promise.all(
-        snap.docs
-          .filter((d) => d.get('unlockMethod') !== unlockMethod)
-          .map((d) => setDoc(d.ref, { unlockMethod }, { merge: true })),
-      )
     }
   }
 
@@ -145,11 +114,8 @@ export function ThemeEditPage() {
 
   async function handleAddVoice() {
     if (!themeId || !newVoiceName.trim()) return
-    // unlockMethod를 함께 박는다. Storage 규칙이 테마 문서를 다시 짚지 않고
-    // 판정할 수 있어야 조회 한도(2회) 안에 든다 — storage.rules 주석 참고.
     await addDoc(collection(db, 'voices'), {
       themeId,
-      unlockMethod: theme.unlockMethod,
       name: newVoiceName.trim(),
       audioUrl: '',
     })
@@ -183,7 +149,6 @@ export function ThemeEditPage() {
     if (!themeId || !newVideoName.trim()) return
     await addDoc(collection(db, 'videos'), {
       themeId,
-      unlockMethod: theme.unlockMethod,
       name: newVideoName.trim(),
       videoUrl: '',
       durationSec: 0,
@@ -225,28 +190,6 @@ export function ThemeEditPage() {
     await deleteDoc(doc(db, 'videos', videoId))
     await deleteStorageFileIfUnused(videoUrl)
     setVideos((prev) => prev.filter((v) => v.id !== videoId))
-  }
-
-  async function handleIssueCode() {
-    if (!themeId || !newCode.trim()) return
-    // 서버 함수가 입력을 대문자로 다듬어 대조하므로 저장도 대문자로 맞춘다.
-    const code = newCode.trim().toUpperCase()
-    await setDoc(doc(db, 'codes', code), { active: true, themeId })
-    setCodes((prev) => [...prev, { id: code, themeId, active: true }])
-    setNewCode('')
-    showToast(`코드 ${code} 발급 완료`)
-  }
-
-  async function handleToggleCode(code: CodeDoc) {
-    const next = !code.active
-    await setDoc(doc(db, 'codes', code.id), { active: next }, { merge: true })
-    setCodes((prev) => prev.map((c) => (c.id === code.id ? { ...c, active: next } : c)))
-    showToast(next ? `코드 ${code.id} 활성화` : `코드 ${code.id} 비활성화`)
-  }
-
-  async function handleCopyCode(code: string) {
-    await navigator.clipboard.writeText(code)
-    showToast(`${code} 복사했습니다`)
   }
 
   return (
@@ -307,15 +250,13 @@ export function ThemeEditPage() {
                 </select>
               </label>
               <label className="field">
-                <span>개방 방식</span>
+                <span>공개 상태</span>
                 <select
-                  value={theme.unlockMethod}
-                  onChange={(e) =>
-                    setTheme({ ...theme, unlockMethod: e.target.value === 'code' ? 'code' : 'free' })
-                  }
+                  value={theme.draft ? 'draft' : 'published'}
+                  onChange={(e) => setTheme({ ...theme, draft: e.target.value === 'draft' })}
                 >
-                  <option value="free">무료</option>
-                  <option value="code">코드 전용 (목록에서 숨김)</option>
+                  <option value="published">공개</option>
+                  <option value="draft">작업 중 (앱 갤러리에서 숨김)</option>
                 </select>
               </label>
               {!isVoicePack && (
@@ -503,56 +444,6 @@ export function ThemeEditPage() {
             </div>
           </section>
 
-          {theme.unlockMethod === 'code' && (
-            <section style={{ marginTop: 36 }}>
-              <div className="section-head">
-                <h2>개방 코드</h2>
-                <span className="mono">{codes.length}</span>
-              </div>
-              {codes.length === 0 ? (
-                <div className="empty">
-                  <strong>발급된 코드가 없습니다</strong>
-                  <span>코드가 없으면 이 테마는 아무도 열 수 없습니다.</span>
-                </div>
-              ) : (
-                <div className="log">
-                  {codes.map((code) => (
-                    <div key={code.id} className="voice-row">
-                      <span className="mono">{code.id}</span>
-                      <span className={code.active ? 'badge' : 'badge badge--muted'}>
-                        {code.active ? '활성' : '비활성'}
-                      </span>
-                      <button className="btn btn--sm" onClick={() => handleCopyCode(code.id)}>
-                        복사
-                      </button>
-                      <button className="btn btn--sm" onClick={() => handleToggleCode(code)}>
-                        {code.active ? '비활성화' : '활성화'}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="inline-form" style={{ marginTop: 12 }}>
-                <input
-                  className="input mono"
-                  placeholder="코드 (비우고 '무작위 생성'을 권장)"
-                  value={newCode}
-                  onChange={(e) => setNewCode(e.target.value.toUpperCase())}
-                />
-                <button className="btn" onClick={() => setNewCode(generateCode())}>
-                  무작위 생성
-                </button>
-                <button className="btn btn--primary" onClick={handleIssueCode} disabled={!newCode.trim()}>
-                  코드 발급
-                </button>
-              </div>
-              <p className="hint">
-                유출된 코드는 비활성화하면 즉시 막힙니다. 이미 개방한 유저의 목소리는 그대로
-                남습니다. 서버가 코드 대입을 시간당 20회로 제한하지만, 짧은 코드는 여전히 위험하니
-                무작위 생성을 쓰세요.
-              </p>
-            </section>
-          )}
         </>
       )}
       {toast}

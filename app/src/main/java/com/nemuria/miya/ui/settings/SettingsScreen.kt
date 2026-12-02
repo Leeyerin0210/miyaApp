@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.outlined.Alarm
@@ -33,12 +32,6 @@ private data class SettingsEntry(
 )
 
 private val Entries = listOf(
-    SettingsEntry(
-        SettingsRoute.Account,
-        "계정",
-        "계정 정보, 비밀번호 변경, 로그아웃",
-        Icons.Default.Person,
-    ),
     SettingsEntry(
         SettingsRoute.Alarm,
         "알람",
@@ -72,12 +65,12 @@ private val Entries = listOf(
     SettingsEntry(
         SettingsRoute.Info,
         "정보",
-        "버전, 개인정보처리방침, 이용약관, 문의하기",
+        "버전, 개인정보, 라이선스, 문의하기",
         Icons.Outlined.Info,
     ),
 )
 
-/** 설정 첫 화면. 묶음으로 들어가는 문 일곱 개만 둔다. */
+/** 설정 첫 화면. 묶음으로 들어가는 문 여섯 개만 둔다. */
 @Composable
 fun SettingsScreen(onOpen: (SettingsRoute) -> Unit) {
     val colors = MiyaTheme.colors

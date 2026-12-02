@@ -1,22 +1,3 @@
 <resources>
     <string name="app_name">미야</string>
-    <!-- Google Cloud Console의 웹 클라이언트 ID. 공개 값이라 저장소에 두어도 된다. -->
-    <string name="google_web_client_id">40295201716-3t9p5np64mr2lm0phtuq1p98eokvonlr.apps.googleusercontent.com</string>
-    <string name="login_title">Miya 계정 로그인</string>
-    <string name="login_subtitle">구글 계정으로 로그인하여 아티스트와 함께하는 하루를 시작하세요.</string>
-    <string name="login_button_google">Google 계정으로 계속하기</string>
-    <string name="login_button_email">이메일로 로그인</string>
-    <string name="email_auth_login_title">로그인</string>
-    <string name="email_auth_signup_title">회원가입</string>
-    <string name="email_auth_reset_title">비밀번호 재설정</string>
-    <string name="email_hint">이메일</string>
-    <string name="password_hint">비밀번호</string>
-    <string name="email_auth_login_button">로그인</string>
-    <string name="email_auth_signup_button">계정 만들기</string>
-    <string name="email_auth_reset_button">재설정 메일 보내기</string>
-    <string name="email_auth_forgot_password">비밀번호를 잊으셨나요?</string>
-    <string name="email_auth_go_to_signup">계정이 없으신가요? 회원가입</string>
-    <string name="email_auth_go_to_login">이미 계정이 있으신가요? 로그인</string>
-    <string name="email_auth_back_to_login">로그인으로 돌아가기</string>
-    <string name="email_auth_reset_sent">입력하신 이메일로 재설정 링크를 보냈어요</string>
 </resources>

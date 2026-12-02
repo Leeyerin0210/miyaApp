@@ -26,26 +26,19 @@ class AlarmPermissionStateTest {
 
     @Test
     fun `권한이 모자라면 게이트를 보여준다`() {
-        assertTrue(shouldShowPermissionGate(allGranted.copy(exactAlarm = false), currentScreen = "home"))
+        assertTrue(shouldShowPermissionGate(allGranted.copy(exactAlarm = false)))
     }
 
     @Test
     fun `권한이 다 있으면 게이트를 보여주지 않는다`() {
-        assertFalse(shouldShowPermissionGate(allGranted, currentScreen = "home"))
+        assertFalse(shouldShowPermissionGate(allGranted))
     }
 
     @Test
-    fun `로그인 화면에서는 권한이 모자라도 게이트를 보여주지 않는다`() {
-        val missing = allGranted.copy(notification = false)
-        assertFalse(shouldShowPermissionGate(missing, currentScreen = "login"))
-        assertFalse(shouldShowPermissionGate(missing, currentScreen = "email_auth"))
+    fun `권한 하나만 모자라도 게이트를 보여준다`() {
+        assertTrue(shouldShowPermissionGate(allGranted.copy(notification = false)))
+        assertTrue(shouldShowPermissionGate(allGranted.copy(exactAlarm = false)))
+        assertTrue(shouldShowPermissionGate(allGranted.copy(fullScreenIntent = false)))
     }
 
-    @Test
-    fun `로그인 외 화면에서는 모두 게이트 대상이다`() {
-        val missing = allGranted.copy(fullScreenIntent = false)
-        listOf("home", "alarm", "schedule", "gallery", "profile").forEach { screen ->
-            assertTrue("$screen 에서 게이트가 떠야 한다", shouldShowPermissionGate(missing, screen))
-        }
-    }
 }

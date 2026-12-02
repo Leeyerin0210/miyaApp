@@ -12,9 +12,8 @@
 
 1. **미야가 목소리와 영상을 직접 올린다** (운영자가 관리자 웹으로 업로드 — TTS 아님, 실제 녹음).
 2. **유저는 그걸 알람으로 쓴다** (잠금화면 위 풀스크린 기상 알람).
-3. **목소리는 "테마"에 묶여 개방된다.** 테마를 받으면 그 테마의 목소리들이 열리고, 한 번 열린 목소리는 **현재 적용 중인 테마와 무관하게** 영구히 쓸 수 있다.
-4. 일부 한정 테마는 **코드 입력으로만 개방되며, 코드를 모르는 유저에겐 존재 자체가 안 보인다** — UI가 아니라 서버가 가린다(§3).
-5. **미야가 방송 편성표를 올리면**, 방송 알림을 켜둔 유저에게 **방송 시작 정각에 미야 목소리 풀스크린 알람**이 울린다. 요일별 **방해금지 시간**에는 울리지 않는다.
+3. **목소리는 "테마"에 묶여 있고, 올라오는 즉시 모두에게 열린다.** 받기·개방 단계가 없다. 목소리는 **현재 적용 중인 테마와 무관하게** 알람에 쓸 수 있다.
+4. **미야가 방송 편성표를 올리면**, 방송 알림을 켜둔 유저에게 **방송 시작 정각에 미야 목소리 풀스크린 알람**이 울린다. 요일별 **방해금지 시간**에는 울리지 않는다.
 
 돈/코인/구매 개념 없음. 다중 스트리머/팔로우 개념 없음(미야 단일).
 
@@ -23,9 +22,11 @@
 | 종류 (`kind`) | 하는 일 |
 |---|---|
 | `skin` | 앱 외형(메인 이미지·강조색·폰트)을 바꾸는 비주얼 테마. "적용"할 수 있다. |
-| `voicePack` | 목소리 묶음일 뿐. 개방만 되고 **적용할 수 없다.** 생일·기념일처럼 비주얼을 준비할 이유가 없는 이벤트 대사용. 표지 이미지는 선택. |
+| `voicePack` | 목소리 묶음일 뿐. **적용할 수 없다.** 생일·기념일처럼 비주얼을 준비할 이유가 없는 이벤트 대사용. 표지 이미지는 선택. |
 
-이 종류 축과 개방 방식 축(`unlockMethod`: `free`/`code`)은 서로 직교한다. "코드로만 열리는 숨김 보이스팩"이 조합으로 성립한다.
+작업 중인 테마는 관리자 웹에서 **공개 상태 → 작업 중**(`draft: true`)으로 두면 앱 갤러리에서 빠진다. **서버가 가리는 것이 아니라 앱이 거르는 것이다**(§3) — 아직 보여 줄 때가 아닌 것에만 쓴다.
+
+> 코드로만 열리는 한정 테마가 있었다(2026-07-25 ~ 2026-12-02). 익명 세션에서는 재설치·기기 변경 때 개방 기록이 사라져 "한 번 열면 영구히"라는 약속을 지킬 수 없었고, 그 하나를 위해 서버 은폐 3층·Cloud Functions·Storage 조회 한도 곡예를 지고 있었다. 배포 전에 걷어냈다.
 
 ---
 
@@ -33,10 +34,16 @@
 
 내비게이션: Navigation Compose 미사용. `MainActivity`가 문자열 상태(`currentScreen`)로 화면을 직접 전환한다. 하단에 **플로팅 바텀 바** 5탭 — 홈 / 알람 / 테마 / 스케줄 / 설정 (`ui/components/BottomBar.kt`).
 
-### 2.1 로그인 (`ui/login/LoginScreen.kt`, `EmailAuthScreen.kt`)
+### 2.1 로그인은 없다 (`ui/auth/SignInGate.kt`)
 
-- Google 로그인 + **이메일 로그인·비밀번호 재설정**(`EmailAuthScreen`).
-- **인앱 회원가입은 없다.** `AuthRepository`에 `signInWithEmail`과 `sendPasswordResetEmail`만 있다 — 계정은 Google로 만들거나 콘솔에서 만들어야 한다.
+**계정이 없다.** 회원가입도, 로그인 화면도, 아이디도 비밀번호도 없다. 앱을 켜면 바로 홈이다.
+
+그런데도 세션은 있다. 보안 규칙이 모든 읽기에 `request.auth`를 요구하기 때문이다(§3) — 빼면 테마 이미지와 목소리·영상 파일이 인터넷에 열린다. 그래서 **사람을 알아보지 않는 익명 세션**을 쓴다 — `AuthRepository.ensureSignedIn()`이 세션이 없을 때만 `signInAnonymously()`를 부른다.
+
+- `SignInGate`는 로그인 화면이 아니다. 첫 실행에 세션을 만드는 동안만 덮고, 유저가 할 일은 없다. 두 번째 실행부터는 저장된 세션이 즉시 돌아와 아예 뜨지 않는다. 첫 실행에 네트워크가 없을 때 "왜 비었는지" 말하고 다시 시도할 길을 주는 것이 이 화면의 존재 이유다.
+- **Firebase 콘솔에서 익명 인증 공급자를 켜야 동작한다.** 꺼져 있으면 `signInAnonymously()`가 거부되고 앱이 게이트에서 멈춘다.
+- uid는 설치본에 묶인 난수이고 **서버의 어떤 데이터에도 붙지 않는다.** 유저별 기록(`users` 컬렉션)이 없으므로 앱을 지우거나 기기를 바꿔도 서버 쪽에서 잃는 것이 없다 — 새 설치본은 새 세션으로 같은 테마를 전부 본다. (알람과 받아 둔 파일은 기기 안에만 있으므로 그것은 사라진다.)
+- 이 구조는 **개인정보를 수집하지 않는 것**을 전제로 선택됐다. 이메일·이름·사진을 받지 않고 Analytics도 쓰지 않으므로 그 uid에 결합할 식별정보가 서버에 없다. 식별정보를 받는 기능(사연 보내기, 문의 폼, 푸시 토큰, 크래시 리포팅)을 더하면 그 전제가 깨지고 동의·처리방침 의무가 되살아난다. 자세한 사정은 `AuthRepository`와 `ui/settings/SettingsLinks.kt` 주석에 적어 뒀다.
 
 ### 2.2 홈 (`ui/home/HomeScreen.kt`)
 
@@ -47,20 +54,20 @@
 
 ### 2.3 테마 갤러리 (`ui/shop/ShopScreen.kt`, 라우트명 `gallery`, 탭 라벨 "테마")
 
-- 헤더 "Voice Shop" + 우상단 **코드 입력 아이콘**(+).
+- 헤더 "테마".
 - **필터 칩** `전체 / 테마 / 보이스팩` + 검색창 + 3열 그리드.
 - 카드: 표지가 없으면 그 테마의 강조색과 ♪ 아이콘으로 코드가 직접 그린다. 보이스팩에는 "보이스" 배지.
 - 카드 탭 → **모달 바텀시트**: 아바타·이름 + 상태 버튼 + 목소리 목록.
-  - 미개방 → "무료로 받기" / 적용 중 → "적용 중" / 개방+미적용 → "적용"
-  - **보이스팩은 적용 버튼이 없다.** 대신 "개방 완료 · 알람에서 선택할 수 있습니다"와 목소리 개수를 보여준다.
+  - 적용 중 → "적용 중" / 그 외 → "적용". 받기 단계는 없다.
+  - **보이스팩은 적용 버튼이 없다.** 대신 "알람에서 선택할 수 있습니다"와 목소리 개수를 보여준다.
   - 목소리 행마다 **미리듣기(▶)** 와 **"알람"** 버튼. 알람 버튼은 그 목소리가 지정된 새 알람 편집 화면으로 바로 넘긴다.
-- **코드 입력 다이얼로그** (`CodeRedeemDialog.kt`): 어떤 테마가 있는지 절대 암시하지 않는다.
 
 ### 2.4 알람 (`ui/alarm/`)
 
 - **방송 알림** 카드 (on/off, "다음 방송까지"), **방해 금지 시간 설정** 진입.
 - **내 알람** 목록 + 검색 + "알람 추가".
 - 편집 화면: 시간 다이얼, 이름, 반복 요일, 날짜, **목소리 선택** 또는 **영상 선택**(둘 중 하나만).
+- 목소리 고르기 화면은 테마별로 묶은 목록 하나다. (예전엔 "보유한 음성 / 테마별 보기" 두 탭이 있었는데, 개방이 없어지면서 두 탭의 내용이 같아져 합쳤다.)
 - 영상은 **고르는 시점에 받아 암호화해 둔다.** 울릴 때 받게 두면 네트워크가 없을 때 알람이 실패한다. 상한은 30초·20MB.
 - 알람 편집 중에는 바텀 바 숨김.
 
@@ -78,13 +85,12 @@
 
 | 하위 화면 | 내용 |
 |---|---|
-| 계정 | 로그인 정보, 로그아웃, 계정 삭제 — 삭제는 Cloud Function `deleteAccount`를 부르므로 **함수를 배포해야 동작한다** |
 | 알람 | 스누즈(간격·횟수), 볼륨, 진동, 자동 종료, 기본 목소리 |
 | 방송 알림 | 알림 on/off, 알림 목소리, **방해금지 시간**(월~일 7행) |
 | 권한 | 알림·정확한 알람·전체 화면 알림·배터리 최적화 |
 | 저장 공간 | 목소리·영상 용량, **영상 보관 한도**, 삭제 |
 | 화면 | 다크모드, 적용 테마 |
-| 정보 | 방침·약관·FAQ·문의(주소는 `SettingsLinks.kt`), 라이선스 |
+| 정보 | 버전, **개인정보**(수집하지 않는다는 사실을 밝히는 화면), 라이선스, 문의(주소는 `SettingsLinks.kt`) |
 
 ### 2.8 알람 발동 화면 (`ui/alarm/AlarmActivity.kt`) — 별도 Activity
 
@@ -96,30 +102,27 @@
 
 ### 기타
 
-- **온보딩 코치마크** (`ui/onboarding/`): 로그인 직후 홈→알람에 3단계 말풍선 투어.
+- **온보딩 코치마크** (`ui/onboarding/`): 첫 실행에 홈→알람으로 3단계 말풍선 투어.
 - **알람 권한 게이트** (`ui/permission/AlarmPermissionGate.kt`): 안내가 아니라 **차단**이다. 권한이 없으면 앱을 쓸 수 없다.
 
 ---
 
-## 3. 숨김 테마 은폐 (서버에서 지켜진다)
+## 3. 서버 규칙: 세션이 있으면 전부 열린다
 
-2026-07-25 이전에는 앱 UI에서만 걸렀고 서버는 전부 공개였다. 지금은 세 층이 닫혀 있다.
+| 대상 | 읽기 | 쓰기 |
+|---|---|---|
+| `themes` / `voices` / `videos` (Firestore) | 로그인한 누구나. 목록 조회도 좁힐 필요 없다. | 관리자 |
+| 테마 이미지·목소리·영상 파일 (Storage) | 로그인한 누구나 | 관리자 |
+| `schedules` / `ddays` / `notices` | 누구나(비인증 포함) | 관리자 |
+| 규칙에 적지 않은 컬렉션·경로 | **아무도 못 함** | 아무도 못 함 |
 
-| 층 | 규칙 |
-|---|---|
-| `themes` 목록 | `unlockMethod == 'free'`로 좁힌 쿼리만 통과. 좁히지 않은 조회는 쿼리째 거부. |
-| `themes` 문서 | 코드 전용 테마는 개방한 유저에게만 문서 단위로 열림. |
-| `voices`/`videos` | 소속 테마가 무료이거나 개방된 경우만. |
-| `codes` | **관리자 전용.** 클라이언트는 읽을 수 없다(문서 ID가 코드 자체라 목록 조회가 곧 전량 유출). |
-| `users/{uid}/unlocks/{themeId}` | 개방 기록. 무료 테마만 규칙 검증 아래 직접 생성 가능. 수정·삭제는 아무도 못 한다. |
+판정은 "로그인했는가" 하나다. 유저마다 다른 테마를 내보내지 않으므로 규칙이 다른 문서를 짚을 일이 없고, Storage 규칙이 Firestore를 한 번도 조회하지 않는다.
 
-**코드 개방은 Cloud Function `redeemCode`만 한다** (`functions/`, 리전 `asia-northeast3`). 코드를 대조하고 admin SDK로 개방 기록을 쓰며, **실패 시도를 분당 5회·시간당 20회로 제한**한다(`rateLimits/{uid}`). 없는 코드·비활성 코드·테마 없음을 구분하지 않고 **같은 에러**를 돌려준다.
+### 알아 둘 것
 
-### 앱이 지켜야 할 제약
-
-- **컬렉션 전체 구독 금지.** 규칙이 검증할 수 있는 쿼리로만 물어야 한다. `AccessibleThemes`가 "읽을 수 있는 테마"를 한 곳에서 계산하고 테마·목소리·영상 저장소가 공유한다.
-- 개방 목록이 바뀌면 하위 리스너를 다시 붙인다(`flatMapLatest`). 규칙이 다른 문서(`unlocks`)에 기대고 있어서, 떠 있는 리스너는 개방 사실을 스스로 모르고 조건이 어긋나면 `PERMISSION_DENIED`로 끊긴다.
-- **모든 `themes` 문서에 `unlockMethod`가 있어야 한다.** 없으면 목록 쿼리에 안 잡혀 갤러리에서 조용히 사라진다. 관리자 웹이 항상 쓴다.
+- **`draft`는 서버가 가리지 않는다.** 앱(`AccessibleThemes`)과 기본 테마 계산(`ThemeManager`)이 걸러낼 뿐, Firestore를 직접 짚는 사람에게는 보인다. 규칙 테스트가 이 사실을 못박아 두었다(`tests/rules.test.mjs` 4번).
+- 익명 세션은 사람을 알아보는 장치가 아니라 **"앱을 거쳐 왔는가"를 묻는 문턱**이다. API 키가 APK에 실려 나가므로 작정한 사람은 세션을 만들 수 있다. 유출된 파일 URL이 영구히 사는 것을 막는 것이 목적이고, 그 이상은 아니다.
+- 걷어낸 한정 테마 계층(`codes`·`rateLimits`·`users`·`unlocks`)은 규칙에서 빠져 **관리자도 못 읽는다.** 남은 옛 문서가 있으면 콘솔이나 admin SDK로 지운다.
 
 ---
 
@@ -169,7 +172,7 @@ Firestore → `ThemeManager` → `MiyaTheme`까지 그대로 흐르지만 **읽�
 
 - **UI**: Jetpack Compose + Material 3 (100% Compose)
 - **아키텍처**: MVVM + Clean Architecture, Hilt DI, Coroutines/Flow
-- **백엔드**: Firebase — Auth(구글·이메일), Firestore, Storage, **Cloud Functions**(Blaze 요금제 필요)
+- **백엔드**: Firebase — Auth(익명), Firestore, Storage. 서버 코드(Cloud Functions)는 없다
 - **로컬**: Room **v13**(`alarms`, `stream_schedules`, `app_settings`, `broadcast_settings`, `dnd_windows`, `ddays`), SharedPreferences.
   유저 알람은 서버에 사본이 없다 — 파괴적 폴백을 쓰지 않고 스키마를 `app/schemas/`에 커밋하며, 버전을 올릴 때마다 `MiyaDatabase.MIGRATIONS`에 이관을 적고 기기에서 확인한다. (`ddays` 테이블은 쓰이지 않는 잔재다. D-Day는 Firestore에서 읽는다.)
 - **알람**: AlarmManager `setAlarmClock` → BroadcastReceiver → Foreground Service
@@ -184,13 +187,12 @@ Firestore → `ThemeManager` → `MiyaTheme`까지 그대로 흐르지만 **읽�
 
 | 대상 | 명령 |
 |---|---|
-| 앱 단위 테스트 (23개 파일 · 143개) | `./gradlew :app:testDebugUnitTest` |
+| 앱 단위 테스트 (22개 파일 · 131개) | `./gradlew :app:testDebugUnitTest` |
 | 앱 정적 검사 (오류 0) | `./gradlew :app:lintRelease` |
 | 앱 빌드 | `./gradlew :app:assembleDebug` |
 | DB 이관 (기기 필요) | `./gradlew :app:connectedDebugAndroidTest` |
-| 보안 규칙 (41개 — Firestore 25 + Storage 16, 에뮬레이터) | `cd tests && npm test` — Java 필요, `tests/README.md` 참고 |
-| 관리자 웹 접근 경로 (6개) | `tests/admin-access.test.mjs` — **기본 `npm test`에 들어 있지 않다.** 파일을 지정해 따로 돌린다 |
-| Cloud Function (8개) | `cd functions && npm test` |
+| 보안 규칙 (34개 — Firestore 21 + Storage 13, 에뮬레이터) | `cd tests && npm test` — Java 필요, `tests/README.md` 참고 |
+| 관리자 웹 접근 경로 (4개) | `tests/admin-access.test.mjs` — **기본 `npm test`에 들어 있지 않다.** 파일을 지정해 따로 돌린다 |
 | 관리자 웹 (테스트 114개) | `cd admin && npm run build && npm test && npm run lint` |
 
 계측 테스트(androidTest)는 둘이다 — 프로젝트 생성 시 딸려온 `ExampleInstrumentedTest` 스텁과
@@ -206,25 +208,23 @@ Firestore → `ThemeManager` → `MiyaTheme`까지 그대로 흐르지만 **읽�
 ```
 themes/{themeId}    name, mainImage, fontType, primaryLight, primaryDark,
                     isDefault, order,
-                    unlockMethod: "free"|"code",   ← 반드시 존재
-                    kind: "skin"|"voicePack"
+                    kind: "skin"|"voicePack",
+                    draft: true                ← 있으면 앱 갤러리에서 빠진다(서버는 안 가린다)
 voices/{voiceId}    themeId, name, audioUrl
 videos/{videoId}    themeId, name, videoUrl, durationSec,
                     focusX, focusY             ← 잘라 채울 때 가운데에 둘 지점(0~1)
-codes/{CODE}        themeId, active            ← 문서 ID가 코드. 대문자. 관리자 전용
 schedules/{id}      date("2026-07-25"), startTime("20:00", 없으면 시간 미정),
                     title, description, category
 ddays/{id}          title, date, emoji, mainImage, repeatsYearly, baseYear, order
 notices/{id}        title, body, mainImage, pinned      ← 공지 화면·홈 카드
-users/{uid}         appliedThemeId             ← 앱이 쓰는 것은 이 필드뿐이다
-  └ unlocks/{themeId}   unlockedAt, via: "free"|"code"   ← 개방 기록
 admins/{uid}        문서가 있으면 관리자
-rateLimits/{uid}    failures[]                 ← 함수 전용, 클라이언트 접근 차단
 ```
 
-**기본 테마는 문서 ID가 아니라 `isDefault: true`로 찾는다.** 관리자 웹으로 만든 테마는 자동 생성 ID를 가지므로 ID를 코드에 박으면 안 된다(실제로 그 불일치로 신규 유저 홈이 비어 있었다).
+**유저별 문서가 없다.** 적용 중인 테마도 기기의 SharedPreferences에만 있다. 예전엔 `users/{uid}.appliedThemeId`에 사본을 뒀지만, 익명 세션이라 다른 기기에서 읽힐 수 없어 쓰기만 하고 읽히지 않는 값이었다.
 
-시드: `scripts/seed-firestore.mjs`, 정규화: `scripts/normalize-themes.mjs`
+**기본 테마는 문서 ID가 아니라 `isDefault: true`로 찾는다.** 관리자 웹으로 만든 테마는 자동 생성 ID를 가지므로 ID를 코드에 박으면 안 된다(실제로 그 불일치로 신규 유저 홈이 비어 있었다). 표시가 없으면 `order`가 가장 앞선 테마를 쓴다.
+
+시드: `scripts/seed-firestore.mjs`
 
 ---
 
@@ -235,14 +235,14 @@ app/src/main/java/com/nemuria/miya/
 ├── MainActivity.kt              # 화면 전환 + 바텀바 + 권한 게이트
 ├── ui/theme/                    # MiyaColors, Theme(MiyaTheme), Type, ThemeManager
 ├── ui/components/               # SoftComponents, GothicComponents, BottomBar ...
-├── ui/login/ home/ shop/ alarm/ schedule/ notice/ settings/ onboarding/ permission/
+├── ui/auth/ home/ shop/ alarm/ schedule/ notice/ settings/ onboarding/ permission/
 ├── service/                     # AlarmService(포그라운드), VideoPlaybackWatchdog, AlarmSession
 ├── receiver/                    # AlarmReceiver, BootReceiver
 ├── data/repository/
-│   ├── AccessibleThemes.kt      # "읽을 수 있는 테마" 단일 계산 지점
+│   ├── AccessibleThemes.kt      # 갤러리 테마 목록 (draft를 거른다)
+│   ├── FirebaseSession.kt       # 세션이 생긴 뒤에 Firestore 리스너를 연다 (첫 실행 경쟁 방지)
 │   └── ThemeDocMapping.kt       # 문서→도메인 순수 변환 (테스트 대상)
 admin/                           # 관리자 웹 (React + Vite, Firebase Hosting)
-functions/                       # Cloud Functions (redeemCode, deleteAccount)
 tests/                           # Firestore·Storage 보안 규칙 테스트
 scripts/                         # 시드·정규화 스크립트
 docs/superpowers/specs|plans/    # 설계 문서·구현 플랜
@@ -261,9 +261,9 @@ docs/superpowers/specs|plans/    # 설계 문서·구현 플랜
 ## 8. 알려진 상태 / 미완성
 
 - 홈의 `LIVE` 배지는 고정 라벨이다. 실시간 방송 상태 연동은 안 돼 있다.
-- **Storage 파일은 Firestore와 같은 규칙으로 닫혔다**(2026-08-02). `storage.rules`가 `firestore.get()`으로 소속 테마를 짚어 개방 여부를 판정한다. 앱은 목소리·영상을 Storage SDK로 받고, 이미지는 Coil 인터셉터가 `Authorization` 헤더를 붙인다. **남은 일: `scripts/revoke-storage-tokens.mjs`를 아직 돌리지 않았다면 예전 `?token=` URL이 살아 있어 규칙이 무력하다** — 배포 순서는 `scripts/README.md` 참고.
+- **Storage 파일은 로그인한 요청에만 열린다**(2026-08-02, 판정 단순화 2026-12-02). 앱은 목소리·영상을 Storage SDK로 받고, 이미지는 Coil 인터셉터가 `Authorization` 헤더를 붙인다. **남은 일: `scripts/revoke-storage-tokens.mjs`를 아직 돌리지 않았다면 예전 `?token=` URL이 살아 있어 규칙이 무력하다** — 배포 순서는 `scripts/README.md` 참고.
 - **어드민은 브라우저에서 직접 봐야 한다.** 토큰을 없앤 뒤로 어드민은 SDK(`getBlob`)로 파일을 받는데 그건 XHR이라 **버킷에 CORS 설정이 있어야 한다**(`cors.json`, 2026-08-24 최초 적용). 규칙 테스트와 앱으로만 검증하면 어드민에서 이미지가 안 뜨는 것을 놓친다.
-- 무료 보이스팩을 내리는 수단이 없다. 코드 전용 팩은 코드를 비활성화하면 되지만, 무료 팩은 테마 문서를 지워야 한다.
+- 이미 공개한 보이스팩을 잠시 내리려면 `draft`로 돌리면 된다. 갤러리와 알람 목록에서는 빠지지만, 그 팩의 목소리로 이미 맞춰 둔 알람은 받아 둔 파일로 계속 울린다.
 - **알람 두 개가 1분 차로 겹치면** 앞 알람의 영상이 계속 재생되는 채로 뒤 알람의 소리가 함께 난다. 끄기 한 번에 둘 다 멈추므로 막다른 곳은 아니다.
 - **가로 영상은 `focusY`가 무시된다.** 세로 화면을 채우면 세로로 밀 여지가 없어서이며 사양이다(`ui/alarm/VideoCrop.kt`). 세로 초점을 쓰려면 세로 영상이 필요하다.
 - **폴더블의 접힘 전환은 실기기로 확인되지 않았다.** 회전으로 대리 검증했다(`docs/RELEASE-CHECKLIST.md` T12).

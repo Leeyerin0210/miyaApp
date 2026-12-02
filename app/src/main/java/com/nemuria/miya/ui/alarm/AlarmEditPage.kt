@@ -400,7 +400,6 @@ fun MiyaTimePicker(
 fun AlarmEditPage(
     alarm: MiyaAlarm,
     themeVoicesMap: Map<Theme, List<VoiceAsset>>,
-    allThemeVoices: List<ThemeVoicesUi> = emptyList(),
     playingVoiceId: String?,
     isBuffering: Boolean,
     isPlaying: Boolean,
@@ -545,7 +544,6 @@ fun AlarmEditPage(
                 } else {
                     AlarmVoiceSection(
                         themeVoicesMap = themeVoicesMap,
-                        allThemeVoices = allThemeVoices,
                         selectedVoiceId = voiceId,
                         playingVoiceId = playingVoiceId,
                         isBuffering = isBuffering,
@@ -615,7 +613,6 @@ fun AlarmEditPage(
         if (showVoiceSelection) {
             VoiceSelectionPage(
                 themeVoicesMap = themeVoicesMap,
-                allThemeVoices = allThemeVoices,
                 selectedVoiceId = voiceId,
                 playingVoiceId = playingVoiceId,
                 isBuffering = isBuffering,
@@ -811,7 +808,6 @@ private fun RepeatDayChip(
 @Composable
 private fun AlarmVoiceSection(
     themeVoicesMap: Map<Theme, List<VoiceAsset>>,
-    allThemeVoices: List<ThemeVoicesUi>,
     selectedVoiceId: String,
     playingVoiceId: String?,
     isBuffering: Boolean,
@@ -823,7 +819,6 @@ private fun AlarmVoiceSection(
 
     val selectedTheme = themeVoicesMap.entries.find { (_, voices) -> voices.any { it.id == selectedVoiceId } }?.key
     val selectedVoice = themeVoicesMap.values.flatten().find { it.id == selectedVoiceId }
-        ?: allThemeVoices.flatMap { it.voices }.find { it.id == selectedVoiceId }
 
     SoftCard {
         Row(
@@ -1009,15 +1004,9 @@ private fun buildAlarmScheduleSummary(
         }
     }
 
-private enum class VoiceSelectionTab(val label: String) {
-    OWNED("보유한 음성"),
-    BY_THEME("테마별 보기"),
-}
-
 @Composable
 fun VoiceSelectionPage(
     themeVoicesMap: Map<Theme, List<VoiceAsset>>,
-    allThemeVoices: List<ThemeVoicesUi>,
     selectedVoiceId: String,
     playingVoiceId: String?,
     isBuffering: Boolean,
@@ -1027,15 +1016,14 @@ fun VoiceSelectionPage(
     onClose: () -> Unit,
 ) {
     val colors = MiyaTheme.colors
-    var tab by remember { mutableStateOf(VoiceSelectionTab.OWNED) }
     var previewVoiceId by remember { mutableStateOf(selectedVoiceId) }
     val context = LocalContext.current
 
-    val previewName = remember(previewVoiceId, themeVoicesMap, allThemeVoices) {
+    val previewName = remember(previewVoiceId, themeVoicesMap) {
         if (previewVoiceId == "default_voice") {
             "기본 목소리"
         } else {
-            (themeVoicesMap.values.flatten() + allThemeVoices.flatMap { it.voices })
+            themeVoicesMap.values.flatten()
                 .find { it.id == previewVoiceId }?.name ?: "기본 목소리"
         }
     }
@@ -1079,121 +1067,43 @@ fun VoiceSelectionPage(
             Spacer(modifier = Modifier.size(48.dp))
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                VoiceSelectionTab.values().forEach { t ->
-                    val selected = t == tab
-                    Column(
-                        modifier = Modifier.clickable { tab = t },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = t.label,
-                            fontSize = 15.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (selected) colors.primary else colors.inkMuted,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Box(
-                            modifier = Modifier
-                                .height(2.dp)
-                                .width(if (selected) 40.dp else 0.dp)
-                                .background(colors.primary),
-                        )
-                    }
-                }
-            }
-
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (tab == VoiceSelectionTab.OWNED) {
+                item {
+                    VoiceRow(
+                        imageUrl = null,
+                        name = "기본 목소리",
+                        subtitle = "시스템 기본음",
+                        selected = previewVoiceId == "default_voice",
+                        isBuffering = false,
+                        isPlaying = false,
+                        onClick = { previewVoiceId = "default_voice" },
+                        onPlayClick = null,
+                    )
+                }
+                themeVoicesMap.forEach { (theme, voices) ->
                     item {
-                        VoiceRow(
-                            imageUrl = null,
-                            name = "기본 목소리",
-                            subtitle = "시스템 기본음",
-                            locked = false,
-                            selected = previewVoiceId == "default_voice",
-                            isBuffering = false,
-                            isPlaying = false,
-                            onClick = { previewVoiceId = "default_voice" },
-                            onPlayClick = null,
+                        Text(
+                            text = theme.name,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.primary,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
                         )
                     }
-                    themeVoicesMap.forEach { (theme, voices) ->
-                        item {
-                            Text(
-                                text = theme.name,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.primary,
-                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-                            )
-                        }
-                        items(voices) { voice ->
-                            VoiceRow(
-                                imageUrl = theme.imageUrl,
-                                name = voice.name,
-                                subtitle = theme.name,
-                                locked = false,
-                                selected = previewVoiceId == voice.id,
-                                isBuffering = isBuffering && playingVoiceId == voice.id,
-                                isPlaying = isPlaying && playingVoiceId == voice.id,
-                                onClick = { previewVoiceId = voice.id },
-                                onPlayClick = { onPlayToggle(voice.id, voice.audioUrl) },
-                            )
-                        }
-                    }
-                } else {
-                    allThemeVoices.forEach { (theme, voices) ->
-                        item {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = theme.name,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.primary,
-                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-                                )
-                                if (!theme.isUnlocked) {
-                                    Spacer(modifier = Modifier.size(6.dp))
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = "미개방 테마",
-                                        tint = colors.inkMuted,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                }
-                            }
-                        }
-                        items(voices) { voice ->
-                            VoiceRow(
-                                imageUrl = theme.imageUrl,
-                                name = voice.name,
-                                subtitle = theme.name,
-                                locked = !theme.isUnlocked,
-                                selected = previewVoiceId == voice.id,
-                                isBuffering = isBuffering && playingVoiceId == voice.id,
-                                isPlaying = isPlaying && playingVoiceId == voice.id,
-                                onClick = {
-                                    if (theme.isUnlocked) {
-                                        previewVoiceId = voice.id
-                                    } else {
-                                        Toast.makeText(context, "테마를 먼저 개방해 주세요", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onPlayClick = if (theme.isUnlocked) {
-                                    { onPlayToggle(voice.id, voice.audioUrl) }
-                                } else {
-                                    null
-                                },
-                            )
-                        }
+                    items(voices) { voice ->
+                        VoiceRow(
+                            imageUrl = theme.imageUrl,
+                            name = voice.name,
+                            subtitle = theme.name,
+                            selected = previewVoiceId == voice.id,
+                            isBuffering = isBuffering && playingVoiceId == voice.id,
+                            isPlaying = isPlaying && playingVoiceId == voice.id,
+                            onClick = { previewVoiceId = voice.id },
+                            onPlayClick = { onPlayToggle(voice.id, voice.audioUrl) },
+                        )
                     }
                 }
             }
@@ -1222,7 +1132,6 @@ private fun VoiceRow(
     imageUrl: String?,
     name: String,
     subtitle: String,
-    locked: Boolean,
     selected: Boolean,
     isBuffering: Boolean,
     isPlaying: Boolean,
@@ -1236,8 +1145,7 @@ private fun VoiceRow(
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) colors.surfaceMuted else colors.surface)
             .clickable(onClick = onClick)
-            .padding(10.dp)
-            .alpha(if (locked) 0.5f else 1f),
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         VoiceThumbnail(imageUrl = imageUrl, size = 44.dp)
@@ -1253,15 +1161,7 @@ private fun VoiceRow(
                 onClick = onPlayClick,
             )
         }
-        if (locked) {
-            Spacer(modifier = Modifier.size(8.dp))
-            Icon(
-                imageVector = Icons.Default.Lock,
-                contentDescription = "잠김",
-                tint = colors.inkMuted,
-                modifier = Modifier.size(18.dp),
-            )
-        } else if (selected) {
+        if (selected) {
             Spacer(modifier = Modifier.size(8.dp))
             Icon(
                 imageVector = Icons.Default.CheckCircle,
@@ -1286,8 +1186,6 @@ private val previewVoices = listOf(
     VoiceAsset(id = "v1", themeId = "t1", name = "기본 목소리", audioUrl = ""),
     VoiceAsset(id = "v2", themeId = "t1", name = "상냥한 아침", audioUrl = "", isDownloaded = true),
 )
-
-private val previewThemeVoices = listOf(ThemeVoicesUi(previewTheme, previewVoices))
 
 @Preview(showBackground = true, name = "헤더")
 @Composable
@@ -1372,7 +1270,6 @@ private fun AlarmVoiceSectionPreview() {
     MiyaTheme {
         AlarmVoiceSection(
             themeVoicesMap = mapOf(previewTheme to previewVoices),
-            allThemeVoices = previewThemeVoices,
             selectedVoiceId = "v1",
             playingVoiceId = null,
             isBuffering = false,
@@ -1410,7 +1307,6 @@ private fun VoiceRowPreview() {
                 imageUrl = null,
                 name = "기본 목소리",
                 subtitle = "미야 기본",
-                locked = false,
                 selected = true,
                 isBuffering = false,
                 isPlaying = false,
@@ -1419,9 +1315,8 @@ private fun VoiceRowPreview() {
             )
             VoiceRow(
                 imageUrl = null,
-                name = "잠긴 목소리",
-                subtitle = "코드로 개방",
-                locked = true,
+                name = "상냥한 아침",
+                subtitle = "이벤트 보이스팩",
                 selected = false,
                 isBuffering = false,
                 isPlaying = false,
@@ -1438,7 +1333,6 @@ private fun VoiceSelectionPagePreview() {
     MiyaTheme {
         VoiceSelectionPage(
             themeVoicesMap = mapOf(previewTheme to previewVoices),
-            allThemeVoices = previewThemeVoices,
             selectedVoiceId = "v1",
             playingVoiceId = null,
             isBuffering = false,

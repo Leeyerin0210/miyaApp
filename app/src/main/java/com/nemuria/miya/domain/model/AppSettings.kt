@@ -14,7 +14,6 @@ data class AppSettings(
     val autoStopMinutes: Int = 10,
     val defaultVoiceId: String = "",
     val darkMode: Boolean? = null,
-    val analyticsEnabled: Boolean = true,
     /** 받아 둔 영상을 얼마까지 들고 있을지(MB). 0이면 제한 없이 쌓아 둔다. */
     val videoLimitMb: Int = 300,
 ) {

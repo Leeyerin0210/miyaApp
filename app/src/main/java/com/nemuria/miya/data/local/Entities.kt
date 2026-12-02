@@ -79,7 +79,7 @@ data class BroadcastSettingsEntity(
  * 앱 전역 설정. 한 행만 존재한다([id] = 0).
  *
  * 방송 알림만 다루는 [BroadcastSettingsEntity]와 따로 둔다. 저 테이블은 방송 도메인의
- * 것이고, 이쪽은 알람 동작·화면·수집 동의처럼 성격이 다른 값들이 모인다.
+ * 것이고, 이쪽은 알람 동작·화면·저장처럼 성격이 다른 값들이 모인다.
  */
 @Entity(tableName = "app_settings")
 data class AppSettingsEntity(
@@ -97,7 +97,6 @@ data class AppSettingsEntity(
     val defaultVoiceId: String = "",
     /** null이면 시스템 설정을 따른다. 유저가 스위치를 건드리면 그때부터 명시값이 된다. */
     val darkMode: Boolean? = null,
-    val analyticsEnabled: Boolean = true,
     /** 받아 둔 영상 보관 한도(MB). 0이면 제한 없음. */
     val videoLimitMb: Int = 300,
 )

@@ -27,14 +27,10 @@ async function run() {
     const { id, ...data } = voice;
     batch.set(db.collection("voices").doc(id), data, { merge: true });
   }
-  for (const codeDoc of seed.codes) {
-    const { code, ...data } = codeDoc;
-    batch.set(db.collection("codes").doc(code), data, { merge: true });
-  }
 
   await batch.commit();
   console.log(
-    `Seeded ${seed.themes.length} themes, ${seed.voices.length} voices, ${seed.codes.length} codes.`,
+    `Seeded ${seed.themes.length} themes, ${seed.voices.length} voices.`,
   );
 }
 

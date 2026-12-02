@@ -1,8 +1,13 @@
 /**
  * firestore.rules 검증.
  *
- * 숨김 테마 은폐가 실제로 서버에서 지켜지는지를 고정한다. 규칙은 한 줄만 틀려도
- * 조용히 열리거나 조용히 앱을 망가뜨려서, 이 파일이 그 작업의 안전망이다.
+ * 규칙은 한 줄만 틀려도 조용히 열리거나 조용히 앱을 망가뜨려서, 이 파일이 그
+ * 작업의 안전망이다. 지금 규칙이 지키는 것은 두 가지다 — 읽기에는 세션이
+ * 필요하고, 쓰기는 관리자만 한다.
+ *
+ * 한정 테마 은폐(개방 기록·코드·시도 제한)는 2026-12-02에 걷어냈다. 그때
+ * 사라진 컬렉션들이 기본값대로 막혀 있는지도 함께 본다 — 규칙에서 지웠을 뿐
+ * 데이터는 남아 있을 수 있어서다.
  *
  * 실행: npm test (에뮬레이터를 띄운 뒤 이 파일을 돌린다)
  */
@@ -20,20 +25,14 @@ import {
   doc,
   getDoc,
   getDocs,
-  query,
   setDoc,
-  updateDoc,
-  where,
 } from "firebase/firestore";
 
-const FREE_THEME = "free_theme";
-const HIDDEN_THEME = "hidden_theme";
-const CODE = "SECRET123";
+const THEME = "spring_theme";
+const DRAFT_THEME = "work_in_progress";
 
-/** 아무것도 개방하지 않은 유저 */
+/** 평범한 유저 */
 const ALICE = "alice";
-/** 숨김 테마를 개방한 유저 */
-const BOB = "bob";
 /** admins 컬렉션에 문서가 있는 유저 */
 const ADMIN = "admin_uid";
 
@@ -51,29 +50,24 @@ before(async () => {
 
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await setDoc(doc(db, "themes", FREE_THEME), {
-      name: "무료 테마",
-      unlockMethod: "free",
+    await setDoc(doc(db, "themes", THEME), { name: "봄바람", kind: "skin" });
+    await setDoc(doc(db, "themes", DRAFT_THEME), {
+      name: "만들고 있는 테마",
       kind: "skin",
+      draft: true,
     });
-    await setDoc(doc(db, "themes", HIDDEN_THEME), {
-      name: "숨김 테마",
-      unlockMethod: "code",
-      kind: "voicePack",
-    });
-    await setDoc(doc(db, "voices", "v_free"), { themeId: FREE_THEME, name: "무료 목소리" });
-    await setDoc(doc(db, "voices", "v_hidden"), { themeId: HIDDEN_THEME, name: "숨김 목소리" });
-    await setDoc(doc(db, "videos", "vid_hidden"), { themeId: HIDDEN_THEME, name: "숨김 영상" });
-    await setDoc(doc(db, "codes", CODE), { themeId: HIDDEN_THEME, active: true });
-    await setDoc(doc(db, "rateLimits", ALICE), { failures: [] });
-    // BOB만 숨김 테마를 개방한 상태로 둔다.
-    await setDoc(doc(db, "users", BOB, "unlocks", HIDDEN_THEME), { via: "code" });
+    await setDoc(doc(db, "voices", "v1"), { themeId: THEME, name: "상냥한 아침" });
+    await setDoc(doc(db, "videos", "vid1"), { themeId: THEME, name: "아침 영상" });
     await setDoc(doc(db, "admins", ADMIN), { grantedAt: 0 });
     await setDoc(doc(db, "notices", "n1"), {
       title: "업데이트 안내",
       body: "본문",
       pinned: false,
     });
+    // 걷어낸 계층의 잔존 데이터. 규칙에서 빠졌으니 아무도 못 읽어야 한다.
+    await setDoc(doc(db, "codes", "SECRET123"), { themeId: THEME, active: true });
+    await setDoc(doc(db, "rateLimits", ALICE), { failures: [] });
+    await setDoc(doc(db, "users", ALICE), { appliedThemeId: THEME });
   });
 });
 
@@ -83,158 +77,113 @@ after(async () => {
 
 const anon = () => testEnv.unauthenticatedContext().firestore();
 const alice = () => testEnv.authenticatedContext(ALICE).firestore();
-const bob = () => testEnv.authenticatedContext(BOB).firestore();
 const adminUser = () => testEnv.authenticatedContext(ADMIN).firestore();
 
-describe("themes 은폐", () => {
-  it("1. 비인증이 전체 목록을 조회하면 거부된다", async () => {
+describe("themes 읽기", () => {
+  it("1. 로그인 유저는 전체 목록을 조회할 수 있다", async () => {
+    const snap = await assertSucceeds(getDocs(collection(alice(), "themes")));
+    assert.equal(snap.size, 2);
+  });
+
+  it("2. 비인증은 조회할 수 없다", async () => {
     await assertFails(getDocs(collection(anon(), "themes")));
   });
 
-  it("2. 비인증이 무료로 좁혀 조회하면 허용된다", async () => {
-    const snap = await assertSucceeds(
-      getDocs(query(collection(anon(), "themes"), where("unlockMethod", "==", "free"))),
-    );
-    assert.deepEqual(
-      snap.docs.map((d) => d.id),
-      [FREE_THEME],
-      "숨김 테마가 목록에 섞이면 안 된다",
-    );
+  it("3. 비인증은 문서 하나도 읽을 수 없다", async () => {
+    await assertFails(getDoc(doc(anon(), "themes", THEME)));
   });
 
-  it("2-b. 로그인 유저도 좁히지 않은 전체 조회는 거부된다", async () => {
-    await assertFails(getDocs(collection(bob(), "themes")));
-  });
-
-  it("3. 미개방 유저는 숨김 테마 문서를 읽을 수 없다", async () => {
-    await assertFails(getDoc(doc(alice(), "themes", HIDDEN_THEME)));
-  });
-
-  it("4. 개방한 유저는 숨김 테마 문서를 읽을 수 있다", async () => {
-    const snap = await assertSucceeds(getDoc(doc(bob(), "themes", HIDDEN_THEME)));
-    assert.equal(snap.data().name, "숨김 테마");
-  });
-
-  it("4-b. 무료 테마는 비인증도 문서 단위로 읽을 수 있다", async () => {
-    await assertSucceeds(getDoc(doc(anon(), "themes", FREE_THEME)));
+  /**
+   * draft는 앱이 거르는 표시일 뿐이고 규칙은 가리지 않는다. 그 사실을 테스트로
+   * 못박아 둔다 — "서버가 숨겨 준다"고 착각한 채 감춰야 할 것을 draft에 맡기는
+   * 일을 막기 위해서다.
+   */
+  it("4. 작업 중 테마도 서버는 가리지 않는다", async () => {
+    await assertSucceeds(getDoc(doc(alice(), "themes", DRAFT_THEME)));
   });
 });
 
-describe("codes 차단", () => {
-  it("5. 일반 유저는 코드 문서를 읽을 수 없다", async () => {
-    await assertFails(getDoc(doc(alice(), "codes", CODE)));
+describe("쓰기 권한", () => {
+  it("5. 일반 유저는 테마를 쓸 수 없다", async () => {
+    await assertFails(setDoc(doc(alice(), "themes", "new_theme"), { name: "위조" }));
   });
 
-  it("5-b. 일반 유저는 코드 목록을 조회할 수 없다", async () => {
-    await assertFails(getDocs(collection(alice(), "codes")));
+  it("6. 일반 유저는 테마를 지울 수 없다", async () => {
+    await assertFails(deleteDoc(doc(alice(), "themes", THEME)));
   });
 
-  it("5-c. 비인증도 마찬가지다", async () => {
-    await assertFails(getDoc(doc(anon(), "codes", CODE)));
-  });
-});
-
-describe("unlocks 위조 차단", () => {
-  it("6. 무료 테마는 스스로 개방할 수 있다", async () => {
-    await assertSucceeds(
-      setDoc(doc(alice(), "users", ALICE, "unlocks", FREE_THEME), {
-        via: "free",
-        unlockedAt: new Date(),
-      }),
-    );
-  });
-
-  it("7. 코드 전용 테마는 스스로 개방할 수 없다", async () => {
-    await assertFails(
-      setDoc(doc(alice(), "users", ALICE, "unlocks", HIDDEN_THEME), {
-        via: "free",
-        unlockedAt: new Date(),
-      }),
-    );
-  });
-
-  it("7-b. via를 code로 속여도 막힌다", async () => {
-    await assertFails(
-      setDoc(doc(alice(), "users", ALICE, "unlocks", HIDDEN_THEME), {
-        via: "code",
-        unlockedAt: new Date(),
-      }),
-    );
-  });
-
-  it("7-c. 남의 개방 기록은 만들 수 없다", async () => {
-    await assertFails(
-      setDoc(doc(alice(), "users", BOB, "unlocks", FREE_THEME), {
-        via: "free",
-        unlockedAt: new Date(),
-      }),
-    );
-  });
-
-  it("8. 개방 기록은 고칠 수도 지울 수도 없다", async () => {
-    await assertFails(updateDoc(doc(bob(), "users", BOB, "unlocks", HIDDEN_THEME), { via: "free" }));
-    await assertFails(deleteDoc(doc(bob(), "users", BOB, "unlocks", HIDDEN_THEME)));
-  });
-
-  it("8-b. 자기 개방 기록은 읽을 수 있다", async () => {
-    await assertSucceeds(getDoc(doc(bob(), "users", BOB, "unlocks", HIDDEN_THEME)));
+  it("7. 관리자는 테마를 쓸 수 있다", async () => {
+    await assertSucceeds(setDoc(doc(adminUser(), "themes", "admin_theme"), { name: "관리자" }));
   });
 });
 
-describe("voices·videos 은폐", () => {
-  it("9. 미개방 숨김 테마의 목소리는 읽을 수 없다", async () => {
-    await assertFails(getDoc(doc(alice(), "voices", "v_hidden")));
+describe("voices·videos", () => {
+  it("8. 로그인 유저는 목소리 전체를 조회할 수 있다", async () => {
+    await assertSucceeds(getDocs(collection(alice(), "voices")));
   });
 
-  it("9-b. 개방한 유저는 그 목소리를 읽을 수 있다", async () => {
-    await assertSucceeds(getDoc(doc(bob(), "voices", "v_hidden")));
+  it("9. 비인증은 목소리를 읽을 수 없다", async () => {
+    await assertFails(getDocs(collection(anon(), "voices")));
   });
 
-  it("9-c. 무료 테마의 목소리는 누구나 읽을 수 있다", async () => {
-    await assertSucceeds(getDoc(doc(anon(), "voices", "v_free")));
+  it("10. 영상도 같은 규칙을 따른다", async () => {
+    await assertSucceeds(getDocs(collection(alice(), "videos")));
+    await assertFails(getDocs(collection(anon(), "videos")));
   });
 
-  it("9-d. 목소리 전체 조회는 숨김이 섞여 거부된다", async () => {
-    await assertFails(getDocs(collection(alice(), "voices")));
-  });
-
-  it("9-e. 개방한 테마로 좁힌 조회는 허용된다", async () => {
-    const snap = await assertSucceeds(
-      getDocs(query(collection(bob(), "voices"), where("themeId", "==", HIDDEN_THEME))),
-    );
-    assert.equal(snap.size, 1);
-  });
-
-  it("9-f. 영상도 같은 규칙을 따른다", async () => {
-    await assertFails(getDoc(doc(alice(), "videos", "vid_hidden")));
-    await assertSucceeds(getDoc(doc(bob(), "videos", "vid_hidden")));
+  it("11. 일반 유저는 목소리를 쓸 수 없다", async () => {
+    await assertFails(setDoc(doc(alice(), "voices", "v_fake"), { themeId: THEME }));
   });
 });
 
-describe("rateLimits 차단", () => {
-  it("10. 일반 유저는 자기 카운터조차 볼 수 없다", async () => {
+describe("걷어낸 계층은 아무도 못 읽는다", () => {
+  it("12. 코드 문서는 관리자도 읽을 수 없다", async () => {
+    await assertFails(getDoc(doc(alice(), "codes", "SECRET123")));
+    await assertFails(getDoc(doc(adminUser(), "codes", "SECRET123")));
+  });
+
+  it("13. 시도 카운터는 자기 것조차 못 본다", async () => {
     await assertFails(getDoc(doc(alice(), "rateLimits", ALICE)));
-    await assertFails(setDoc(doc(alice(), "rateLimits", ALICE), { failures: [] }));
+  });
+
+  it("14. users 문서는 본인도 읽거나 쓸 수 없다", async () => {
+    await assertFails(getDoc(doc(alice(), "users", ALICE)));
+    await assertFails(setDoc(doc(alice(), "users", ALICE), { appliedThemeId: "x" }));
+  });
+
+  it("15. 개방 기록을 새로 만들 수도 없다", async () => {
+    await assertFails(
+      setDoc(doc(alice(), "users", ALICE, "unlocks", THEME), { via: "free" }),
+    );
   });
 });
 
 describe("공지", () => {
-  it("11. 비인증도 공지를 읽을 수 있다", async () => {
-    // 홈은 로그인 뒤에만 그려지지만, 규칙에서까지 로그인을 요구할 이유는 없다.
-    // ddays·schedules와 같은 취급이다.
-    await assertSucceeds(getDoc(doc(anon(), "notices", "n1")));
-    await assertSucceeds(getDocs(collection(anon(), "notices")));
+  it("16. 비인증도 공지를 읽을 수 있다", async () => {
+    const snap = await assertSucceeds(getDoc(doc(anon(), "notices", "n1")));
+    assert.equal(snap.get("title"), "업데이트 안내");
   });
 
-  it("12. 일반 유저는 공지를 쓸 수 없다", async () => {
-    await assertFails(setDoc(doc(alice(), "notices", "n2"), { title: "가짜" }));
-    await assertFails(updateDoc(doc(alice(), "notices", "n1"), { title: "고침" }));
-    await assertFails(deleteDoc(doc(alice(), "notices", "n1")));
+  it("17. 일반 유저는 공지를 쓸 수 없다", async () => {
+    await assertFails(setDoc(doc(alice(), "notices", "n2"), { title: "위조" }));
   });
 
-  it("13. 관리자는 공지를 쓸 수 있다", async () => {
-    await assertSucceeds(
-      setDoc(doc(adminUser(), "notices", "n_admin"), { title: "관리자 공지", body: "" }),
-    );
+  it("18. 관리자는 공지를 쓸 수 있다", async () => {
+    await assertSucceeds(setDoc(doc(adminUser(), "notices", "n3"), { title: "공지" }));
+  });
+});
+
+describe("admins", () => {
+  it("19. 자기 관리자 문서는 읽을 수 있다", async () => {
+    await assertSucceeds(getDoc(doc(adminUser(), "admins", ADMIN)));
+  });
+
+  it("20. 남의 관리자 문서는 읽을 수 없다", async () => {
+    await assertFails(getDoc(doc(alice(), "admins", ADMIN)));
+  });
+
+  it("21. 관리자 자격은 아무도 스스로 줄 수 없다", async () => {
+    await assertFails(setDoc(doc(alice(), "admins", ALICE), { grantedAt: 0 }));
+    await assertFails(setDoc(doc(adminUser(), "admins", ALICE), { grantedAt: 0 }));
   });
 });

@@ -20,8 +20,6 @@ okhttp = "4.12.0"
 lifecycle = "2.8.7"
 firebaseBom = "33.9.0"
 calendarCompose = "2.0.0"
-credentials = "1.3.0"
-googleid = "1.1.1"
 # 0.1.0의 libtoolChecker.so는 4KB 정렬이라 16KB 페이지 기기에서 막힌다.
 rootbeer = "0.1.1"
 
@@ -63,9 +61,7 @@ coil-gif = { group = "io.coil-kt", name = "coil-gif", version.ref = "coil" }
 # Firebase
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore-ktx" }
-firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics-ktx" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth-ktx" }
-firebase-functions = { group = "com.google.firebase", name = "firebase-functions-ktx" }
 firebase-storage = { group = "com.google.firebase", name = "firebase-storage-ktx" }
 calendar-compose = { module = "com.kizitonwose.calendar:compose", version.ref = "calendarCompose" }
 
@@ -73,9 +69,6 @@ calendar-compose = { module = "com.kizitonwose.calendar:compose", version.ref = 
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 
 # Credential Manager
-androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
-androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
-googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
 
 # 루팅 탐지
 rootbeer-lib = { group = "com.scottyab", name = "rootbeer-lib", version.ref = "rootbeer" }

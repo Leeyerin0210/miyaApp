@@ -2,9 +2,9 @@ package com.nemuria.miya.ui.theme
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.nemuria.miya.data.repository.FirebaseSession
 import com.nemuria.miya.data.repository.defaultThemeIdFrom
 import com.nemuria.miya.data.repository.themeKindOf
 import com.nemuria.miya.data.repository.toTheme
@@ -28,7 +28,7 @@ class ThemeManager
     constructor(
         @ApplicationContext private val context: Context,
         private val firestore: FirebaseFirestore,
-        private val firebaseAuth: FirebaseAuth,
+        private val session: FirebaseSession,
     ) {
         private val prefs: SharedPreferences =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -70,6 +70,9 @@ class ThemeManager
         private var listenerRegistration: ListenerRegistration? = null
 
         fun observeAppliedTheme() {
+            // 세션이 없으면 규칙이 막고, 막힌 리스너는 다시 열리지 않는다. 첫 실행의
+            // onStart가 여기에 해당한다 — 세션이 생기면 [syncAppliedTheme]이 다시 연다.
+            if (!session.isActive) return
             listenerRegistration?.remove()
             listenerRegistration = firestore
                 .collection("themes")
@@ -98,36 +101,23 @@ class ThemeManager
                 }
         }
 
-        /** 갤러리에서 테마 "적용" 시 호출. 로컬 prefs + user 문서에 저장 후 재관찰. */
+        /** 갤러리에서 테마 "적용" 시 호출. 로컬 prefs에 저장 후 재관찰. */
         suspend fun setAppliedTheme(themeId: String) {
             _appliedThemeId.value = themeId
             prefs.edit().putString(KEY_APPLIED_THEME, themeId).apply()
             observeAppliedTheme()
-            val uid = firebaseAuth.currentUser?.uid ?: return
-            runCatching {
-                firestore.collection("users").document(uid).set(
-                    hashMapOf("appliedThemeId" to themeId),
-                    com.google.firebase.firestore.SetOptions.merge(),
-                ).await()
-            }
         }
 
         /**
-         * 원격(users/{uid}.appliedThemeId)에 저장된 적용 테마를 1회 읽어 반영한 뒤 관찰을 시작한다.
-         * 교차기기/재설치 시 로컬 prefs가 비어도 서버에 저장된 선택을 복원한다.
+         * 적용 테마를 정하고 관찰을 시작한다.
+         *
+         * 한때는 `users/{uid}.appliedThemeId`에 사본을 두고 여기서 읽었다. 기기를
+         * 옮겨도 선택이 따라오게 하려는 의도였지만 그렇게 동작한 적이 없다 —
+         * 세션이 익명이라 재설치·기기 변경이면 uid가 새로 생기고, 같은 설치본이면
+         * prefs에 이미 값이 있다. 읽히는 경우가 없는 쓰기였으므로 걷어냈다.
          */
-        suspend fun syncAppliedThemeFromRemote() {
-            val uid = firebaseAuth.currentUser?.uid
-            if (uid != null) {
-                runCatching {
-                    val doc = firestore.collection("users").document(uid).get().await()
-                    val remote = doc.getString("appliedThemeId")
-                    if (!remote.isNullOrBlank() && remote != _appliedThemeId.value) {
-                        _appliedThemeId.value = remote
-                        prefs.edit().putString(KEY_APPLIED_THEME, remote).apply()
-                    }
-                }
-            }
+        suspend fun syncAppliedTheme() {
+            session.await()
             resolveDefaultThemeId()
             // 적용된 테마 문서가 없으면(첫 실행이거나 테마가 지워졌으면) 관찰해봐야
             // 아무것도 안 온다. 그전에 실제 기본 테마로 바꿔 둔다.
@@ -140,15 +130,19 @@ class ThemeManager
         /**
          * 서버에서 isDefault로 표시된 테마를 찾아 기억한다.
          *
-         * 목록 쿼리는 보안 규칙상 무료 테마로 좁혀야 통과한다. 기본 테마는 언제나
-         * 무료이므로 이 조건으로 충분하다.
+         * order 순으로 정렬해 넘긴다. isDefault 표시가 아무 테마에도 없으면
+         * [defaultThemeIdFrom]이 첫 테마를 쓰는데, 정렬하지 않으면 그 "첫 테마"가
+         * Firestore가 돌려준 임의 순서에 따라 바뀐다 — 홈 화면이 실행마다 다른
+         * 테마로 열릴 수 있다는 뜻이다. 작업 중(draft) 테마도 걸러낸다.
          */
         private suspend fun resolveDefaultThemeId() {
             val themes = runCatching {
                 firestore.collection("themes")
-                    .whereEqualTo("unlockMethod", FREE_UNLOCK_METHOD)
                     .get().await()
-                    .documents.map { it.toTheme() }
+                    .documents
+                    .filterNot { it.getBoolean("draft") == true }
+                    .sortedBy { it.getLong("order") ?: Long.MAX_VALUE }
+                    .map { it.toTheme() }
             }.getOrNull() ?: return
             val resolved = defaultThemeIdFrom(themes) ?: return
             if (resolved == resolvedDefaultThemeId) return
@@ -175,13 +169,6 @@ class ThemeManager
         private fun applyThemeIdLocally(themeId: String) {
             _appliedThemeId.value = themeId
             prefs.edit().putString(KEY_APPLIED_THEME, themeId).apply()
-            firebaseAuth.currentUser?.uid?.let { uid ->
-                // 원격 값도 맞춰 둔다. 실패해도 로컬은 이미 정상이라 그냥 둔다.
-                firestore.collection("users").document(uid).set(
-                    hashMapOf("appliedThemeId" to themeId),
-                    com.google.firebase.firestore.SetOptions.merge(),
-                )
-            }
         }
 
         fun stopObserveTheme() {
@@ -222,7 +209,6 @@ class ThemeManager
              */
             const val SEED_THEME_ID = "nemuria_miya"
 
-            private const val FREE_UNLOCK_METHOD = "free"
             private const val KEY_DEFAULT_THEME = "resolvedDefaultThemeId"
             private const val PREFS_NAME = "miya_theme_cache"
             private const val KEY_PRIMARY_LIGHT = "primaryLight"

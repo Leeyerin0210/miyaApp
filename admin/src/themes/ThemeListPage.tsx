@@ -74,7 +74,7 @@ export function ThemeListPage() {
                   <span className="mono">{String(theme.order).padStart(2, '0')}</span>
                 </div>
                 <div className="theme-card-meta">
-                  {theme.unlockMethod === 'code' ? '코드 필요' : '무료'} ·{' '}
+                  {theme.draft ? '작업 중' : '공개'} ·{' '}
                   {theme.fontType === 'GOTHIC' ? '고딕' : 'PRETENDARD'}
                 </div>
               </div>

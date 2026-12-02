@@ -72,4 +72,63 @@ class MiyaDatabaseMigrationTest {
             assertEquals(300, c.getInt(2))
         }
     }
+
+    /**
+     * 13 → 14는 열을 **지우는** 이관이다. 테이블을 새로 만들어 옮겨 담으므로,
+     * 옮기다 빠뜨린 열이 있으면 유저가 정해 둔 설정이 기본값으로 돌아간다.
+     * 그래서 값을 전부 확인한다.
+     */
+    @Test
+    fun migrate13To14_수집_동의_열만_사라지고_나머지는_그대로다() {
+        val dbName = "migration-test-13-14"
+
+        helper.createDatabase(dbName, 13).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO alarms
+                    (id, title, time, isEnabled, repeatDays, date, voiceId, label, isOneTime, videoId)
+                VALUES (9, '기상', '06:40', 1, '6,7', NULL, 'voice-2', NULL, 0, 'video-2')
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                INSERT INTO app_settings
+                    (id, snoozeMinutes, snoozeCount, alarmVolume, vibrate, autoStopMinutes,
+                     defaultVoiceId, darkMode, analyticsEnabled, videoLimitMb)
+                VALUES (0, 15, 10, 35, 0, 5, 'voice-2', 0, 1, 150)
+                """.trimIndent(),
+            )
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 14, true, *MiyaDatabase.MIGRATIONS)
+
+        db.query("SELECT id, title, videoId, isEnabled FROM alarms").use { c ->
+            assertTrue("이관 뒤 알람이 사라졌다", c.moveToFirst())
+            assertEquals(9, c.getInt(0))
+            assertEquals("기상", c.getString(1))
+            assertEquals("video-2", c.getString(2))
+            assertEquals(1, c.getInt(3))
+        }
+
+        db.query(
+            "SELECT snoozeMinutes, snoozeCount, alarmVolume, vibrate, autoStopMinutes, " +
+                "defaultVoiceId, darkMode, videoLimitMb FROM app_settings WHERE id = 0",
+        ).use { c ->
+            assertTrue("이관 뒤 설정이 사라졌다", c.moveToFirst())
+            assertEquals(15, c.getInt(0))
+            assertEquals(10, c.getInt(1))
+            assertEquals(35, c.getInt(2))
+            assertEquals(0, c.getInt(3))
+            assertEquals(5, c.getInt(4))
+            assertEquals("voice-2", c.getString(5))
+            assertEquals(0, c.getInt(6))
+            assertEquals(150, c.getInt(7))
+        }
+
+        // 열 자체가 없어야 한다. 남아 있으면 Room의 스키마 대조가 통과해도
+        // "끌 수 있는 수집이 있다"는 오해가 DB에 남는다.
+        db.query("SELECT * FROM app_settings LIMIT 0").use { c ->
+            assertEquals(-1, c.getColumnIndex("analyticsEnabled"))
+        }
+    }
 }

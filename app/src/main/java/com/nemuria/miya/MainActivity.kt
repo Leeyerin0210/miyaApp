@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import com.nemuria.miya.ui.alarm.AlarmScreen
+import com.nemuria.miya.ui.auth.SignInGate
 import com.nemuria.miya.ui.components.MiyaBottomNavigationBar
 import com.nemuria.miya.ui.home.HomeScreen
 import com.nemuria.miya.ui.onboarding.CoachMarkOverlay
@@ -63,6 +64,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var alarmRepository: com.nemuria.miya.domain.repository.AlarmRepository
+
+    @Inject
+    lateinit var authRepository: com.nemuria.miya.domain.repository.AuthRepository
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,19 +106,16 @@ class MainActivity : ComponentActivity() {
                 darkModeOverride = appSettings.darkMode,
             ) {
                 val colors = MiyaTheme.colors
-                val auth = com.google.firebase.auth.FirebaseAuth
-                    .getInstance()
-                val startDestination = if (auth.currentUser != null) "home" else "login"
-                var currentScreen by remember { mutableStateOf(startDestination) }
+                var currentScreen by remember { mutableStateOf("home") }
                 var isEditingAlarm by remember { mutableStateOf(false) }
                 var alarmBackTrigger by remember { mutableIntStateOf(0) }
                 var alarmStartEditingTrigger by remember { mutableIntStateOf(0) }
                 // 갤러리에서 "이 목소리로 알람"을 눌렀을 때 넘겨줄 목소리
                 var alarmStartEditingVoiceId by remember { mutableStateOf<String?>(null) }
 
-                // 홈 화면 진입(최초 로그인 상태 또는 로그인 성공 직후) 시 원격 적용 테마 동기화
+                // 홈 화면에 들어올 때 원격 적용 테마 동기화
                 LaunchedEffect(currentScreen) {
-                    if (currentScreen == "home") themeManager.syncAppliedThemeFromRemote()
+                    if (currentScreen == "home") themeManager.syncAppliedTheme()
                 }
 
                 val prefs = remember { getSharedPreferences("miya_prefs", Context.MODE_PRIVATE) }
@@ -130,22 +131,23 @@ class MainActivity : ComponentActivity() {
                 // 1~3단계: 홈/알람 탭에 붙는 코치마크 가이드 투어
                 var onboardingStep by remember {
                     mutableStateOf(
-                        if (startDestination == "home" && !onboardingAlreadyDone) {
-                            OnboardingStep.HomeIntro
-                        } else {
-                            null
-                        },
+                        if (onboardingAlreadyDone) null else OnboardingStep.HomeIntro,
                     )
                 }
                 var coachMarkTargetBounds by remember { mutableStateOf<Rect?>(null) }
                 LaunchedEffect(onboardingStep) { coachMarkTargetBounds = null }
 
-                // 구글/이메일 로그인 성공 시 공통으로 실행 — 홈 이동 + (최초라면) 온보딩 투어 시작
-                fun handleLoginSuccess() {
-                    currentScreen = "home"
-                    if (!onboardingAlreadyDone) {
-                        onboardingStep = OnboardingStep.HomeIntro
-                    }
+                // 세션을 만든다. 로그인이 아니라 보안 규칙을 통과하기 위한 익명 세션이다
+                // (AuthRepository 주석 참고). 두 번째 실행부터는 저장된 세션이 즉시
+                // 돌아오므로 게이트가 눈에 띄지 않는다.
+                var sessionReady by remember { mutableStateOf(false) }
+                var sessionFailed by remember { mutableStateOf(false) }
+                var signInAttempt by remember { mutableIntStateOf(0) }
+                LaunchedEffect(signInAttempt) {
+                    sessionFailed = false
+                    authRepository.ensureSignedIn()
+                        .onSuccess { sessionReady = true }
+                        .onFailure { sessionFailed = true }
                 }
 
                 // 권한 게이트용 상태. 게이트 자신이 ON_RESUME마다 다시 읽고,
@@ -188,21 +190,6 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
 
-                                "login" -> {
-                                    com.nemuria.miya.ui.login.LoginScreen(
-                                        themeManager = themeManager,
-                                        onLoginSuccess = { handleLoginSuccess() },
-                                        onNavigateToEmailAuth = { currentScreen = "email_auth" },
-                                    )
-                                }
-
-                                "email_auth" -> {
-                                    com.nemuria.miya.ui.login.EmailAuthScreen(
-                                        onBack = { currentScreen = "login" },
-                                        onLoginSuccess = { handleLoginSuccess() },
-                                    )
-                                }
-
                                 "alarm" -> {
                                     AlarmScreen(
                                         onEditingStateChange = { isEditingAlarm = it },
@@ -229,7 +216,6 @@ class MainActivity : ComponentActivity() {
 
                                 "profile" -> {
                                     com.nemuria.miya.ui.settings.SettingsHost(
-                                        onSignedOut = { currentScreen = "login" },
                                         onNavigateToThemes = { currentScreen = "gallery" },
                                     )
                                 }
@@ -238,7 +224,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // 2. 하단 고정 내비게이션 바
-                    if (!isEditingAlarm && currentScreen != "login" && currentScreen != "email_auth") {
+                    if (!isEditingAlarm) {
                         MiyaBottomNavigationBar(
                             currentScreen = currentScreen,
                             onNavigate = { currentScreen = it },
@@ -271,10 +257,16 @@ class MainActivity : ComponentActivity() {
 
                     // 4. 권한 게이트 (최상단) — 알람 권한이 모두 허용될 때까지 앱 본체를 덮는다.
                     // 온보딩 완료 여부와 무관하게, 권한 상태에서 직접 파생된다.
-                    if (shouldShowPermissionGate(permissionState, currentScreen)) {
+                    if (shouldShowPermissionGate(permissionState)) {
                         AlarmPermissionGate(
                             onAllGranted = { permissionState = readAlarmPermissionState(context) },
                         )
+                    }
+
+                    // 5. 세션 게이트 (가장 위) — 세션이 없으면 테마도 목소리도 한 줄
+                    // 읽지 못한다. 권한 게이트보다 먼저 치워야 할 벽이라 위에 둔다.
+                    if (!sessionReady) {
+                        SignInGate(failed = sessionFailed, onRetry = { signInAttempt++ })
                     }
                 }
             }

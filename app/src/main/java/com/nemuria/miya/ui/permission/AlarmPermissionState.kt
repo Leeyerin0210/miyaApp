@@ -23,12 +23,17 @@ data class AlarmPermissionState(
     val allGranted: Boolean get() = notification && exactAlarm && fullScreenIntent
 }
 
-/** 권한 게이트가 덮지 않는 화면. 앱을 알기 전에 권한부터 요구하면 거부율만 올라간다. */
-private val SCREENS_WITHOUT_GATE = setOf("login", "email_auth")
-
-/** 지금 이 화면 위에 권한 게이트를 띄워야 하는가. */
-fun shouldShowPermissionGate(state: AlarmPermissionState, currentScreen: String): Boolean =
-    !state.allGranted && currentScreen !in SCREENS_WITHOUT_GATE
+/**
+ * 권한 게이트를 띄워야 하는가.
+ *
+ * 예전에는 로그인·이메일 화면을 예외로 뒀다. 앱을 알기 전에 권한부터 요구하면
+ * 거부율만 올라가기 때문이었다. 로그인이 없어진 뒤로 그 예외는 가리킬 화면이
+ * 없어졌으므로, 지금은 권한 상태 하나로만 정해진다.
+ *
+ * 첫 실행에 "앱을 알기 전"을 덮는 일은 세션 게이트(`ui/auth/SignInGate.kt`)가
+ * 맡는다. 그쪽이 더 위에 그려져 권한 게이트보다 먼저 보인다.
+ */
+fun shouldShowPermissionGate(state: AlarmPermissionState): Boolean = !state.allGranted
 
 /**
  * 프레임워크에서 현재 권한 상태를 읽는다.

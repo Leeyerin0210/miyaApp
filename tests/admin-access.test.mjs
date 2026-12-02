@@ -1,10 +1,12 @@
 /**
- * 관리자 웹이 쓰는 쿼리가 새 규칙에서 통과하는지 검증한다.
+ * 관리자 웹이 쓰는 쿼리가 규칙에서 통과하는지 검증한다.
  *
- * 앱 쪽은 좁힌 쿼리만 쓰지만, 관리자 웹은 테마 전체를 orderBy('order')로 훑는다.
- * 이 경로가 막히면 관리자가 테마를 고칠 수 없게 되므로 따로 고정한다.
+ * 관리자 웹은 테마 전체를 orderBy('order')로 훑는다. 이 경로가 막히면 관리자가
+ * 테마를 고칠 수 없게 되므로 따로 고정한다.
  *
- * 특히 unlockMethod 필드가 아직 없는 옛 문서가 섞여 있을 때도 통과해야 한다.
+ * 한정 테마가 있던 시절에는 이 파일이 "옛 문서(unlockMethod 없음)도 관리자에게는
+ * 보인다"를 같이 지켰다. 목록 쿼리를 좁혀야만 통과하던 규칙이 사라졌으므로 그
+ * 걱정도 사라졌다 — 이제 필드가 비어 있어도 목록에 잡힌다.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +16,7 @@ import {
   assertSucceeds,
   initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, getDocs, orderBy, query, setDoc } from "firebase/firestore";
+import { collection, doc, getDocs, orderBy, query, setDoc } from "firebase/firestore";
 
 const ADMIN = "admin_uid";
 const NOBODY = "nobody_uid";
@@ -34,23 +36,10 @@ before(async () => {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await setDoc(doc(db, "admins", ADMIN), { grantedAt: new Date() });
-    // 정규화된 문서
-    await setDoc(doc(db, "themes", "normalized"), {
-      name: "정규화됨",
-      order: 0,
-      unlockMethod: "free",
-      kind: "skin",
-    });
-    // 정규화 전 옛 문서 — unlockMethod·kind가 없다
+    await setDoc(doc(db, "themes", "normalized"), { name: "정규화됨", order: 0, kind: "skin" });
+    // 필드가 비어 있는 옛 문서
     await setDoc(doc(db, "themes", "legacy"), { name: "옛문서", order: 1 });
-    // 숨김 테마
-    await setDoc(doc(db, "themes", "hidden"), {
-      name: "숨김",
-      order: 2,
-      unlockMethod: "code",
-      kind: "skin",
-    });
-    await setDoc(doc(db, "codes", "SECRET123"), { themeId: "hidden", active: true });
+    await setDoc(doc(db, "themes", "wip"), { name: "작업 중", order: 2, draft: true });
   });
 });
 
@@ -60,6 +49,7 @@ after(async () => {
 
 const admin = () => testEnv.authenticatedContext(ADMIN).firestore();
 const nobody = () => testEnv.authenticatedContext(NOBODY).firestore();
+const anon = () => testEnv.unauthenticatedContext().firestore();
 
 describe("관리자 웹 접근", () => {
   it("관리자는 테마 전체를 orderBy로 훑을 수 있다", async () => {
@@ -68,36 +58,25 @@ describe("관리자 웹 접근", () => {
     );
     assert.deepEqual(
       snap.docs.map((d) => d.id),
-      ["normalized", "legacy", "hidden"],
-      "정규화 전 문서와 숨김 테마까지 모두 보여야 관리자가 고칠 수 있다",
+      ["normalized", "legacy", "wip"],
+      "옛 문서와 작업 중 테마까지 모두 보여야 관리자가 고칠 수 있다",
     );
   });
 
-  it("관리자는 코드 목록을 볼 수 있다", async () => {
-    const snap = await assertSucceeds(getDocs(collection(admin(), "codes")));
-    assert.equal(snap.size, 1);
+  /**
+   * 앱도 같은 모양으로 읽는다. 갤러리는 전체 목록을 받아 draft만 걸러내므로,
+   * 이 조회가 막히면 갤러리가 빈다.
+   */
+  it("로그인 유저도 같은 조회가 통과한다", async () => {
+    const snap = await assertSucceeds(getDocs(collection(nobody(), "themes")));
+    assert.equal(snap.size, 3);
   });
 
-  it("관리자는 정규화 전 문서도 문서 단위로 읽을 수 있다", async () => {
-    await assertSucceeds(getDoc(doc(admin(), "themes", "legacy")));
+  it("비인증은 막힌다", async () => {
+    await assertFails(getDocs(collection(anon(), "themes")));
   });
 
-  it("관리자가 아니면 같은 조회가 막힌다", async () => {
-    await assertFails(getDocs(query(collection(nobody(), "themes"), orderBy("order"))));
-    await assertFails(getDocs(collection(nobody(), "codes")));
-  });
-
-  it("정규화 전 문서는 일반 유저에게 문서 단위로도 안 읽힌다", async () => {
-    // unlockMethod가 없으면 규칙 판정이 실패해 거부된다. 그래서 정규화가 필요하다.
-    await assertFails(getDoc(doc(nobody(), "themes", "legacy")));
-  });
-
-  it("정규화 전 문서는 좁힌 목록 쿼리에도 안 잡힌다", async () => {
-    // 규칙 문제가 아니라 쿼리 문제다. 필드가 없는 문서는 등호 조건에 매칭되지 않는다.
-    const { where } = await import("firebase/firestore");
-    const snap = await assertSucceeds(
-      getDocs(query(collection(nobody(), "themes"), where("unlockMethod", "==", "free"))),
-    );
-    assert.deepEqual(snap.docs.map((d) => d.id), ["normalized"]);
+  it("관리자가 아니면 쓰기가 막힌다", async () => {
+    await assertFails(setDoc(doc(nobody(), "themes", "normalized"), { name: "위조" }));
   });
 });

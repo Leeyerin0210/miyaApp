@@ -1,22 +1,29 @@
 package com.nemuria.miya.domain.repository
 
-import android.content.Context
-import com.google.firebase.auth.FirebaseUser
-import kotlinx.coroutines.flow.Flow
-
+/**
+ * 세션을 만드는 일만 한다.
+ *
+ * 이 앱은 유저를 식별하지 않는다. 로그인 화면도, 아이디도, 비밀번호도 없다.
+ * 그런데도 세션이 필요한 이유는 보안 규칙 때문이다 — `firestore.rules`와
+ * `storage.rules`가 모든 읽기에 `request.auth`를 요구한다. 그것을 빼면 테마
+ * 이미지와 목소리·영상 파일이 인터넷에 열린다. 그래서 **사람을 알아보지 않는
+ * 익명 세션**을 쓴다.
+ *
+ * 익명 세션의 uid는 설치본에 묶인 난수이고, 서버의 어떤 데이터에도 붙지
+ * 않는다 — 개방 기록이 없어진 뒤로 `users` 컬렉션 자체가 없다. 이메일·이름·
+ * 사진도 받지 않으므로 결합해서 개인을 알아볼 수 있는 정보가 서버에 존재하지
+ * 않는다. 식별정보를 받는 기능(사연 보내기, 문의 폼, 푸시 토큰 따위)을 더하는
+ * 순간 이 전제가 깨지고 동의·처리방침 의무가 되살아난다. 더하기 전에 반드시
+ * 다시 판단해야 한다.
+ */
 interface AuthRepository {
-    val currentUser: Flow<FirebaseUser?>
-    suspend fun signInWithGoogle(context: Context): Result<FirebaseUser>
-    suspend fun signInWithEmail(email: String, password: String): Result<FirebaseUser>
-    suspend fun signUpWithEmail(email: String, password: String): Result<FirebaseUser>
-    suspend fun sendPasswordResetEmail(email: String): Result<Unit>
-    suspend fun signOut()
 
     /**
-     * 계정을 삭제한다.
+     * 세션이 있으면 그대로 쓰고, 없으면 익명 세션을 만든다.
      *
-     * Firebase는 마지막 로그인이 오래되면 삭제를 거부한다. 그때는
-     * [Result.failure]로 돌려주고 화면이 다시 로그인하라고 안내한다.
+     * 두 번째 실행부터는 저장된 세션이 즉시 돌아오므로 네트워크를 타지 않는다.
+     * 첫 실행에 네트워크가 없으면 실패한다 — 그때는 테마도 목소리도 받을 수
+     * 없으니 화면이 그 사실을 알려야 한다.
      */
-    suspend fun deleteAccount(): Result<Unit>
+    suspend fun ensureSignedIn(): Result<Unit>
 }

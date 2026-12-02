@@ -1,10 +1,9 @@
 /**
  * 실제 유저 토큰으로 Storage를 읽어 어떤 규칙 갈래에서 막히는지 가른다. 읽기 전용.
  *
- * 두 경로를 나란히 친다.
- *   ddays/…  — 규칙이 `request.auth != null`만 본다 (Firestore 조회 없음)
- *   videos/… — 규칙이 firestore.get()으로 영상·테마 문서를 짚는다
- * 앞은 되고 뒤가 막히면 원인은 규칙 내용이 아니라 교차 서비스 조회다.
+ * 지금 규칙은 모든 경로가 `request.auth != null`만 본다 (Firestore 조회 없음).
+ * 그래서 세션이 있으면 아래 경로가 전부 통과해야 하고, 규칙에 없는 경로만 403이다.
+ * 하나라도 403이면 배포된 규칙이 저장소의 storage.rules와 다르다는 뜻이다.
  *
  * 실행: node scripts/probe-storage-read.mjs [uid]
  */
@@ -46,9 +45,9 @@ const pick = (prefix) => files.find((f) => f.name.startsWith(prefix))?.name;
 // 거부면 403을 준다. 그래서 존재하지 않는 경로로도 규칙 판정만 떼어 볼 수 있다.
 const targets = [
   ["대조군: 규칙에 없는 경로 → 거부(403)가 정상", "misc/nope.bin"],
-  ["Firestore 조회 없음 (ddays)", "ddays/nope/main.png"],
-  ["Firestore 조회 2번 (themes)", pick("themes/")],
-  ["Firestore 조회 2번 (videos)", pick("videos/")],
+  ["세션만 확인 (ddays)", "ddays/nope/main.png"],
+  ["세션만 확인 (themes)", pick("themes/")],
+  ["세션만 확인 (videos)", pick("videos/")],
 ];
 
 for (const [kind, objectPath] of targets) {

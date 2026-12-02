@@ -89,7 +89,6 @@ fun AlarmScreen(
     val alarms by viewModel.alarms.collectAsState()
     val editingAlarm by viewModel.editingAlarm.collectAsState()
     val themeVoicesMap by viewModel.themeVoicesMap.collectAsState()
-    val allThemeVoices by viewModel.allThemeVoices.collectAsState()
     val playingVoiceId by viewModel.currentlyPlayingId.collectAsState()
     val isBuffering by viewModel.isBuffering.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
@@ -131,7 +130,6 @@ fun AlarmScreen(
         alarms = alarms,
         editingAlarm = editingAlarm,
         themeVoicesMap = themeVoicesMap,
-        allThemeVoices = allThemeVoices,
         playingVoiceId = playingVoiceId,
         isBuffering = isBuffering,
         isPlaying = isPlaying,
@@ -160,7 +158,6 @@ fun AlarmContent(
     alarms: List<MiyaAlarm>,
     editingAlarm: MiyaAlarm?,
     themeVoicesMap: Map<Theme, List<VoiceAsset>>,
-    allThemeVoices: List<ThemeVoicesUi> = emptyList(),
     playingVoiceId: String?,
     isBuffering: Boolean,
     isPlaying: Boolean,
@@ -301,7 +298,6 @@ fun AlarmContent(
             AlarmEditPage(
                 alarm = editingAlarm,
                 themeVoicesMap = themeVoicesMap,
-                allThemeVoices = allThemeVoices,
                 playingVoiceId = playingVoiceId,
                 isBuffering = isBuffering,
                 isPlaying = isPlaying,

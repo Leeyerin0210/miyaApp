@@ -123,17 +123,17 @@ dependencies {
     implementation(libs.okhttp)
 
     // Firebase
+    //
+    // firebase-analytics는 뺐다. 이 앱은 개인정보를 수집하지 않는 것을 전제로
+    // 배포되고, Analytics는 기기정보·사용 이벤트를 자동으로 보내 그 전제를 깬다.
+    // 다시 넣으려면 수집 동의와 처리방침부터 갖춰야 한다.
+    //
+    // firebase-auth는 남는다. 사람을 알아보기 위한 것이 아니라 보안 규칙이 요구하는
+    // 익명 세션 때문이다(AuthRepository 주석 참고).
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore)
-    implementation(libs.firebase.analytics)
     implementation(libs.firebase.auth)
-    implementation(libs.firebase.functions)
     implementation(libs.firebase.storage)
-
-    // Credential Manager (Google Sign-In)
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services.auth)
-    implementation(libs.googleid)
 
     // 루팅 탐지 (상업용 보이스 보호)
     implementation(libs.rootbeer.lib)

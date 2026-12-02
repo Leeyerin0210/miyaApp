@@ -107,19 +107,6 @@ object AppModule {
     @Singleton
     fun provideFirebaseAuth(): com.google.firebase.auth.FirebaseAuth = com.google.firebase.auth.FirebaseAuth.getInstance()
 
-    @Provides
-    @Singleton
-    fun provideCredentialManager(@dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context): androidx.credentials.CredentialManager = androidx.credentials.CredentialManager.create(context)
-
-    /**
-     * 코드 개방 함수가 배포된 리전을 명시한다.
-     * 빠뜨리면 us-central1로 붙어 함수를 찾지 못한다.
-     */
-    @Provides
-    @Singleton
-    fun provideFirebaseFunctions(): com.google.firebase.functions.FirebaseFunctions =
-        com.google.firebase.functions.FirebaseFunctions.getInstance("asia-northeast3")
-
     /** 앱 전체 생명주기를 따르는 코루틴 스코프 (Repository SharedFlow 전용) */
     @Provides
     @Singleton

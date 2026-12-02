@@ -33,23 +33,14 @@ interface ScheduleRepository {
 // =================================================================
 
 /**
- * 테마 개방 상태 관리 (Firebase Auth + Firestore).
+ * 서버에 올라온 테마를 읽는다 (Firestore).
  */
 interface ThemeRepository {
-    /** 갤러리 노출용: free이거나 이미 개방된 테마만. code 미개방 테마는 제외(숨김). */
-    fun getVisibleThemesWithState(): Flow<List<Theme>>
-
-    /** 기본 테마 포함, 현재 유저가 개방한 모든 테마. */
-    fun getUnlockedThemes(): Flow<List<Theme>>
+    /** 갤러리와 알람 편집이 함께 쓰는 목록. 작업 중(draft) 테마는 빠진다. */
+    fun getVisibleThemes(): Flow<List<Theme>>
 
     /** 특정 테마의 목소리 목록. */
     fun getThemeVoices(themeId: String): Flow<List<VoiceAsset>>
-
-    /** 무료 "받기": unlockedThemeIds에 추가. 실패는 호출자가 사용자에게 알린다. */
-    suspend fun unlockTheme(themeId: String): Result<Unit>
-
-    /** 코드 개방: codes/{code}가 active면 해당 테마 개방하고 Theme 반환. */
-    suspend fun redeemCode(code: String): Result<Theme>
 }
 
 /**

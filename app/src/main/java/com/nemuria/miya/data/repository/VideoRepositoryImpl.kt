@@ -18,14 +18,9 @@ import com.nemuria.miya.util.MediaEncryptionUtil
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
@@ -45,7 +40,7 @@ class VideoRepositoryImpl @Inject constructor(
     private val encryptionUtil: MediaEncryptionUtil,
     private val firestore: FirebaseFirestore,
     private val storage: FirebaseStorage,
-    private val accessibleThemes: AccessibleThemes,
+    private val session: FirebaseSession,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : VideoRepository {
 
@@ -66,36 +61,23 @@ class VideoRepositoryImpl @Inject constructor(
     }
 
     /**
-     * 읽을 수 있는 테마의 영상.
+     * 영상 전체.
      *
-     * 목소리와 같은 이유로 컬렉션 전체 구독을 쓸 수 없다. 보안 규칙이 숨김
-     * 테마의 영상을 가리기 때문에 접근 가능한 테마로 좁혀서 묻는다.
+     * 목소리와 같은 이유로 좁혀 묻던 쿼리다. 가릴 테마가 없어진 뒤로는 리스너
+     * 하나로 끝난다.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val accessibleVideosShared = accessibleThemes.accessibleIds
-        .flatMapLatest { themeIds ->
-            if (themeIds.isEmpty()) {
-                flowOf(emptyList())
-            } else {
-                combine(
-                    chunkForWhereIn(themeIds).map { chunk -> videosForThemes(chunk) },
-                ) { chunks -> chunks.toList().flatten() }
-            }
-        }.onEach { videos ->
-            // 미야가 초점을 고쳐도 이미 받아 둔 기기에는 옛 값이 남는다. 목록을
-            // 보는 김에 맞춰 둔다 — 이미 도는 구독이라 조회가 늘지 않는다.
-            withContext(Dispatchers.IO) {
-                videos.filter { it.isDownloaded }.forEach { writeMeta(it) }
-            }
-        }.shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
-
-    /** whereIn 한도(30개) 안으로 나눠진 테마 묶음 하나를 관찰한다. */
-    private fun videosForThemes(themeIds: List<String>): Flow<List<VideoAsset>> =
-        firestore.collection("videos")
-            .whereIn("themeId", themeIds)
-            .snapshots()
+    private val allVideosShared: Flow<List<VideoAsset>> =
+        session.after { firestore.collection("videos").snapshots() }
             .map { snapshot -> snapshot.documents.map { toVideoAsset(it) } }
             .catch { emit(emptyList()) }
+            .onEach { videos ->
+                // 미야가 초점을 고쳐도 이미 받아 둔 기기에는 옛 값이 남는다. 목록을
+                // 보는 김에 맞춰 둔다 — 이미 도는 구독이라 조회가 늘지 않는다.
+                withContext(Dispatchers.IO) {
+                    videos.filter { it.isDownloaded }.forEach { writeMeta(it) }
+                }
+            }
+            .shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     /**
      * 문서 하나를 영상으로 읽는다.
@@ -117,14 +99,14 @@ class VideoRepositoryImpl @Inject constructor(
     /**
      * 이미 받아 둔 영상의 초점을 서버 값에 맞춘다.
      *
-     * 목록을 구독하면 [accessibleVideosShared]가 알아서 맞추지만, 그 목록을 읽는
+     * 목록을 구독하면 [allVideosShared]가 알아서 맞추지만, 그 목록을 읽는
      * 화면은 알람 편집의 영상 탭 하나뿐이다. 미야가 초점을 고쳐도 그 화면을 지나지
      * 않으면 옛 초점으로 계속 울렸다. 앱을 열 때마다 한 번 맞춘다.
      *
      * 받아 둔 영상이 없으면 아무것도 묻지 않는다 — 영상 알람을 쓰지 않는 유저는
      * 이 때문에 조회를 내지 않는다.
      *
-     * 구독이 아니라 한 번 묻고 끝낸다. [accessibleVideosShared]는 replay를 들고
+     * 구독이 아니라 한 번 묻고 끝낸다. [allVideosShared]는 replay를 들고
      * 있어서 다시 구독해도 캐시된 옛 값이 그대로 돌아올 수 있다 — 그러면 맞추는
      * 일이 조용히 건너뛰어진다.
      */
@@ -133,22 +115,15 @@ class VideoRepositoryImpl @Inject constructor(
         if (downloaded.isEmpty()) return
 
         // 실패해도 조용히 넘긴다. 초점이 옛 값으로 남을 뿐이고, 알람은 울린다.
+        session.await()
         runCatching {
-            val themeIds = accessibleThemes.accessibleIds.first()
-            if (themeIds.isEmpty()) return@runCatching
-            // 목록 구독과 같은 모양으로 묻는다. 보안 규칙이 문서의 themeId를 보고
-            // 판정하므로, 문서 id로 묶어 물으면 잠긴 테마의 영상 하나 때문에 질의
-            // 전체가 막힌다.
-            chunkForWhereIn(themeIds).forEach { chunk ->
-                firestore.collection("videos")
-                    .whereIn("themeId", chunk)
-                    .get()
-                    .await()
-                    .documents
-                    .map { toVideoAsset(it) }
-                    .filter { it.id in downloaded }
-                    .forEach { writeMeta(it) }
-            }
+            firestore.collection("videos")
+                .get()
+                .await()
+                .documents
+                .map { toVideoAsset(it) }
+                .filter { it.id in downloaded }
+                .forEach { writeMeta(it) }
         }
     }
 
@@ -207,10 +182,10 @@ class VideoRepositoryImpl @Inject constructor(
         unused.size
     }
 
-    override fun getAllVideos(): Flow<List<VideoAsset>> = accessibleVideosShared
+    override fun getAllVideos(): Flow<List<VideoAsset>> = allVideosShared
 
     override fun getThemeVideos(themeId: String): Flow<List<VideoAsset>> =
-        accessibleVideosShared.map { videos -> videos.filter { it.themeId == themeId } }
+        allVideosShared.map { videos -> videos.filter { it.themeId == themeId } }
 
     override fun isDownloaded(videoId: String): Boolean =
         File(videoDir, "$videoId.enc").exists()

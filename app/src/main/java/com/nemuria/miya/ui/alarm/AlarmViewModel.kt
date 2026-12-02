@@ -46,11 +46,6 @@ data class NextBroadcastAlarmUi(
     val category: String?,
 )
 
-data class ThemeVoicesUi(
-    val theme: Theme,
-    val voices: List<VoiceAsset>,
-)
-
 @HiltViewModel
 class AlarmViewModel @Inject constructor(
     private val repository: AlarmRepository,
@@ -125,14 +120,22 @@ class AlarmViewModel @Inject constructor(
     private val _message = MutableSharedFlow<String>()
     val message: SharedFlow<String> = _message.asSharedFlow()
 
-    /** 개방된 모든 테마의 목소리를 테마별로 그룹핑한 맵. */
+    /**
+     * 테마별로 묶은 목소리.
+     *
+     * 예전에는 "보유한 음성"과 "테마별 보기"가 서로 다른 목록을 봤다 — 전자는
+     * 개방한 테마만, 후자는 잠긴 테마까지. 개방이 없어진 뒤로 두 목록이 같아져서
+     * 하나로 합쳤다.
+     */
     val themeVoicesMap: StateFlow<Map<Theme, List<VoiceAsset>>> = combine(
-        themeRepository.getUnlockedThemes(),
+        themeRepository.getVisibleThemes(),
         voiceRepository.getAllVoices()
     ) { themes, voices ->
-        // 미다운로드 보이스 자동 다운로드
-        val unlockedThemeIds = themes.map { it.id }.toSet()
-        voices.filter { it.themeId in unlockedThemeIds && !it.isDownloaded }.forEach { voice ->
+        // 미다운로드 보이스 자동 다운로드. 갤러리에 보이는 테마의 것만 받는다 —
+        // 목소리 목록은 컬렉션 전체라 작업 중(draft) 테마의 목소리도 섞여 있고,
+        // 걸러내지 않으면 미야가 아직 올리고 있는 파일을 모든 유저가 받아 간다.
+        val visibleThemeIds = themes.map { it.id }.toSet()
+        voices.filter { it.themeId in visibleThemeIds && !it.isDownloaded }.forEach { voice ->
             viewModelScope.launch {
                 kotlin.runCatching { voiceRepository.downloadAndStoreVoice(voice) }
             }
@@ -141,19 +144,9 @@ class AlarmViewModel @Inject constructor(
             .filterValues { it.isNotEmpty() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    /** 갤러리에 노출되는 모든 테마(잠긴 테마 포함) 기준으로 그룹핑한 목소리. "테마별 보기" 탭용. */
-    val allThemeVoices: StateFlow<List<ThemeVoicesUi>> = combine(
-        themeRepository.getVisibleThemesWithState(),
-        voiceRepository.getAllVoices(),
-    ) { themes, voices ->
-        themes
-            .map { theme -> ThemeVoicesUi(theme, voices.filter { it.themeId == theme.id }) }
-            .filter { it.voices.isNotEmpty() }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    /** 개방된 테마의 영상 목록. 목소리와 달리 용량이 커서 미리 받지 않는다. */
+    /** 테마별 영상 목록. 목소리와 달리 용량이 커서 미리 받지 않는다. */
     val themeVideosMap: StateFlow<Map<Theme, List<VideoAsset>>> = combine(
-        themeRepository.getUnlockedThemes(),
+        themeRepository.getVisibleThemes(),
         videoRepository.getAllVideos(),
     ) { themes, videos ->
         themes.associateWith { theme -> videos.filter { it.themeId == theme.id } }
