@@ -26,6 +26,13 @@ export interface ThemeDoc {
   id: string
   name: string
   mainImage?: string
+  /**
+   * 잠긴 스킨의 공개 미리보기(`themes/{id}/cover`, 블러). 메타데이터를 찍지 않아 누구나 읽는다.
+   * 없으면 앱이 mainImage로 폴백한다.
+   */
+  coverImage?: string
+  /** 구독 N개월부터 쓸 수 있다. 없거나 0이면 모두에게 공개. */
+  minSubMonth?: number
   font: ThemeFontKey
   /** font가 custom일 때 쓰는 보통 굵기 파일. */
   fontUrl?: string

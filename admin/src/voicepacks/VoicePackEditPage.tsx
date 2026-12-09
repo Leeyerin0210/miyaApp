@@ -4,6 +4,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -12,6 +13,8 @@ import {
   where,
 } from 'firebase/firestore'
 import { db } from '../firebase'
+import { normalizeMinSubMonth, uploadLockMetadata } from '../subscriberLock'
+import { applyLockToUrls, listPackFileUrls } from '../subscriberLockApply'
 import { deleteStorageFileIfUnused } from '../storageCleanup'
 import { ImageUploader } from '../components/ImageUploader'
 import { VideoUploader } from '../components/VideoUploader'
@@ -35,11 +38,22 @@ export function VoicePackEditPage() {
   const [newVideoName, setNewVideoName] = useState('')
   const [newVoiceName, setNewVoiceName] = useState('')
   const [saving, setSaving] = useState(false)
+  /** 입력칸 문자열. 저장할 때 normalizeMinSubMonth로 검증한다. */
+  const [minText, setMinText] = useState('')
+  /** 문서에 기록돼 있는 값. 새로 올리는 파일은 이 값으로 찍어 문서와 맞춘다. */
+  const [savedMin, setSavedMin] = useState<number | null>(null)
+  /** 메타데이터 갱신에 실패한 파일 수. 0보다 크면 "다시 적용"을 보여 준다. */
+  const [stampFailed, setStampFailed] = useState(0)
 
   useEffect(() => {
     if (!packId) return
     getDoc(doc(db, 'voicePacks', packId)).then((snap) => {
-      if (snap.exists()) setPack({ ...EMPTY_VOICE_PACK, ...(snap.data() as Partial<VoicePackDoc>) })
+      if (!snap.exists()) return
+      setPack({ ...EMPTY_VOICE_PACK, ...(snap.data() as Partial<VoicePackDoc>) })
+      const m = snap.data().minSubMonth
+      const loaded = typeof m === 'number' && m > 0 ? m : null
+      setSavedMin(loaded)
+      setMinText(loaded ? String(loaded) : '')
     })
     refreshVoices()
     refreshVideos()
@@ -47,15 +61,58 @@ export function VoicePackEditPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [packId])
 
+  /** 팩 소속 파일 전부에 문서의 잠금 값을 다시 찍는다(멱등). 실패한 개수를 돌려준다. */
+  async function restampFiles(min: number | null): Promise<number> {
+    const failed = await applyLockToUrls(await listPackFileUrls(packId!), min)
+    setStampFailed(failed)
+    return failed
+  }
+
+  async function handleRestamp() {
+    try {
+      const failed = await restampFiles(savedMin)
+      showToast(failed ? `파일 ${failed}개에 잠금을 적용하지 못했습니다` : '잠금을 모두 적용했습니다')
+    } catch {
+      showToast('파일 목록을 읽지 못했습니다')
+    }
+  }
+
   async function handleSave() {
+    let min: number | null
+    try {
+      min = normalizeMinSubMonth(minText)
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : '구독 개월수를 확인해 주세요')
+      return
+    }
     setSaving(true)
     try {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { minSubMonth: _old, ...rest } = pack
       if (isNew) {
-        const created = await addDoc(collection(db, 'voicePacks'), pack)
+        const created = await addDoc(collection(db, 'voicePacks'), min ? { ...rest, minSubMonth: min } : rest)
         navigate(`/voice-packs/${created.id}`)
       } else {
-        await setDoc(doc(db, 'voicePacks', packId!), pack, { merge: true })
-        showToast('보이스팩을 저장했습니다')
+        // 문서를 먼저 쓰고 파일을 찍는다. 공개로 풀면 필드를 지운다.
+        await setDoc(
+          doc(db, 'voicePacks', packId!),
+          { ...rest, minSubMonth: min ?? deleteField() },
+          { merge: true },
+        )
+        setSavedMin(min)
+        let failed: number
+        try {
+          failed = await restampFiles(min)
+        } catch {
+          // 목록을 못 읽으면 어느 파일도 확인하지 못한 것이다. 다시 적용으로 재시도한다.
+          failed = -1
+          setStampFailed(-1)
+        }
+        showToast(
+          failed === 0
+            ? '보이스팩을 저장했습니다'
+            : '저장했지만 일부 파일에 잠금을 적용하지 못했습니다. 다시 적용하세요',
+        )
       }
     } finally {
       setSaving(false)
@@ -210,7 +267,31 @@ export function VoicePackEditPage() {
               onChange={(e) => setPack({ ...pack, order: Number(e.target.value) })}
             />
           </label>
+          <label className="field">
+            <span>구독 N개월부터</span>
+            <input
+              type="number"
+              min={1}
+              max={120}
+              value={minText}
+              placeholder="비우면 모두에게 공개"
+              onChange={(e) => setMinText(e.target.value)}
+            />
+            <span className="hint-text">비우면 모두에게 공개</span>
+          </label>
         </div>
+        {stampFailed !== 0 && (
+          <p className="hint">
+            <span className="error-text">
+              {stampFailed > 0
+                ? `파일 ${stampFailed}개에 잠금을 적용하지 못했습니다`
+                : '파일 목록을 읽지 못해 잠금을 적용하지 못했습니다'}
+            </span>{' '}
+            <button className="btn btn--sm" onClick={handleRestamp}>
+              다시 적용
+            </button>
+          </p>
+        )}
         {isNew && <p className="hint">만든 뒤에 목소리와 영상을 추가할 수 있습니다.</p>}
       </div>
 
@@ -238,6 +319,7 @@ export function VoicePackEditPage() {
                       onUploaded={(url) => handleVoiceAudioUploaded(voice.id, url)}
                       accept="audio/*"
                       label="오디오 올리기"
+                      customMetadata={uploadLockMetadata(savedMin)}
                     />
                     <button className="btn btn--danger btn--sm" onClick={() => handleDeleteVoice(voice.id)}>
                       삭제
@@ -291,6 +373,7 @@ export function VoicePackEditPage() {
                       storagePath={`videos/${video.id}/source`}
                       currentUrl={video.videoUrl}
                       onUploaded={(url, dur) => handleVideoUploaded(video.id, url, dur)}
+                      customMetadata={uploadLockMetadata(savedMin)}
                     />
                     <button className="btn btn--danger btn--sm" onClick={() => handleDeleteVideo(video.id)}>
                       삭제

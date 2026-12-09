@@ -190,3 +190,32 @@ async function resizeAnimated(bytes: Uint8Array, width: number): Promise<Blob> {
   copy.set(webp)
   return new Blob([copy.buffer], { type: 'image/webp' })
 }
+
+/** 잠긴 스킨의 미리보기 표지에서 긴 변의 픽셀. 흐려서 내보내므로 작아도 충분하다. */
+export const PREVIEW_EDGE = 480
+/** 미리보기 표지에 거는 블러 반경(px). */
+export const PREVIEW_BLUR_PX = 12
+
+/** 미리보기 표지 크기. 긴 변을 480에 맞추고 비율은 유지하며 확대는 하지 않는다. */
+export function previewSize(w: number, h: number): { w: number; h: number } {
+  const t = targetSize(w, h, PREVIEW_EDGE)
+  return { w: t.width, h: t.height }
+}
+
+/**
+ * 잠긴 스킨용 공개 미리보기를 만든다. 긴 변 480px, 블러 12px, WebP.
+ *
+ * 원본을 알아볼 수 없을 만큼 흐리고 작게 만들어 잠금 파일 없이도 갤러리에 보여 줄 수 있다.
+ * 캔버스가 필요해 브라우저에서만 돈다(단위 테스트 대상은 previewSize).
+ */
+export async function makePreviewCover(file: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(file)
+  const { w, h } = previewSize(bitmap.width, bitmap.height)
+  const canvas = new OffscreenCanvas(w, h)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('2d 컨텍스트를 만들 수 없습니다')
+  ctx.filter = `blur(${PREVIEW_BLUR_PX}px)`
+  ctx.drawImage(bitmap, 0, 0, w, h)
+  bitmap.close()
+  return canvas.convertToBlob({ type: 'image/webp', quality: STILL_QUALITY })
+}

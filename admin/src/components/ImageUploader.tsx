@@ -11,6 +11,8 @@ interface ImageUploaderProps {
   onUploaded: (url: string) => void
   accept?: string // 예: "audio/*" — 목소리 오디오 업로드에도 이 컴포넌트를 재사용하기 위함
   label?: string
+  /** 올릴 때 함께 찍을 Storage 커스텀 메타데이터(잠금용 minSubMonth). */
+  customMetadata?: Record<string, string>
 }
 
 export function ImageUploader({
@@ -19,6 +21,7 @@ export function ImageUploader({
   onUploaded,
   accept = 'image/*',
   label = '파일 선택',
+  customMetadata,
 }: ImageUploaderProps) {
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -46,6 +49,7 @@ export function ImageUploader({
       // application/octet-stream으로 올라가 앱에서 이미지로 안 읽힌다.
       await uploadBytes(fileRef, upload, {
         cacheControl: STORAGE_CACHE_CONTROL,
+        ...(customMetadata ? { customMetadata } : {}),
         ...(upload.type ? { contentType: upload.type } : {}),
       })
       // getDownloadURL()을 부르지 않는다. 그 호출이 곧 다운로드 토큰 발급이고,

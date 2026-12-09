@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { collection, deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore'
-import { db } from '../firebase'
+import { getBlob, ref, uploadBytes } from 'firebase/storage'
+import { db, storage, STORAGE_CACHE_CONTROL } from '../firebase'
+import { makePreviewCover } from '../imageResize'
+import { normalizeMinSubMonth, uploadLockMetadata } from '../subscriberLock'
+import { applyLockToUrls } from '../subscriberLockApply'
+import { buildStorageUrl } from '../storageUrl'
 import { deleteStorageFileIfUnused } from '../storageCleanup'
 import { ImageUploader } from '../components/ImageUploader'
 import { ColorPickerField } from '../components/ColorPickerField'
@@ -23,6 +28,13 @@ export function ThemeEditPage() {
   const { toast, showToast } = useToast()
   const [theme, setTheme] = useState<Omit<ThemeDoc, 'id'>>(EMPTY_THEME)
   const [saving, setSaving] = useState(false)
+  /** 입력칸 문자열. 저장할 때 normalizeMinSubMonth로 검증한다. */
+  const [minText, setMinText] = useState('')
+  /** 문서에 기록돼 있는 값. 새로 올리는 파일은 이 값으로 찍어 문서와 맞춘다. */
+  const [savedMin, setSavedMin] = useState<number | null>(null)
+  /** 메타데이터 갱신에 실패한 파일 수. 0보다 크면 "다시 적용"을 보여 준다. */
+  const [stampFailed, setStampFailed] = useState(0)
+  const [coverBusy, setCoverBusy] = useState(false)
 
   /**
    * 아직 저장하지 않은 테마가 쓸 문서 ID.
@@ -38,13 +50,71 @@ export function ThemeEditPage() {
   useEffect(() => {
     if (!themeId) return
     getDoc(doc(db, 'themes', themeId)).then((snap) => {
-      if (snap.exists()) setTheme(normalizeTheme(snap.data()))
+      if (!snap.exists()) return
+      setTheme(normalizeTheme(snap.data()))
+      const m = snap.data().minSubMonth
+      const loaded = typeof m === 'number' && m > 0 ? m : null
+      setSavedMin(loaded)
+      setMinText(loaded ? String(loaded) : '')
     })
   }, [themeId])
+
+  /** 입력칸의 현재 값. 잘못된 값이면 null(공개)로 본다 — 저장 때는 따로 검증한다. */
+  function formMin(): number | null {
+    try {
+      return normalizeMinSubMonth(minText)
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * 메인 이미지를 흐리게 줄여 `themes/{id}/cover.webp`로 올리고 URL을 돌려준다.
+   * 메타데이터를 찍지 않아 잠기지 않는다. 실패하면 던진다.
+   */
+  async function generateCover(mainUrl: string): Promise<string> {
+    const blob = await makePreviewCover(await getBlob(ref(storage, mainUrl)))
+    const fileRef = ref(storage, `themes/${storageThemeId}/cover.webp`)
+    await uploadBytes(fileRef, blob, { cacheControl: STORAGE_CACHE_CONTROL, contentType: 'image/webp' })
+    return buildStorageUrl(fileRef)
+  }
+
+  /** 새 표지 URL을 반영하고, 경로가 달라졌으면 옛 표지 파일을 치운다. */
+  function applyCover(url: string) {
+    deleteStorageFileIfUnused(theme.coverImage, url)
+    setTheme((prev) => ({ ...prev, coverImage: url }))
+  }
+
+  async function handleMainUploaded(url: string) {
+    setTheme((prev) => ({ ...prev, mainImage: url }))
+    if (!formMin()) return
+    // 잠긴 스킨이면 새 본 이미지에 맞춰 공개 미리보기를 다시 만든다.
+    setCoverBusy(true)
+    try {
+      applyCover(await generateCover(url))
+    } catch {
+      showToast('미리보기 표지를 만들지 못했습니다. 표지를 직접 올려 주세요')
+    } finally {
+      setCoverBusy(false)
+    }
+  }
+
+  async function handleRestamp() {
+    const failed = await applyLockToUrls([theme.mainImage], savedMin)
+    setStampFailed(failed)
+    showToast(failed ? `파일 ${failed}개에 잠금을 적용하지 못했습니다` : '잠금을 모두 적용했습니다')
+  }
 
   async function handleSave() {
     if (theme.font === 'custom' && !theme.fontUrl) {
       showToast('글꼴 파일을 올리거나 다른 글꼴을 고르세요')
+      return
+    }
+    let min: number | null
+    try {
+      min = normalizeMinSubMonth(minText)
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : '구독 개월수를 확인해 주세요')
       return
     }
     setSaving(true)
@@ -52,8 +122,27 @@ export function ThemeEditPage() {
       // merge 없이 통째로 쓴다. 옛 문서에 남은 kind·fontType 같은 필드를
       // normalizeTheme이 떨궜으므로, 덮어써야 문서에서도 사라진다.
       const id = themeId ?? draftId
-      await setDoc(doc(db, 'themes', id), theme)
-      if (isNew) {
+      // minSubMonth는 입력칸 값으로 다시 정한다. 공개면 필드를 아예 뺀다.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { minSubMonth: _old, ...rest } = theme
+      const next: Omit<ThemeDoc, 'id'> = min ? { ...rest, minSubMonth: min } : rest
+      // 잠기는데 표지가 없으면 만든다. 공개로 풀 때는 표지를 그대로 둔다(앱이 mainImage로 폴백).
+      if (min && next.mainImage && !next.coverImage) {
+        try {
+          next.coverImage = await generateCover(next.mainImage)
+        } catch {
+          showToast('미리보기 표지를 만들지 못했습니다. 표지를 직접 올려 주세요')
+        }
+      }
+      // 문서를 먼저 쓰고 파일을 찍는다. 중간에 끊겨도 문서가 더 엄격한 쪽이다.
+      await setDoc(doc(db, 'themes', id), next)
+      setTheme(next)
+      setSavedMin(min)
+      const failed = await applyLockToUrls([next.mainImage], min)
+      setStampFailed(failed)
+      if (failed > 0) {
+        showToast(`저장했지만 파일 ${failed}개에 잠금을 적용하지 못했습니다. 다시 적용하세요`)
+      } else if (isNew) {
         navigate(`/themes/${id}`)
       } else {
         showToast('테마를 저장했습니다')
@@ -68,6 +157,7 @@ export function ThemeEditPage() {
     if (!confirm('이 테마를 삭제할까요? 되돌릴 수 없습니다.')) return
     await deleteDoc(doc(db, 'themes', themeId))
     await deleteStorageFileIfUnused(theme.mainImage)
+    await deleteStorageFileIfUnused(theme.coverImage)
     await deleteStorageFileIfUnused(theme.fontUrl)
     await deleteStorageFileIfUnused(theme.fontBoldUrl)
     navigate('/themes')
@@ -131,9 +221,42 @@ export function ThemeEditPage() {
                 <ImageUploader
                   storagePath={`themes/${storageThemeId}/main`}
                   currentUrl={theme.mainImage}
-                  onUploaded={(url) => setTheme({ ...theme, mainImage: url })}
+                  onUploaded={handleMainUploaded}
+                  customMetadata={uploadLockMetadata(savedMin)}
                 />
               </label>
+              <label className="field">
+                <span>구독 N개월부터</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={120}
+                  value={minText}
+                  placeholder="비우면 모두에게 공개"
+                  onChange={(e) => setMinText(e.target.value)}
+                />
+                <span className="hint-text">비우면 모두에게 공개</span>
+              </label>
+              {minText.trim() !== '' && minText.trim() !== '0' && (
+                <div className="field span-2">
+                  <span>미리보기 표지 (잠기지 않고 흐리게 보입니다)</span>
+                  <ImageUploader
+                    storagePath={`themes/${storageThemeId}/cover`}
+                    currentUrl={theme.coverImage}
+                    onUploaded={applyCover}
+                    label="표지 직접 올리기"
+                  />
+                  {coverBusy && <span className="hint-text">표지를 만드는 중</span>}
+                </div>
+              )}
+              {stampFailed > 0 && (
+                <div className="field span-2">
+                  <span className="error-text">파일 {stampFailed}개에 잠금을 적용하지 못했습니다</span>
+                  <button className="btn btn--sm" onClick={handleRestamp}>
+                    다시 적용
+                  </button>
+                </div>
+              )}
               <label className="field-check span-2">
                 <input
                   type="checkbox"

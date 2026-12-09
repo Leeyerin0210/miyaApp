@@ -11,6 +11,8 @@ export interface VoicePackDoc {
   /** 켜 두면 앱에 나오지 않는다. 목소리를 채우는 동안 쓴다. 서버가 가리지는 않는다. */
   draft?: boolean
   order: number
+  /** 구독 N개월부터 쓸 수 있다. 없거나 0이면 모두에게 공개. */
+  minSubMonth?: number
 }
 
 export const EMPTY_VOICE_PACK: Omit<VoicePackDoc, 'id'> = {

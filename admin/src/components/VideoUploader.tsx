@@ -24,6 +24,8 @@ interface VideoUploaderProps {
   storagePath: string
   currentUrl?: string
   onUploaded: (url: string, durationSec: number) => void
+  /** 올릴 때 함께 찍을 Storage 커스텀 메타데이터(잠금용 minSubMonth). */
+  customMetadata?: Record<string, string>
 }
 
 interface VideoMeta {
@@ -66,7 +68,7 @@ function readMeta(file: File): Promise<VideoMeta> {
  * 잘라 올린다. 그래서 올라간 파일은 항상 30초 이하이고, 앱의 길이 검사는
  * 그대로 유효하다.
  */
-export function VideoUploader({ storagePath, currentUrl, onUploaded }: VideoUploaderProps) {
+export function VideoUploader({ storagePath, currentUrl, onUploaded, customMetadata }: VideoUploaderProps) {
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState<{ file: File; meta: VideoMeta } | null>(null)
@@ -83,6 +85,7 @@ export function VideoUploader({ storagePath, currentUrl, onUploaded }: VideoUplo
       const fileRef = ref(storage, `${storagePath}.${ext}`)
       await uploadBytes(fileRef, file, {
         cacheControl: STORAGE_CACHE_CONTROL,
+        ...(customMetadata ? { customMetadata } : {}),
         ...(file.type ? { contentType: file.type } : {}),
       })
       // 토큰을 발급하지 않는다(buildStorageUrl 참고).
