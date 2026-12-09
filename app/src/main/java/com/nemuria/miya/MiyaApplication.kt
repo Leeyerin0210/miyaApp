@@ -8,11 +8,33 @@ import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import com.google.firebase.auth.FirebaseAuth
 import com.nemuria.miya.util.FirebaseStorageAuthInterceptor
+import android.util.Log
+import com.nemuria.miya.di.ApplicationScope
+import com.nemuria.miya.util.BroadcastAlarmScheduler
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import javax.inject.Inject
 
 @HiltAndroidApp
 class MiyaApplication : Application(), ImageLoaderFactory {
+
+    @Inject lateinit var broadcastAlarmScheduler: BroadcastAlarmScheduler
+    @Inject @ApplicationScope lateinit var appScope: CoroutineScope
+
+    override fun onCreate() {
+        super.onCreate()
+        // 업데이트 직후나 오프라인이었던 기기도 앱을 켜면 방송 알림 구독과 옛 정각
+        // 예약 정리가 맞춰지도록, 프로세스가 시작될 때마다 한 번 동기화한다.
+        appScope.launch {
+            try {
+                broadcastAlarmScheduler.sync()
+            } catch (e: Exception) {
+                Log.w("MiyaAlarm", "앱 시작 시 방송 알람 동기화 실패", e)
+            }
+        }
+    }
 
     /**
      * Coil은 기본 설정으로 GIF를 움직이게 그리지 못한다. 디코더를 등록하지 않으면

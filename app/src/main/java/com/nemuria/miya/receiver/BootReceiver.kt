@@ -34,7 +34,14 @@ class BootReceiver : BroadcastReceiver() {
     @Inject lateinit var broadcastAlarmScheduler: com.nemuria.miya.util.BroadcastAlarmScheduler
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        when (routeFor(intent.action)) {
+            Route.IGNORE -> return
+            Route.SYNC_BROADCAST_ONLY -> {
+                syncBroadcastOnly()
+                return
+            }
+            Route.RESTORE_ALL -> Unit
+        }
 
         Log.d("MiyaAlarm", "Boot completed — 활성 알람 재등록 시작")
 
@@ -65,6 +72,24 @@ class BootReceiver : BroadcastReceiver() {
 
                 broadcastAlarmScheduler.sync()
                 Log.d("MiyaAlarm", "방송 알람 재동기화 완료")
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    /**
+     * 앱 업데이트 직후. AlarmManager 알람은 업데이트로 사라지지 않으므로 사용자 알람과
+     * 미뤄둔 알람은 건드리지 않고, 방송 알림 구독과 옛 정각 예약 정리만 맞춘다.
+     */
+    private fun syncBroadcastOnly() {
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                broadcastAlarmScheduler.sync()
+                Log.d("MiyaAlarm", "업데이트 직후 방송 알람 동기화 완료")
+            } catch (e: Exception) {
+                Log.w("MiyaAlarm", "업데이트 직후 방송 알람 동기화 실패", e)
             } finally {
                 pendingResult.finish()
             }
@@ -103,6 +128,17 @@ class BootReceiver : BroadcastReceiver() {
                 snoozeUsedCount = snooze.usedCount,
             )
             Log.d("MiyaAlarm", "미뤄둔 알람 재등록: ID=${snooze.alarmId}, ${snooze.usedCount}회차")
+        }
+    }
+
+    /** 받은 인텐트 액션에 따라 할 일. */
+    enum class Route { RESTORE_ALL, SYNC_BROADCAST_ONLY, IGNORE }
+
+    companion object {
+        fun routeFor(action: String?): Route = when (action) {
+            Intent.ACTION_BOOT_COMPLETED -> Route.RESTORE_ALL
+            Intent.ACTION_MY_PACKAGE_REPLACED -> Route.SYNC_BROADCAST_ONLY
+            else -> Route.IGNORE
         }
     }
 }
