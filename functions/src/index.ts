@@ -1,10 +1,11 @@
 import { initializeApp } from "firebase-admin/app";
-import { getFirestore, Timestamp, type DocumentData } from "firebase-admin/firestore";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { logger } from "firebase-functions";
 import { defineString } from "firebase-functions/params";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { fetchLiveStatus } from "./chzzk.js";
+import { toLiveState } from "./liveDoc.js";
 import type { LiveState } from "./liveState.js";
 import { runPoll, type PollDeps } from "./poll.js";
 import type { ScheduleDoc } from "./scheduleMatch.js";
@@ -19,7 +20,6 @@ const DAY_MS = 24 * 60 * 60_000;
 const KST_OFFSET_MS = 9 * 60 * 60_000;
 
 const ts = (ms: number | null) => (ms === null ? null : Timestamp.fromMillis(ms));
-const ms = (t: unknown): number | null => (t instanceof Timestamp ? t.toMillis() : null);
 
 function toData(s: LiveState) {
   return {
@@ -28,16 +28,6 @@ function toData(s: LiveState) {
     openedAt: ts(s.openedAt),
     lastNotifiedAt: ts(s.lastNotifiedAt),
     checkedAt: ts(s.checkedAt),
-  };
-}
-
-function fromData(d: DocumentData): LiveState {
-  return {
-    status: d.status === "OPEN" ? "OPEN" : "CLOSE",
-    liveTitle: typeof d.liveTitle === "string" ? d.liveTitle : "",
-    openedAt: ms(d.openedAt),
-    lastNotifiedAt: ms(d.lastNotifiedAt),
-    checkedAt: ms(d.checkedAt) ?? 0,
   };
 }
 
@@ -60,7 +50,9 @@ export const pollChzzkLive = onSchedule(
       runTransaction: (fn) =>
         db.runTransaction(async (tx) => {
           const snap = await tx.get(ref);
-          return fn(snap.exists ? fromData(snap.data()!) : null, (s) => tx.set(ref, toData(s)));
+          const prev = toLiveState(snap.data());
+          if (snap.exists && prev === null) logger.warn("liveStatus/miya status를 알 수 없어 첫 조회처럼 다룬다");
+          return fn(prev, (s) => tx.set(ref, toData(s)));
         }),
       markNotified: async (at) => {
         await ref.update({ lastNotifiedAt: Timestamp.fromMillis(at) });

@@ -207,3 +207,4 @@ guerrillaMode: String = "NOTIFICATION"   // FULLSCREEN | NOTIFICATION | OFF
   6. 앱 종료 상태·잠금화면·도즈에서 1번 재현.
   7. 업데이트 설치 후 기존 정각 알람이 울리지 않음.
   8. 홈 배지: `liveStatus` 문서를 OPEN/CLOSE로 바꿔 즉시 반영, `checkedAt`이 오래되면 숨김.
+     **주의**: 문서를 손으로 바꾸는 것은 미야가 방송하지 않을 때 `OPEN`으로 바꾸는 것만 한다. 다음 조회(1분 안)가 CLOSE로 되돌리며 알림은 나가지 않는다. **방송 중에 `CLOSE`로 바꾸면 다음 조회가 꺼짐→켜짐으로 보고 구독자 전원에게 알림을 보낸다.** `status`에 OPEN/CLOSE가 아닌 값(오타 등)을 넣으면 서버는 첫 조회처럼 다뤄 알리지 않고 상태만 다시 쓴다.
