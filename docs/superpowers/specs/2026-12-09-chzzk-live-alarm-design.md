@@ -45,6 +45,8 @@
 - `GET https://api.chzzk.naver.com/polling/v2/channels/{channelId}/live-status` — `content.status`가 `OPEN`/`CLOSE`
 - 대안: `GET https://api.chzzk.naver.com/service/v3/channels/{channelId}/live-detail`
 
+**2026-12-09 실측**(미야 채널 `0954dd30ea5bb7e75a551b876f9de917`, 방송 꺼짐): 위 두 엔드포인트는 `content:null`을 돌려준다. 오류 응답과 구분되지 않으므로 상태 판정에 쓸 수 없다. 대신 `GET https://api.chzzk.naver.com/service/v1/channels/{channelId}`의 **`content.openLive`(boolean)**를 기준으로 삼는다. 제목은 켜졌을 때만 `live-status`에서 한 번 더 시도하고, 실패하면 비워 둔다.
+
 결정:
 - **비공식 엔드포인트를 쓰되, 조회부를 함수 하나(`fetchLiveStatus(channelId)`)로 격리**한다. 막히거나 형식이 바뀌면 그 함수만 공식 API 순회 방식으로 바꾼다.
 - 호출은 **서버 한 곳에서 1분에 1번**이다. 유저 수와 무관하므로 치지직에 주는 부하가 무시할 수준이다.

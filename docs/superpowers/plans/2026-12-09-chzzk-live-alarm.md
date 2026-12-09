@@ -23,7 +23,8 @@
 - Room 14 → 15. 파괴적 이관 금지, `MiyaDatabase.MIGRATIONS`에 추가.
 - 처리방침 보호책임자 표기: "네무리아 미야 운영팀 / nemuriamiya@gmail.com".
 - **치지직 채널 id**(미야)는 Task 2 전에 유저에게 받아 `CHZZK_CHANNEL_ID`와 `ChzzkLinks.CHANNEL_ID`에 넣는다. 추측하지 않는다.
-- 비공식 엔드포인트: `https://api.chzzk.naver.com/polling/v2/channels/{channelId}/live-status`, `content.status`가 `"OPEN"|"CLOSE"`. Task 2 첫 단계에서 실제 응답으로 필드를 확정한다.
+- 미야 채널 id: `0954dd30ea5bb7e75a551b876f9de917` (채널명 "네무리아 미야", 2026-12-09 확인).
+- 비공식 엔드포인트(2026-12-09 실측): `GET https://api.chzzk.naver.com/service/v1/channels/{channelId}` → `{"code":200,"content":{"channelId","channelName","openLive":boolean,...}}`. **`content.openLive`가 방송 상태의 기준이다**(true=OPEN, false=CLOSE). `polling/v2·v3/.../live-status`와 `service/v2·v3/.../live-detail`은 방송이 꺼져 있을 때 `content:null`을 돌려줘 오류와 구분되지 않으므로 상태 판정에 쓰지 않는다. 방송 제목은 이 응답에 없으므로 `liveTitle`은 OPEN일 때만 `polling/v2/channels/{id}/live-status`의 `content.liveTitle`을 한 번 더 시도하고, 실패하거나 null이면 ""로 둔다(상태 판정에는 영향 없음).
 
 ## Review Focus
 
@@ -91,13 +92,14 @@
 - Consumes: `FetchResult` (Task 1)
 - Produces: `function fetchLiveStatus(channelId: string, fetchImpl?: typeof fetch): Promise<FetchResult>` — 절대 throw하지 않는다.
 
-- [ ] **Step 1: 실제 응답 확인** — Run: `curl -s https://api.chzzk.naver.com/polling/v2/channels/<CHANNEL_ID>/live-status | head -c 800` (유저에게 받은 채널 id). `content.status`와 제목 필드(`content.liveTitle`로 예상) 이름을 확인해 이 Task의 테스트 픽스처에 그대로 쓴다. 다르면 이 계획과 스펙 §4를 고친다.
+- [ ] **Step 1: 실제 응답 확인** — Run: `curl -s https://api.chzzk.naver.com/service/v1/channels/0954dd30ea5bb7e75a551b876f9de917 | head -c 800`. 꺼져 있을 때 `content.openLive:false`임을 확인하고(2026-12-09 실측과 같음) 그 모양을 픽스처로 쓴다. 켜져 있을 때의 `live-status` 제목 필드는 지금 확인할 수 없으므로 공개 라이브러리 기준(`content.liveTitle`) 픽스처를 쓰고 테스트 이름에 그렇게 밝힌다.
 
 - [ ] **Step 2: 실패하는 테스트** — 가짜 `fetchImpl`로:
-  - `OPEN_응답을_읽는다` → `{ok:true,status:"OPEN",liveTitle:"..."}`
-  - `CLOSE_응답을_읽는다`
+  - `openLive_true면_OPEN과_제목` → 채널 응답 openLive:true + live-status 제목 응답 → `{ok:true,status:"OPEN",liveTitle:"..."}`
+  - `openLive_false면_CLOSE` (제목 요청을 하지 않는다)
+  - `제목_조회가_실패해도_OPEN` (live-status가 500이나 content:null → liveTitle "")
   - `HTTP_오류면_ok_false` (status 500)
-  - `형식이_다르면_ok_false` (`{content:null}`, `{content:{status:"WEIRD"}}`)
+  - `형식이_다르면_ok_false` (채널 응답 `{content:null}`, `openLive`가 boolean이 아님)
   - `네트워크_예외면_ok_false` (fetchImpl이 throw)
 
 - [ ] **Step 3: 실패 확인** — `npm test` FAIL
