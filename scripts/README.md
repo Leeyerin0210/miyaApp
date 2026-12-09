@@ -128,12 +128,21 @@ PSD 경로를 첫 인자로 받는다. 배경 1장 + 오버레이 1장 + 요일�
 **실제 프로젝트에 보내면 토픽을 구독한 모든 기기에 알림이 간다.** 먼저 `--dry-run`으로
 메시지만 확인한다(전송도 자격 증명 읽기도 하지 않는다).
 
+실제 전송은 `--yes`가 있어야 한다. `--yes` 없이 실행하면 자격 증명을 읽어 보낼 프로젝트
+(`project_id`)·토픽·메시지를 출력하고, 보내지 않은 채 0이 아닌 코드로 끝난다. 프로젝트가
+맞는지 보고 같은 인자에 `--yes`를 붙여 다시 실행한다.
+
 ```
 node send-test-live.mjs --dry-run
-node send-test-live.mjs --scheduled true --title "게임 방송"
-node send-test-live.mjs --ago-min 12     # openedAt을 12분 전으로: 10분 신선도 규칙 확인
-node send-test-live.mjs --key my-key     # liveKey 고정: 중복 억제 확인
+node send-test-live.mjs --scheduled true --title "게임 방송"        # 보낼 내용만 보여 주고 멈춤
+node send-test-live.mjs --scheduled true --title "게임 방송" --yes  # 실제 전송
+node send-test-live.mjs --ago-min 12 --yes   # openedAt을 12분 전으로: 10분 신선도 규칙 확인
+node send-test-live.mjs --key my-key --yes   # liveKey 고정: 중복 억제 확인
 ```
+
+값을 받는 인자(`--title`, `--key`, `--scheduled`, `--ago-min`) 뒤에 값이 없거나 값이 `--`로
+시작하면 거절한다. `--title --dry-run`처럼 써서 `--dry-run`이 제목으로 먹히는 일을 막는다.
+`--ago-min`은 빈 값도 거절한다.
 
 `liveKey`는 `--key`가 없으면 매번 `test-<현재 ms>`로 새로 만든다. 자격 증명은 다른
 Firebase 스크립트와 같다.
