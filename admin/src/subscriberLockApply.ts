@@ -8,7 +8,12 @@ export async function applyLockToUrls(urls: (string | undefined)[], min: number 
   const unique = [...new Set(urls.filter((u): u is string => !!u))]
   // null로 키를 지우는 것은 SDK가 허용하지만 타입이 string만 받는다.
   const metadata = lockMetadata(min) as unknown as SettableMetadata
-  const results = await Promise.allSettled(unique.map((u) => updateMetadata(ref(storage, u), metadata)))
+  // ref()가 던져도(잘못된 URL) 한 건의 실패로 세도록 항목마다 async 안에서 만든다.
+  const results = await Promise.allSettled(
+    unique.map(async (u) => {
+      await updateMetadata(ref(storage, u), metadata)
+    }),
+  )
   return results.filter((r) => r.status === 'rejected').length
 }
 

@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { collection, deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore'
 import { getBlob, ref, uploadBytes } from 'firebase/storage'
 import { db, storage, STORAGE_CACHE_CONTROL } from '../firebase'
 import { makePreviewCover } from '../imageResize'
-import { normalizeMinSubMonth, uploadLockMetadata } from '../subscriberLock'
+import { normalizeMinSubMonth, shouldRegenerateCover, uploadLockMetadata } from '../subscriberLock'
 import { applyLockToUrls } from '../subscriberLockApply'
 import { buildStorageUrl } from '../storageUrl'
 import { deleteStorageFileIfUnused } from '../storageCleanup'
@@ -34,7 +34,32 @@ export function ThemeEditPage() {
   const [savedMin, setSavedMin] = useState<number | null>(null)
   /** 메타데이터 갱신에 실패한 파일 수. 0보다 크면 "다시 적용"을 보여 준다. */
   const [stampFailed, setStampFailed] = useState(0)
-  const [coverBusy, setCoverBusy] = useState(false)
+  /** 업로드 뒤 후처리(재잠금·표지 생성)가 도는 개수. */
+  const [working, setWorking] = useState(0)
+  /** 업로드 중인 업로더 키. */
+  const [uploading, setUploading] = useState<Set<string>>(new Set())
+  /** 표지를 만들지 못한 사유. 성공하거나 직접 올리면 지운다. */
+  const [coverFailed, setCoverFailed] = useState<string | null>(null)
+  /** 저장된 최신 값. 저장 뒤에 끝나는 업로드가 옛 값으로 찍히지 않게 ref로도 쥔다. */
+  const savedMinRef = useRef<number | null>(null)
+  /** 저장 전까지 지우지 않을 교체 전 파일. 문서를 쓴 뒤에 정리한다. */
+  const staleMain = useRef<string[]>([])
+  const staleCover = useRef<string[]>([])
+  const busy = working > 0 || uploading.size > 0
+
+  function trackBusy(key: string) {
+    return (b: boolean) =>
+      setUploading((prev) => {
+        const next = new Set(prev)
+        if (b) next.add(key)
+        else next.delete(key)
+        return next
+      })
+  }
+  function updateSavedMin(v: number | null) {
+    savedMinRef.current = v
+    setSavedMin(v)
+  }
 
   /**
    * 아직 저장하지 않은 테마가 쓸 문서 ID.
@@ -54,7 +79,7 @@ export function ThemeEditPage() {
       setTheme(normalizeTheme(snap.data()))
       const m = snap.data().minSubMonth
       const loaded = typeof m === 'number' && m > 0 ? m : null
-      setSavedMin(loaded)
+      updateSavedMin(loaded)
       setMinText(loaded ? String(loaded) : '')
     })
   }, [themeId])
@@ -73,34 +98,43 @@ export function ThemeEditPage() {
    * 메타데이터를 찍지 않아 잠기지 않는다. 실패하면 던진다.
    */
   async function generateCover(mainUrl: string): Promise<string> {
+    // 자동 생성 표지는 coverAuto로 표시한다(호출한 쪽이 문서에 반영).
     const blob = await makePreviewCover(await getBlob(ref(storage, mainUrl)))
     const fileRef = ref(storage, `themes/${storageThemeId}/cover.webp`)
     await uploadBytes(fileRef, blob, { cacheControl: STORAGE_CACHE_CONTROL, contentType: 'image/webp' })
     return buildStorageUrl(fileRef)
   }
 
-  /** 새 표지 URL을 반영하고, 경로가 달라졌으면 옛 표지 파일을 치운다. */
-  function applyCover(url: string) {
-    deleteStorageFileIfUnused(theme.coverImage, url)
-    setTheme((prev) => ({ ...prev, coverImage: url }))
+  /** 새 표지 URL을 반영한다. 옛 표지 파일은 저장한 뒤에 치운다(문서가 아직 옛 URL을 가리킨다). */
+  function applyCover(url: string, auto: boolean) {
+    if (theme.coverImage) staleCover.current.push(theme.coverImage)
+    setCoverFailed(null)
+    setTheme((prev) => ({ ...prev, coverImage: url, coverAuto: auto }))
   }
 
   async function handleMainUploaded(url: string) {
+    if (theme.mainImage) staleMain.current.push(theme.mainImage)
     setTheme((prev) => ({ ...prev, mainImage: url }))
-    if (!formMin()) return
-    // 잠긴 스킨이면 새 본 이미지에 맞춰 공개 미리보기를 다시 만든다.
-    setCoverBusy(true)
+    setWorking((n) => n + 1)
     try {
-      applyCover(await generateCover(url))
-    } catch {
-      showToast('미리보기 표지를 만들지 못했습니다. 표지를 직접 올려 주세요')
+      // 업로드가 끝나는 사이 저장이 끝났을 수 있다. 저장된 최신 값으로 다시 찍는다.
+      const failed = await applyLockToUrls([url], savedMinRef.current)
+      if (failed > 0) setStampFailed((n) => n + failed)
+      // 잠긴 스킨이면 새 본 이미지에 맞춰 공개 미리보기를 다시 만든다(직접 올린 표지는 덮지 않는다).
+      if (shouldRegenerateCover({ locked: !!formMin(), coverImage: theme.coverImage, coverAuto: theme.coverAuto })) {
+        try {
+          applyCover(await generateCover(url), true)
+        } catch (e) {
+          setCoverFailed(e instanceof Error ? e.message : String(e))
+        }
+      }
     } finally {
-      setCoverBusy(false)
+      setWorking((n) => n - 1)
     }
   }
 
   async function handleRestamp() {
-    const failed = await applyLockToUrls([theme.mainImage], savedMin)
+    const failed = await applyLockToUrls([theme.mainImage], savedMinRef.current)
     setStampFailed(failed)
     showToast(failed ? `파일 ${failed}개에 잠금을 적용하지 못했습니다` : '잠금을 모두 적용했습니다')
   }
@@ -127,26 +161,39 @@ export function ThemeEditPage() {
       const { minSubMonth: _old, ...rest } = theme
       const next: Omit<ThemeDoc, 'id'> = min ? { ...rest, minSubMonth: min } : rest
       // 잠기는데 표지가 없으면 만든다. 공개로 풀 때는 표지를 그대로 둔다(앱이 mainImage로 폴백).
-      if (min && next.mainImage && !next.coverImage) {
+      let coverError: string | null = null
+      if (next.mainImage && shouldRegenerateCover({ locked: !!min, coverImage: next.coverImage, coverAuto: next.coverAuto })) {
         try {
+          if (next.coverImage) staleCover.current.push(next.coverImage)
           next.coverImage = await generateCover(next.mainImage)
-        } catch {
-          showToast('미리보기 표지를 만들지 못했습니다. 표지를 직접 올려 주세요')
+          next.coverAuto = true
+        } catch (e) {
+          coverError = e instanceof Error ? e.message : String(e)
         }
       }
+      setCoverFailed(coverError)
       // 문서를 먼저 쓰고 파일을 찍는다. 중간에 끊겨도 문서가 더 엄격한 쪽이다.
       await setDoc(doc(db, 'themes', id), next)
       setTheme(next)
-      setSavedMin(min)
+      updateSavedMin(min)
+      // 문서를 쓴 뒤라 교체 전 파일을 치워도 된다. 표지는 늘, 본 이미지는 잠긴 때만.
+      for (const prev of staleCover.current) await deleteStorageFileIfUnused(prev, next.coverImage)
+      staleCover.current = []
+      if (min) for (const prev of staleMain.current) await deleteStorageFileIfUnused(prev, next.mainImage)
+      staleMain.current = []
       const failed = await applyLockToUrls([next.mainImage], min)
       setStampFailed(failed)
       if (failed > 0) {
         showToast(`저장했지만 파일 ${failed}개에 잠금을 적용하지 못했습니다. 다시 적용하세요`)
+      } else if (coverError) {
+        showToast('저장했지만 미리보기 표지를 만들지 못했습니다')
       } else if (isNew) {
         navigate(`/themes/${id}`)
       } else {
         showToast('테마를 저장했습니다')
       }
+    } catch (e) {
+      showToast(`저장하지 못했습니다: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       setSaving(false)
     }
@@ -179,7 +226,7 @@ export function ThemeEditPage() {
               삭제
             </button>
           )}
-          <button className="btn btn--primary" onClick={handleSave} disabled={saving}>
+          <button className="btn btn--primary" onClick={handleSave} disabled={saving || busy}>
             {saving ? '저장 중' : isNew ? '만들기' : '저장'}
           </button>
         </div>
@@ -222,15 +269,15 @@ export function ThemeEditPage() {
                   storagePath={`themes/${storageThemeId}/main`}
                   currentUrl={theme.mainImage}
                   onUploaded={handleMainUploaded}
+                  onBusyChange={trackBusy('main')}
                   customMetadata={uploadLockMetadata(savedMin)}
                 />
               </label>
               <label className="field">
                 <span>구독 N개월부터</span>
                 <input
-                  type="number"
-                  min={1}
-                  max={120}
+                  type="text"
+                  inputMode="numeric"
                   value={minText}
                   placeholder="비우면 모두에게 공개"
                   onChange={(e) => setMinText(e.target.value)}
@@ -243,10 +290,16 @@ export function ThemeEditPage() {
                   <ImageUploader
                     storagePath={`themes/${storageThemeId}/cover`}
                     currentUrl={theme.coverImage}
-                    onUploaded={applyCover}
+                    onUploaded={(url) => applyCover(url, false)}
+                    onBusyChange={trackBusy('cover')}
                     label="표지 직접 올리기"
                   />
-                  {coverBusy && <span className="hint-text">표지를 만드는 중</span>}
+                  {working > 0 && <span className="hint-text">처리 중</span>}
+                  {coverFailed && (
+                    <span className="error-text">
+                      미리보기 표지를 만들지 못했습니다: {coverFailed}. 표지를 직접 올리거나 다시 저장하세요
+                    </span>
+                  )}
                 </div>
               )}
               {stampFailed > 0 && (

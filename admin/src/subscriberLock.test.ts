@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { lockMetadata, normalizeMinSubMonth, uploadLockMetadata } from './subscriberLock'
+import { lockMetadata, shouldRegenerateCover, normalizeMinSubMonth, uploadLockMetadata } from './subscriberLock'
 import { previewSize } from './imageResize'
 
 describe('normalizeMinSubMonth', () => {
@@ -37,6 +37,20 @@ describe('uploadLockMetadata', () => {
     expect(uploadLockMetadata(null)).toBeUndefined()
     expect(uploadLockMetadata(undefined)).toBeUndefined()
     expect(uploadLockMetadata(6)).toEqual({ minSubMonth: '6' })
+  })
+})
+
+describe('shouldRegenerateCover', () => {
+  test('공개 스킨은 만들지 않는다', () => {
+    expect(shouldRegenerateCover({ locked: false })).toBe(false)
+  })
+  test('잠겼고 표지가 없으면 만든다', () => {
+    expect(shouldRegenerateCover({ locked: true })).toBe(true)
+  })
+  test('자동 표지는 다시 만들고 직접 올린 표지는 덮지 않는다', () => {
+    expect(shouldRegenerateCover({ locked: true, coverImage: 'u', coverAuto: true })).toBe(true)
+    expect(shouldRegenerateCover({ locked: true, coverImage: 'u', coverAuto: false })).toBe(false)
+    expect(shouldRegenerateCover({ locked: true, coverImage: 'u' })).toBe(false)
   })
 })
 

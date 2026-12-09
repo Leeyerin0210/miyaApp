@@ -29,6 +29,18 @@ export function lockMetadata(min: number | null): { customMetadata: Record<strin
   return { customMetadata: { minSubMonth: min === null ? null : String(min) } }
 }
 
+/**
+ * 본 이미지가 바뀌었거나 저장할 때 미리보기 표지를 (다시) 만들어야 하는가.
+ * 잠긴 스킨이고, 표지가 없거나 자동으로 만든 것일 때만 만든다. 직접 올린 표지는 덮지 않는다.
+ */
+export function shouldRegenerateCover(s: {
+  locked: boolean
+  coverImage?: string
+  coverAuto?: boolean
+}): boolean {
+  return s.locked && (!s.coverImage || s.coverAuto === true)
+}
+
 /** 업로드 때 함께 찍을 메타데이터. 공개면 undefined(찍지 않는다). */
 export function uploadLockMetadata(min: number | null | undefined): Record<string, string> | undefined {
   return min ? { minSubMonth: String(min) } : undefined

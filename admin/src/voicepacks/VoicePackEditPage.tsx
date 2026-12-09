@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   addDoc,
@@ -44,6 +44,31 @@ export function VoicePackEditPage() {
   const [savedMin, setSavedMin] = useState<number | null>(null)
   /** 메타데이터 갱신에 실패한 파일 수. 0보다 크면 "다시 적용"을 보여 준다. */
   const [stampFailed, setStampFailed] = useState(0)
+  /** 저장된 최신 값. 저장 뒤에 끝나는 업로드가 옛 값으로 찍히지 않게 ref로도 쥔다. */
+  const savedMinRef = useRef<number | null>(null)
+  const [working, setWorking] = useState(0)
+  const [uploading, setUploading] = useState<Set<string>>(new Set())
+  const busy = working > 0 || uploading.size > 0
+
+  function trackBusy(key: string) {
+    return (b: boolean) =>
+      setUploading((prev) => {
+        const next = new Set(prev)
+        if (b) next.add(key)
+        else next.delete(key)
+        return next
+      })
+  }
+  function updateSavedMin(v: number | null) {
+    savedMinRef.current = v
+    setSavedMin(v)
+  }
+
+  /** 방금 올린 파일에 저장된 최신 잠금 값을 다시 찍는다. 실패는 다시 적용 표시에 더한다. */
+  async function restampUploaded(url: string) {
+    const failed = await applyLockToUrls([url], savedMinRef.current)
+    if (failed > 0) setStampFailed((n) => (n < 0 ? n : n + failed))
+  }
 
   useEffect(() => {
     if (!packId) return
@@ -52,7 +77,7 @@ export function VoicePackEditPage() {
       setPack({ ...EMPTY_VOICE_PACK, ...(snap.data() as Partial<VoicePackDoc>) })
       const m = snap.data().minSubMonth
       const loaded = typeof m === 'number' && m > 0 ? m : null
-      setSavedMin(loaded)
+      updateSavedMin(loaded)
       setMinText(loaded ? String(loaded) : '')
     })
     refreshVoices()
@@ -70,7 +95,7 @@ export function VoicePackEditPage() {
 
   async function handleRestamp() {
     try {
-      const failed = await restampFiles(savedMin)
+      const failed = await restampFiles(savedMinRef.current)
       showToast(failed ? `파일 ${failed}개에 잠금을 적용하지 못했습니다` : '잠금을 모두 적용했습니다')
     } catch {
       showToast('파일 목록을 읽지 못했습니다')
@@ -99,7 +124,7 @@ export function VoicePackEditPage() {
           { ...rest, minSubMonth: min ?? deleteField() },
           { merge: true },
         )
-        setSavedMin(min)
+        updateSavedMin(min)
         let failed: number
         try {
           failed = await restampFiles(min)
@@ -114,6 +139,8 @@ export function VoicePackEditPage() {
             : '저장했지만 일부 파일에 잠금을 적용하지 못했습니다. 다시 적용하세요',
         )
       }
+    } catch (e) {
+      showToast(`저장하지 못했습니다: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       setSaving(false)
     }
@@ -149,10 +176,16 @@ export function VoicePackEditPage() {
 
   async function handleVoiceAudioUploaded(voiceId: string, url: string) {
     const previousUrl = voices.find((v) => v.id === voiceId)?.audioUrl
-    await setDoc(doc(db, 'voices', voiceId), { audioUrl: url }, { merge: true })
-    await deleteStorageFileIfUnused(previousUrl, url)
-    setVoices((prev) => prev.map((v) => (v.id === voiceId ? { ...v, audioUrl: url } : v)))
-    showToast('오디오를 올렸습니다')
+    setWorking((n) => n + 1)
+    try {
+      await setDoc(doc(db, 'voices', voiceId), { audioUrl: url }, { merge: true })
+      await restampUploaded(url)
+      await deleteStorageFileIfUnused(previousUrl, url)
+      setVoices((prev) => prev.map((v) => (v.id === voiceId ? { ...v, audioUrl: url } : v)))
+      showToast('오디오를 올렸습니다')
+    } finally {
+      setWorking((n) => n - 1)
+    }
   }
 
   async function handleDeleteVoice(voiceId: string) {
@@ -185,12 +218,18 @@ export function VoicePackEditPage() {
 
   async function handleVideoUploaded(videoId: string, url: string, durationSec: number) {
     const previousUrl = videos.find((v) => v.id === videoId)?.videoUrl
-    await setDoc(doc(db, 'videos', videoId), { videoUrl: url, durationSec }, { merge: true })
-    await deleteStorageFileIfUnused(previousUrl, url)
-    setVideos((prev) =>
-      prev.map((v) => (v.id === videoId ? { ...v, videoUrl: url, durationSec } : v)),
-    )
-    showToast('영상을 올렸습니다')
+    setWorking((n) => n + 1)
+    try {
+      await setDoc(doc(db, 'videos', videoId), { videoUrl: url, durationSec }, { merge: true })
+      await restampUploaded(url)
+      await deleteStorageFileIfUnused(previousUrl, url)
+      setVideos((prev) =>
+        prev.map((v) => (v.id === videoId ? { ...v, videoUrl: url, durationSec } : v)),
+      )
+      showToast('영상을 올렸습니다')
+    } finally {
+      setWorking((n) => n - 1)
+    }
   }
 
   /**
@@ -232,7 +271,7 @@ export function VoicePackEditPage() {
               삭제
             </button>
           )}
-          <button className="btn btn--primary" onClick={handleSave} disabled={saving}>
+          <button className="btn btn--primary" onClick={handleSave} disabled={saving || busy}>
             {saving ? '저장 중' : isNew ? '만들기' : '저장'}
           </button>
         </div>
@@ -270,9 +309,8 @@ export function VoicePackEditPage() {
           <label className="field">
             <span>구독 N개월부터</span>
             <input
-              type="number"
-              min={1}
-              max={120}
+              type="text"
+              inputMode="numeric"
               value={minText}
               placeholder="비우면 모두에게 공개"
               onChange={(e) => setMinText(e.target.value)}
@@ -320,6 +358,7 @@ export function VoicePackEditPage() {
                       accept="audio/*"
                       label="오디오 올리기"
                       customMetadata={uploadLockMetadata(savedMin)}
+                      onBusyChange={trackBusy(`voice:${voice.id}`)}
                     />
                     <button className="btn btn--danger btn--sm" onClick={() => handleDeleteVoice(voice.id)}>
                       삭제
@@ -374,6 +413,7 @@ export function VoicePackEditPage() {
                       currentUrl={video.videoUrl}
                       onUploaded={(url, dur) => handleVideoUploaded(video.id, url, dur)}
                       customMetadata={uploadLockMetadata(savedMin)}
+                      onBusyChange={trackBusy(`video:${video.id}`)}
                     />
                     <button className="btn btn--danger btn--sm" onClick={() => handleDeleteVideo(video.id)}>
                       삭제

@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from 'react'
+import { useEffect, useState, type ChangeEvent } from 'react'
 import { ref, uploadBytes } from 'firebase/storage'
 import { storage, STORAGE_CACHE_CONTROL } from '../firebase'
 import { describeResize, resizeForUpload } from '../imageResize'
@@ -13,6 +13,8 @@ interface ImageUploaderProps {
   label?: string
   /** 올릴 때 함께 찍을 Storage 커스텀 메타데이터(잠금용 minSubMonth). */
   customMetadata?: Record<string, string>
+  /** 업로드 중인지 알린다. 부모가 저장 버튼을 막는 데 쓴다. */
+  onBusyChange?: (busy: boolean) => void
 }
 
 export function ImageUploader({
@@ -22,8 +24,11 @@ export function ImageUploader({
   accept = 'image/*',
   label = '파일 선택',
   customMetadata,
+  onBusyChange,
 }: ImageUploaderProps) {
   const [uploading, setUploading] = useState(false)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => onBusyChange?.(uploading), [uploading])
   const [error, setError] = useState<string | null>(null)
   const [resizeNote, setResizeNote] = useState<string | null>(null)
 
