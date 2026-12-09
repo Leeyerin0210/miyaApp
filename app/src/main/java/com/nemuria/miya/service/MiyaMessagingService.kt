@@ -46,8 +46,13 @@ class MiyaMessagingService : FirebaseMessagingService() {
         Log.d("MiyaLive", "방송 시작 푸시: action=$action")
 
         when (action) {
-            LiveAlarmAction.FULLSCREEN -> AlarmServiceLauncher.start(
-                this, LIVE_ALARM_ID, "미야 방송 시작: ${msg.title}", settings.voiceId, null, 0,
+            LiveAlarmAction.FULLSCREEN -> startOrFallback(
+                start = {
+                    AlarmServiceLauncher.start(
+                        this, LIVE_ALARM_ID, "미야 방송 시작: ${msg.title}", settings.voiceId, null, 0,
+                    )
+                },
+                fallback = { LiveNotifier.show(this, msg.title) },
             )
             LiveAlarmAction.NOTIFICATION -> LiveNotifier.show(this, msg.title)
             LiveAlarmAction.IGNORE -> return

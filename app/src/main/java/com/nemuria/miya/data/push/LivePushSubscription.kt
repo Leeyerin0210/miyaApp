@@ -7,6 +7,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
@@ -28,35 +30,40 @@ class LivePushSubscription @Inject constructor(
         prefs.contains(KEY_WANTED) && !prefs.getBoolean(KEY_SYNCED, true),
     )
 
+    // 호출이 겹치면 Firebase 작업이 뒤섞여 마지막 호출과 다른 상태가 남을 수 있다. 한 줄로 세운다.
+    private val mutex = Mutex()
+
     /** 마지막 [reconcile]이 원하는 상태에 닿지 못했으면 true. 설정 화면이 "연결 대기 중"을 보인다. */
     val pending: StateFlow<Boolean> = _pending.asStateFlow()
 
     /** 실제 구독 상태가 [enabled]와 맞으면 true. 실패하면 예외를 삼키고 false. */
     suspend fun reconcile(enabled: Boolean): Boolean {
-        prefs.edit().putBoolean(KEY_WANTED, enabled).putBoolean(KEY_SYNCED, false).apply()
-        val ok = try {
-            val messaging = FirebaseMessaging.getInstance()
-            if (enabled) {
-                messaging.isAutoInitEnabled = true
-                messaging.subscribeToTopic(TOPIC).await()
-            } else {
-                messaging.unsubscribeFromTopic(TOPIC).await()
-                messaging.deleteToken().await()
-                messaging.isAutoInitEnabled = false
+        return mutex.withLock {
+            prefs.edit().putBoolean(KEY_WANTED, enabled).putBoolean(KEY_SYNCED, false).apply()
+            val ok = try {
+                val messaging = FirebaseMessaging.getInstance()
+                if (enabled) {
+                    messaging.isAutoInitEnabled = true
+                    messaging.subscribeToTopic(TOPIC).await()
+                } else {
+                    messaging.unsubscribeFromTopic(TOPIC).await()
+                    messaging.deleteToken().await()
+                    messaging.isAutoInitEnabled = false
+                }
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "푸시 구독 상태를 맞추지 못했다 (enabled=$enabled)", e)
+                false
             }
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "푸시 구독 상태를 맞추지 못했다 (enabled=$enabled)", e)
-            false
+            // 그사이 다른 호출이 원하는 상태를 바꿨다면 이 결과는 낡았다.
+            if (prefs.getBoolean(KEY_WANTED, enabled) == enabled) {
+                prefs.edit().putBoolean(KEY_SYNCED, ok).apply()
+                _pending.value = !ok
+            }
+            ok
         }
-        // 그사이 다른 호출이 원하는 상태를 바꿨다면 이 결과는 낡았다.
-        if (prefs.getBoolean(KEY_WANTED, enabled) == enabled) {
-            prefs.edit().putBoolean(KEY_SYNCED, ok).apply()
-            _pending.value = !ok
-        }
-        return ok
     }
 
     companion object {
