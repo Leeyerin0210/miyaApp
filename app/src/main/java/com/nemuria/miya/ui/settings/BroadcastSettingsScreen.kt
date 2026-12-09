@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,7 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Switch
 import com.nemuria.miya.domain.model.DndWindow
+import com.nemuria.miya.domain.model.GuerrillaMode
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.TopBarGap
 import androidx.compose.ui.tooling.preview.Preview
@@ -47,7 +50,9 @@ fun BroadcastSettingsScreen(
     val colors = MiyaTheme.colors
     val broadcast by viewModel.broadcast.collectAsState()
     val voices by viewModel.voices.collectAsState()
+    val subscriptionPending by viewModel.subscriptionPending.collectAsState()
     var editingVoice by remember { mutableStateOf(false) }
+    var editingGuerrilla by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -59,11 +64,33 @@ fun BroadcastSettingsScreen(
         MiyaTopBar(title = "방송 알림", onBack = onBack, modifier = Modifier.padding(horizontal = 20.dp))
         Spacer(Modifier.height(TopBarGap))
 
-        SettingsSwitchRow(
+        SettingsRow(
             title = "알림 켬/끔",
-            description = "방송 알림 표시 여부를 설정합니다.",
-            checked = broadcast.enabled,
-            onCheckedChange = { viewModel.setBroadcastEnabled(it) },
+            description = "방송이 실제로 켜지면 울려요",
+            onClick = { viewModel.setBroadcastEnabled(!broadcast.enabled) },
+            trailing = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (subscriptionPending) {
+                        Text("연결 대기 중", color = colors.inkMuted, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Switch(
+                        checked = broadcast.enabled,
+                        onCheckedChange = { viewModel.setBroadcastEnabled(it) },
+                        colors = MiyaTheme.switchColors,
+                    )
+                }
+            },
+        )
+
+        SettingsRow(
+            title = "편성표에 없는 방송",
+            description = "편성표에 없이 갑자기 켜진 방송을 어떻게 알릴지 정합니다.",
+            value = guerrillaLabel(broadcast.guerrillaMode),
+            showArrow = true,
+            onClick = { editingGuerrilla = true },
         )
 
         SettingsRow(
@@ -84,6 +111,17 @@ fun BroadcastSettingsScreen(
         Spacer(Modifier.height(120.dp))
     }
 
+    if (editingGuerrilla) {
+        SettingsChoiceDialog(
+            title = "편성표에 없는 방송",
+            options = GuerrillaMode.entries,
+            selected = broadcast.guerrillaMode,
+            label = ::guerrillaLabel,
+            onSelect = { viewModel.setGuerrillaMode(it) },
+            onDismiss = { editingGuerrilla = false },
+        )
+    }
+
     if (editingVoice) {
         val options = listOf("") + voices.map { it.id }
         SettingsChoiceDialog(
@@ -95,6 +133,12 @@ fun BroadcastSettingsScreen(
             onDismiss = { editingVoice = false },
         )
     }
+}
+
+private fun guerrillaLabel(mode: GuerrillaMode): String = when (mode) {
+    GuerrillaMode.FULLSCREEN -> "풀스크린으로 울리기"
+    GuerrillaMode.NOTIFICATION -> "알림만 받기"
+    GuerrillaMode.OFF -> "받지 않기"
 }
 
 private val DayLabels = listOf("월", "화", "수", "목", "금", "토", "일")
@@ -287,5 +331,20 @@ private fun DayChipPreview() {
 private fun TimeDialogPreview() {
     MiyaTheme {
         TimeDialog(title = "시작 시각", initialMinute = 23 * 60, onConfirm = {}, onDismiss = {})
+    }
+}
+
+@Preview(showBackground = true, name = "편성표에 없는 방송 대화상자")
+@Composable
+private fun GuerrillaDialogPreview() {
+    MiyaTheme {
+        SettingsChoiceDialog(
+            title = "편성표에 없는 방송",
+            options = GuerrillaMode.entries,
+            selected = GuerrillaMode.NOTIFICATION,
+            label = ::guerrillaLabel,
+            onSelect = {},
+            onDismiss = {},
+        )
     }
 }

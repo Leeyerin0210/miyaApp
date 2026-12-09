@@ -40,7 +40,11 @@ class SettingsViewModel @Inject constructor(
     private val themeRepository: ThemeRepository,
     private val themeManager: ThemeManager,
     private val broadcastAlarmScheduler: BroadcastAlarmScheduler,
+    livePushSubscription: com.nemuria.miya.data.push.LivePushSubscription,
 ) : ViewModel() {
+
+    /** 방송 토픽 구독이 원하는 상태에 아직 닿지 못했을 때 true. */
+    val subscriptionPending: StateFlow<Boolean> = livePushSubscription.pending
 
     /** 화면 설정에서 지금 적용 중인 테마를 보여주기 위한 값. */
     val appliedTheme: StateFlow<Theme?> = combine(
@@ -107,6 +111,10 @@ class SettingsViewModel @Inject constructor(
             broadcastSettingsRepository.setEnabled(enabled)
             broadcastAlarmScheduler.sync()
         }
+    }
+
+    fun setGuerrillaMode(mode: com.nemuria.miya.domain.model.GuerrillaMode) {
+        viewModelScope.launch { broadcastSettingsRepository.setGuerrillaMode(mode) }
     }
 
     fun setBroadcastVoice(voiceId: String) {

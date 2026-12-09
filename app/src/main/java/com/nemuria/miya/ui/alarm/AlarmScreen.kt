@@ -337,7 +337,7 @@ private fun BroadcastAlarmCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "방송 시작 정각에 미야 목소리로 알려드려요",
+                    text = "방송이 켜지면 알려 드려요",
                     fontSize = 12.sp,
                     color = colors.inkMuted,
                 )
