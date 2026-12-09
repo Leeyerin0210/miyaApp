@@ -11,6 +11,8 @@ export type MemberSnapshot = {
   grantedSubMonth: number | null;
   grantedUntilMs: number | null;
   followDate: string | null;
+  /** 마지막으로 Auth 클레임에 실은 값. 아직 모르면 null(항상 바뀐 것으로 본다). */
+  claim: number | null;
 };
 
 export type MemberUpdate = {
@@ -49,7 +51,7 @@ export function computeMemberUpdates(
       tier: s?.tierNo ?? null,
     };
     const claim = effectiveSubMonth({ ...m, subMonth: next.subMonth }, nowMs);
-    const claimChanged = effectiveSubMonth(m, nowMs) !== claim;
+    const claimChanged = m.claim !== claim; // 저장된 클레임과 비교해야 부여 만료·어긋남도 바로잡힌다
     return { uid: m.uid, ...next, claim, claimChanged };
   });
 }

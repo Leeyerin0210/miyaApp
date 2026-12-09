@@ -10,7 +10,7 @@ const HOUR = 3_600_000;
 
 const member = (uid: string, over: Partial<MemberSnapshot> = {}): MemberSnapshot => ({
   uid, channelId: uid.replace("chzzk_", ""), subscribed: false, subMonth: 0, tier: null,
-  grantedSubMonth: null, grantedUntilMs: null, followDate: null, ...over,
+  grantedSubMonth: null, grantedUntilMs: null, followDate: null, claim: 0, ...over,
 });
 
 const log = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
@@ -37,7 +37,7 @@ function syncDeps(members: MemberSnapshot[], over: Partial<SubscriberSyncDeps> =
 
 describe("runSubscriberSync", () => {
   it("목록을 못 받으면 회원 문서와 클레임을 건드리지 않는다", async () => {
-    const m = member("chzzk_a", { subscribed: true, subMonth: 3 });
+    const m = member("chzzk_a", { subscribed: true, subMonth: 3, claim: 3 });
     const t = syncDeps([m], { listSubscribers: async () => { throw new Error("boom"); } });
     await expect(runSubscriberSync(t.deps)).rejects.toThrow("boom");
     expect(t.writes).toEqual([]);
@@ -54,17 +54,17 @@ describe("runSubscriberSync", () => {
   });
 
   it("구독이 끝난 회원은 클레임이 0으로 내려간다", async () => {
-    const t = syncDeps([member("chzzk_a", { subscribed: true, subMonth: 3, tier: 1 })]);
+    const t = syncDeps([member("chzzk_a", { subscribed: true, subMonth: 3, tier: 1, claim: 3 })]);
     const r = await runSubscriberSync(t.deps);
     expect(r).toEqual({ members: 1, subscribers: 0 });
     expect(t.claims).toEqual([["chzzk_a", 0]]);
-    expect(t.writes).toEqual([{ uid: "chzzk_a", fields: { subscribed: false, subMonth: 0, tier: null, syncedAtMs: NOW } }]);
+    expect(t.writes).toEqual([{ uid: "chzzk_a", fields: { subscribed: false, subMonth: 0, tier: null, claim: 0, syncedAtMs: NOW } }]);
     expect(t.statusWrites).toEqual([{ lastSubscriberSyncAt: NOW }]);
   });
 
   it("클레임이 그대로인 회원은 setCustomUserClaims를 부르지 않고, 안 바뀐 회원은 쓰지 않는다", async () => {
-    const same = member("chzzk_a", { subscribed: true, subMonth: 5, tier: 1 });
-    const tierOnly = member("chzzk_b", { subscribed: true, subMonth: 5, tier: 1 });
+    const same = member("chzzk_a", { subscribed: true, subMonth: 5, tier: 1, claim: 5 });
+    const tierOnly = member("chzzk_b", { subscribed: true, subMonth: 5, tier: 1, claim: 5 });
     const t = syncDeps([same, tierOnly], {
       listSubscribers: async () => [
         { channelId: "a", month: 5, tierNo: 1 },
@@ -77,16 +77,32 @@ describe("runSubscriberSync", () => {
   });
 
   it("운영자 부여가 살아 있으면 구독이 끝나도 클레임은 그대로(부여 값)다", async () => {
-    const m = member("chzzk_a", { subscribed: true, subMonth: 3, grantedSubMonth: 6, grantedUntilMs: NOW + HOUR });
+    const m = member("chzzk_a", { subscribed: true, subMonth: 3, grantedSubMonth: 6, grantedUntilMs: NOW + HOUR, claim: 6 });
     const t = syncDeps([m]);
     await runSubscriberSync(t.deps);
     expect(t.claims).toEqual([]);
     expect(t.writes).toHaveLength(1);
   });
 
+  it("부여가 만료됐으면 구독 값이 그대로여도 다음 동기화가 클레임을 0으로 내린다", async () => {
+    const m = member("chzzk_a", { grantedSubMonth: 6, grantedUntilMs: NOW - 1, claim: 6 });
+    const t = syncDeps([m]);
+    await runSubscriberSync(t.deps);
+    expect(t.claims).toEqual([["chzzk_a", 0]]);
+    expect(t.writes[0].fields.claim).toBe(0);
+  });
+
+  it("클레임만 바뀌고 다른 필드가 그대로여도 claim을 문서에 쓴다", async () => {
+    const m = member("chzzk_a", { claim: null });
+    const t = syncDeps([m]);
+    await runSubscriberSync(t.deps);
+    expect(t.claims).toEqual([["chzzk_a", 0]]);
+    expect(t.writes).toHaveLength(1);
+  });
+
   it("Auth 사용자가 없는 회원은 건너뛰고 나머지는 계속한다", async () => {
-    const a = member("chzzk_a", { subscribed: true, subMonth: 3 });
-    const b = member("chzzk_b", { subscribed: true, subMonth: 3 });
+    const a = member("chzzk_a", { subscribed: true, subMonth: 3, claim: 3 });
+    const b = member("chzzk_b", { subscribed: true, subMonth: 3, claim: 3 });
     const t = syncDeps([a, b], {
       setClaims: async (uid) => {
         if (uid === "chzzk_a") throw Object.assign(new Error("x"), { code: "auth/user-not-found" });
@@ -98,7 +114,7 @@ describe("runSubscriberSync", () => {
   });
 
   it("다른 클레임 오류는 던지고 실행 시각을 남기지 않는다", async () => {
-    const t = syncDeps([member("chzzk_a", { subscribed: true, subMonth: 3 })], {
+    const t = syncDeps([member("chzzk_a", { subscribed: true, subMonth: 3, claim: 3 })], {
       setClaims: async () => { throw new Error("auth down"); },
     });
     await expect(runSubscriberSync(t.deps)).rejects.toThrow("auth down");
@@ -152,11 +168,28 @@ describe("runFollowerSync", () => {
   });
 });
 
+describe("follower stale", () => {
+  const run = async (ageH: number) => {
+    const l = log();
+    await runFollowerSync({
+      getAccessToken: async () => "t", listFollowers: async () => [], readMembers: async () => [],
+      writeFollowDates: async () => {}, readStatus: async () => ({ lastSubscriberSyncAt: null, lastFollowerSyncAt: NOW - ageH * HOUR }),
+      writeStatus: async () => {}, now: () => NOW, log: l,
+    });
+    return l;
+  };
+  it("30시간은 울리지 않고 49시간은 울린다", async () => {
+    expect((await run(30)).error).not.toHaveBeenCalled();
+    expect((await run(49)).error).toHaveBeenCalledWith("follower sync stale", { hours: 49 });
+  });
+});
+
 describe("refreshNow", () => {
   function deps(over: { lastRefreshAtMs?: number | null; lastSync?: number | null; runSync?: () => Promise<void> } = {}) {
     let m = member("chzzk_a", { subscribed: true, subMonth: 2 });
     let status: SyncStatus = { lastSubscriberSyncAt: over.lastSync ?? null, lastFollowerSyncAt: null };
     const touched: number[] = [];
+    let reservedAt: number | null = over.lastSync != null ? NOW - 10_000 : null;
     const runSync = vi.fn(over.runSync ?? (async () => {
       m = member("chzzk_a", { subscribed: true, subMonth: 3 });
       status = { ...status, lastSubscriberSyncAt: NOW };
@@ -164,6 +197,11 @@ describe("refreshNow", () => {
     const d: RefreshNowDeps = {
       readMember: async () => ({ member: m, lastRefreshAtMs: over.lastRefreshAtMs ?? null }),
       touchRefresh: async (_u, at) => void touched.push(at),
+      reserveSync: async (at) => {
+        if (reservedAt !== null && at - reservedAt < 60_000) return false;
+        reservedAt = at;
+        return true;
+      },
       readStatus: async () => status,
       runSync, now: () => NOW, log: log(),
     };
@@ -197,6 +235,21 @@ describe("refreshNow", () => {
     expect(t.runSync).not.toHaveBeenCalled();
   });
 
+  it("동기화가 실패해도 시도가 기록돼 다른 유저의 다음 호출은 동기화하지 않는다", async () => {
+    const t = deps({ runSync: async () => { throw new Error("down"); } });
+    await refreshNow(t.d, "chzzk_a");
+    expect(t.runSync).toHaveBeenCalledTimes(1);
+    const other = { ...t.d, readMember: async () => ({ member: member("chzzk_b"), lastRefreshAtMs: null }) };
+    await refreshNow(other, "chzzk_b");
+    expect(t.runSync).toHaveBeenCalledTimes(1);
+  });
+
+  it("동시에 두 호출이 와도 동기화는 한 번만 한다", async () => {
+    const t = deps();
+    await Promise.all([refreshNow(t.d, "chzzk_a"), refreshNow(t.d, "chzzk_a")]);
+    expect(t.runSync).toHaveBeenCalledTimes(1);
+  });
+
   it("동기화가 실패하면 현재 값과 stale:true를 돌려준다", async () => {
     const t = deps({ runSync: async () => { throw new Error("down"); } });
     expect(await refreshNow(t.d, "chzzk_a")).toEqual({ subMonth: 2, subscribed: true, syncedAt: null, stale: true });
@@ -211,7 +264,7 @@ describe("grantSubMonth", () => {
     const d: GrantDeps = {
       isAdmin: async (u) => u === "admin1",
       readMember: async (u) => (u === "chzzk_a" ? member("chzzk_a", { subscribed: true, subMonth: 2 }) : null),
-      writeGrant: async (u, g) => void grants.push([u, g]),
+      writeGrant: async (u, g) => void grants.push([u, g]), // claim 포함
       setClaims: async (u, c) => void claims.push([u, c.subMonth]),
       now: () => NOW, log: log(), ...over,
     };
@@ -230,15 +283,21 @@ describe("grantSubMonth", () => {
   it("저장 후 클레임을 부여 값으로 다시 맞춘다", async () => {
     const t = deps();
     await grantSubMonth(t.d, "admin1", input);
-    expect(t.grants).toEqual([["chzzk_a", { grantedSubMonth: 6, grantedUntilMs: NOW + HOUR, grantNote: "이벤트" }]]);
+    expect(t.grants).toEqual([["chzzk_a", { grantedSubMonth: 6, grantedUntilMs: NOW + HOUR, grantNote: "이벤트", claim: 6 }]]);
     expect(t.claims).toEqual([["chzzk_a", 6]]);
   });
 
   it("months=0이면 회수하고 실제 구독 값으로 되돌린다", async () => {
     const t = deps();
     await grantSubMonth(t.d, "admin1", { uid: "chzzk_a", months: 0 });
-    expect(t.grants).toEqual([["chzzk_a", { grantedSubMonth: null, grantedUntilMs: null, grantNote: null }]]);
+    expect(t.grants).toEqual([["chzzk_a", { grantedSubMonth: null, grantedUntilMs: null, grantNote: null, claim: 2 }]]);
     expect(t.claims).toEqual([["chzzk_a", 2]]);
+  });
+
+  it("클레임 설정이 실패하면 문서를 쓰지 않는다", async () => {
+    const t = deps({ setClaims: async () => { throw new Error("auth down"); } });
+    await expect(grantSubMonth(t.d, "admin1", input)).rejects.toThrow("auth down");
+    expect(t.grants).toEqual([]);
   });
 
   it.each([

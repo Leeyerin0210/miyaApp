@@ -83,7 +83,7 @@ function redeemDeps(opts: { tickets?: Record<string, Ticket>; members?: Record<s
   const tickets = { ...(opts.tickets ?? {}) };
   const members = { ...(opts.members ?? {}) };
   const users = opts.users ?? new Set<string>();
-  const log = { created: [] as string[], claims: [] as [string, object][], tokens: [] as [string, unknown][], touched: [] as string[], consumed: 0 };
+  const log = { created: [] as string[], claims: [] as [string, object][], tokens: [] as [string, unknown][], touched: [] as string[], saved: [] as [string, number][], consumed: 0 };
   const deps: RedeemDeps = {
     consumeTicket: async (t) => {
       log.consumed++;
@@ -96,6 +96,7 @@ function redeemDeps(opts: { tickets?: Record<string, Ticket>; members?: Record<s
       if (!members[uid]) members[uid] = { subMonth: 0, grantedSubMonth: null, grantedUntilMs: null };
       return members[uid];
     },
+    saveClaim: async (uid, claim) => void log.saved.push([uid, claim]),
     auth: {
       getUser: async (uid) => {
         if (!users.has(uid)) throw Object.assign(new Error("nf"), { code: "auth/user-not-found" });
@@ -171,6 +172,7 @@ describe("redeem", () => {
     });
     expect(await redeem(deps, T, VERIFIER)).toBe("TOKEN");
     expect(log.claims).toEqual([["chzzk_ch1", { subMonth: 12 }]]);
+    expect(log.saved).toEqual([["chzzk_ch1", 12]]); // 문서에도 실은 값을 남긴다
     expect(log.tokens).toEqual([["chzzk_ch1", undefined]]);
   });
 
@@ -191,11 +193,11 @@ describe("members 문서 모양", () => {
   it("새 회원 문서는 정해진 필드만 갖고 channelName이 없다", () => {
     const d = newMemberDoc("ch1", NOW);
     expect(Object.keys(d).sort()).toEqual([
-      "channelId", "createdAt", "followDate", "grantNote", "grantedSubMonth", "grantedUntil",
+      "channelId", "claim", "createdAt", "followDate", "grantNote", "grantedSubMonth", "grantedUntil",
       "lastSeenAt", "subMonth", "subscribed", "syncedAt", "tier",
     ]);
     expect(d).toMatchObject({
-      channelId: "ch1", subscribed: false, subMonth: 0, tier: null, followDate: null,
+      channelId: "ch1", subscribed: false, subMonth: 0, claim: 0, tier: null, followDate: null,
       syncedAt: null, grantedSubMonth: null, grantedUntil: null, grantNote: null,
     });
     expect(d.createdAt).toEqual(Timestamp.fromMillis(NOW));

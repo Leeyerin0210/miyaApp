@@ -19,6 +19,7 @@ const member = (o: Partial<MemberSnapshot> = {}): MemberSnapshot => ({
   grantedSubMonth: null,
   grantedUntilMs: null,
   followDate: null,
+  claim: 0,
   ...o,
 });
 
@@ -56,13 +57,27 @@ describe("computeMemberUpdates", () => {
   });
 
   it("클레임이 그대로면 claimChanged=false", () => {
-    const m = member({ subscribed: true, subMonth: 3, tier: 1 });
+    const m = member({ subscribed: true, subMonth: 3, tier: 1, claim: 3 });
     const [r] = computeMemberUpdates([m], [{ channelId: "c1", month: 3, tierNo: 1 }], NOW);
     expect(r.claimChanged).toBe(false);
   });
 
+  it("저장된 클레임이 null이면 항상 바뀐 것으로 본다", () => {
+    const m = member({ subscribed: true, subMonth: 3, tier: 1, claim: null });
+    const [r] = computeMemberUpdates([m], [{ channelId: "c1", month: 3, tierNo: 1 }], NOW);
+    expect(r.claimChanged).toBe(true);
+    expect(r.claim).toBe(3);
+  });
+
+  it("부여가 만료되고 subMonth는 그대로면 claim 0으로 claimChanged=true", () => {
+    const m = member({ grantedSubMonth: 6, grantedUntilMs: PAST, claim: 6 });
+    const [r] = computeMemberUpdates([m], [], NOW);
+    expect(r.claim).toBe(0);
+    expect(r.claimChanged).toBe(true);
+  });
+
   it("클레임이 바뀌면 claimChanged=true", () => {
-    const m = member({ subscribed: true, subMonth: 3, tier: 1 });
+    const m = member({ subscribed: true, subMonth: 3, tier: 1, claim: 3 });
     const [r] = computeMemberUpdates([m], [{ channelId: "c1", month: 4, tierNo: 1 }], NOW);
     expect(r.claimChanged).toBe(true);
   });

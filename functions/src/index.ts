@@ -148,6 +148,9 @@ export const redeemLoginTicket = onCall({ region: "asia-northeast3" }, async (re
         tx.update(ref, { lastSeenAt: Timestamp.now() });
         return memberClaimInput(snap.data()!);
       }),
+    saveClaim: async (uid, claim) => {
+      await db.doc(`members/${uid}`).update({ claim });
+    },
     auth: {
       getUser: (uid) => auth.getUser(uid),
       createUser: (uid) => auth.createUser({ uid }),
@@ -277,6 +280,7 @@ function memberSnapshot(uid: string, d: FirebaseFirestore.DocumentData): MemberS
     subscribed: d.subscribed === true,
     tier: (d.tier as number | null | undefined) ?? null,
     followDate: (d.followDate as string | null | undefined) ?? null,
+    claim: (d.claim as number | null | undefined) ?? null,
     ...memberClaimInput(d),
   };
 }
@@ -296,6 +300,7 @@ async function readSyncStatus(): Promise<SyncStatus> {
 
 async function writeSyncStatus(patch: Partial<SyncStatus>): Promise<void> {
   const data: Record<string, Timestamp> = {};
+  if (patch.lastRefreshAttemptAt != null) data.lastRefreshAttemptAt = Timestamp.fromMillis(patch.lastRefreshAttemptAt);
   if (patch.lastSubscriberSyncAt != null) data.lastSubscriberSyncAt = Timestamp.fromMillis(patch.lastSubscriberSyncAt);
   if (patch.lastFollowerSyncAt != null) data.lastFollowerSyncAt = Timestamp.fromMillis(patch.lastFollowerSyncAt);
   await getFirestore().doc("syncStatus/streamer").set(data, { merge: true });
@@ -360,6 +365,7 @@ export const syncSubscribers = onSchedule(
   },
   async () => {
     try {
+      await writeSyncStatus({ lastRefreshAttemptAt: Date.now() }); // 지금 확인의 전체 제한이 이 실행도 세게 한다
       await runSubscriberSync(subscriberSyncDeps());
     } catch (e) {
       logSyncFailure("syncSubscribers", e);
@@ -420,6 +426,14 @@ export const refreshNow = onCall(
           touchRefresh: async (uid, atMs) => {
             await db.doc(`members/${uid}`).update({ lastRefreshAt: Timestamp.fromMillis(atMs) });
           },
+          reserveSync: (nowMs) =>
+            db.runTransaction(async (tx) => {
+              const ref = db.doc("syncStatus/streamer");
+              const last = ((await tx.get(ref)).get("lastRefreshAttemptAt") as Timestamp | undefined)?.toMillis();
+              if (last !== undefined && nowMs - last < 60_000) return false;
+              tx.set(ref, { lastRefreshAttemptAt: Timestamp.fromMillis(nowMs) }, { merge: true });
+              return true;
+            }),
           readStatus: readSyncStatus,
           runSync: async () => {
             await runSubscriberSync(subscriberSyncDeps());
@@ -451,6 +465,7 @@ export const grantSubMonth = onCall({ region: "asia-northeast3" }, async (reques
             grantedSubMonth: g.grantedSubMonth,
             grantedUntil: g.grantedUntilMs === null ? null : Timestamp.fromMillis(g.grantedUntilMs),
             grantNote: g.grantNote,
+            claim: g.claim,
           });
         },
         setClaims: (uid, claims) => getAuth().setCustomUserClaims(uid, claims),

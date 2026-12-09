@@ -12,6 +12,7 @@ export class MemberError extends Error {
 }
 
 export const STALE_MS = 24 * 60 * 60_000;
+const FOLLOWER_STALE_MS = 48 * 60 * 60_000; // 팔로워는 하루 한 번이라 한 번 걸러도 울리지 않게
 export const THROTTLE_MS = 60_000;
 export const MEMBER_UID_PREFIX = "chzzk_";
 const MAX_GRANT_MONTHS = 120;
@@ -23,13 +24,23 @@ type Log = {
   warn(message: string, fields: Record<string, unknown>): void;
 };
 
-export type SyncStatus = { lastSubscriberSyncAt: number | null; lastFollowerSyncAt: number | null };
+export type SyncStatus = {
+  lastSubscriberSyncAt: number | null;
+  lastFollowerSyncAt: number | null;
+  lastRefreshAttemptAt?: number | null;
+};
 
 /**
  * 구독 동기화로 바뀌는 회원 필드. syncedAt은 "바뀐 회원"에만 찍는다(쓰기 최소화).
  * 실행 시각은 syncStatus/streamer.lastSubscriberSyncAt에 따로 남기고, 앱이 보는 "마지막 확인"은 refreshNow가 그 값을 돌려준다.
  */
-export type SubscriberFields = { subscribed: boolean; subMonth: number; tier: number | null; syncedAtMs: number };
+export type SubscriberFields = {
+  subscribed: boolean;
+  subMonth: number;
+  tier: number | null;
+  claim: number;
+  syncedAtMs: number;
+};
 
 export type SubscriberSyncDeps = {
   getAccessToken(): Promise<string>;
@@ -48,8 +59,8 @@ export type SubscriberSyncDeps = {
 const isUserNotFound = (e: unknown) => (e as { code?: string })?.code === "auth/user-not-found";
 const errName = (e: unknown) => (e as Error)?.name;
 
-function warnStale(lastMs: number | null, now: number, log: Log, what: string) {
-  if (lastMs !== null && now - lastMs > STALE_MS) {
+function warnStale(lastMs: number | null, now: number, log: Log, what: string, limitMs: number) {
+  if (lastMs !== null && now - lastMs > limitMs) {
     log.error(`${what} sync stale`, { hours: Math.floor((now - lastMs) / 3_600_000) });
   }
 }
@@ -57,11 +68,11 @@ function warnStale(lastMs: number | null, now: number, log: Log, what: string) {
 /**
  * 구독자 목록을 회원에 맞춘다. 목록을 못 받으면 회원 문서도 클레임도 건드리지 않고 던진다
  * (구독자가 잘못 잠기는 것이 가장 나쁜 실패다).
- * 클레임을 문서보다 먼저 쓴다. 중간에 실패해도 다음 실행에서 같은 차이가 다시 계산돼 클레임이 바로잡힌다.
+ * 클레임을 문서보다 먼저 쓴다. 문서의 claim(마지막으로 실은 값)과 새 값을 비교하므로, 중간에 실패하거나 부여가 만료돼도 다음 실행에서 바로잡힌다.
  */
 export async function runSubscriberSync(deps: SubscriberSyncDeps): Promise<{ members: number; subscribers: number }> {
   const status = await deps.readStatus();
-  warnStale(status.lastSubscriberSyncAt, deps.now(), deps.log, "subscriber"); // 가져오기 전에 알려야 실패가 계속돼도 울린다
+  warnStale(status.lastSubscriberSyncAt, deps.now(), deps.log, "subscriber", STALE_MS); // 가져오기 전에 알려야 실패가 계속돼도 울린다
 
   let subs: Subscriber[];
   try {
@@ -87,10 +98,10 @@ export async function runSubscriberSync(deps: SubscriberSyncDeps): Promise<{ mem
         continue;
       }
     }
-    if (u.subscribed !== old.subscribed || u.subMonth !== old.subMonth || u.tier !== old.tier) {
+    if (u.claimChanged || u.subscribed !== old.subscribed || u.subMonth !== old.subMonth || u.tier !== old.tier) {
       toWrite.push({
         uid: u.uid,
-        fields: { subscribed: u.subscribed, subMonth: u.subMonth, tier: u.tier, syncedAtMs: nowMs },
+        fields: { subscribed: u.subscribed, subMonth: u.subMonth, tier: u.tier, claim: u.claim, syncedAtMs: nowMs },
       });
     }
   }
@@ -113,7 +124,7 @@ export type FollowerSyncDeps = {
 /** 팔로워 목록으로 followDate만 맞춘다. 목록 실패 시 아무것도 쓰지 않는다. */
 export async function runFollowerSync(deps: FollowerSyncDeps): Promise<{ members: number; followers: number }> {
   const status = await deps.readStatus();
-  warnStale(status.lastFollowerSyncAt, deps.now(), deps.log, "follower");
+  warnStale(status.lastFollowerSyncAt, deps.now(), deps.log, "follower", FOLLOWER_STALE_MS);
 
   let followers: Follower[];
   try {
@@ -135,6 +146,11 @@ export type RefreshNowDeps = {
   /** 회원 문서와 마지막 지금 확인 시각. 없으면 null. */
   readMember(uid: string): Promise<{ member: MemberSnapshot; lastRefreshAtMs: number | null } | null>;
   touchRefresh(uid: string, atMs: number): Promise<void>;
+  /**
+   * 전체 60초 제한 자리를 트랜잭션으로 잡는다. 60초 안에 이미 시도가 있었으면 false.
+   * 동기화 성공 여부와 무관하게 시도 시각을 쓰므로 실패가 계속돼도 치지직을 두드리지 않는다.
+   */
+  reserveSync(nowMs: number): Promise<boolean>;
   readStatus(): Promise<SyncStatus>;
   /** 구독 동기화 한 번. 실패하면 던진다. */
   runSync(): Promise<void>;
@@ -169,8 +185,7 @@ export async function refreshNow(deps: RefreshNowDeps, authUid: string | undefin
   });
 
   const userThrottled = first.lastRefreshAtMs !== null && now - first.lastRefreshAtMs < THROTTLE_MS;
-  const globalThrottled = status.lastSubscriberSyncAt !== null && now - status.lastSubscriberSyncAt < THROTTLE_MS;
-  if (userThrottled || globalThrottled) return result(first.member, status);
+  if (userThrottled || !(await deps.reserveSync(now))) return result(first.member, status);
 
   await deps.touchRefresh(uid, now);
   try {
@@ -190,7 +205,7 @@ export type GrantDeps = {
   readMember(uid: string): Promise<MemberSnapshot | null>;
   writeGrant(
     uid: string,
-    grant: { grantedSubMonth: number | null; grantedUntilMs: number | null; grantNote: string | null },
+    grant: { grantedSubMonth: number | null; grantedUntilMs: number | null; grantNote: string | null; claim: number },
   ): Promise<void>;
   setClaims(uid: string, claims: { subMonth: number }): Promise<void>;
   now(): number;
@@ -222,10 +237,9 @@ export async function grantSubMonth(deps: GrantDeps, authUid: string | undefined
     months === 0
       ? { grantedSubMonth: null, grantedUntilMs: null, grantNote: null }
       : { grantedSubMonth: months as number, grantedUntilMs: untilMs as number, grantNote: note === "" ? null : note };
-  await deps.writeGrant(uid, grant);
-  await deps.setClaims(uid, {
-    subMonth: effectiveSubMonth({ subMonth: member.subMonth, ...grant }, deps.now()),
-  });
+  const claim = effectiveSubMonth({ subMonth: member.subMonth, ...grant }, deps.now());
+  await deps.setClaims(uid, { subMonth: claim }); // 실패하면 문서도 쓰지 않는다
+  await deps.writeGrant(uid, { ...grant, claim });
   deps.log.info("grant", { step: "grant", uid, months });
 }
 

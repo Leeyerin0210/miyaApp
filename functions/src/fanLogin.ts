@@ -87,6 +87,8 @@ export type RedeemDeps = {
   consumeTicket(ticket: string): Promise<TicketData | null>;
   /** 회원 문서가 없으면 만들고, 있으면 lastSeenAt을 갱신한 뒤 현재 값을 돌려준다. */
   touchMember(uid: string, channelId: string): Promise<MemberClaimInput>;
+  /** 클레임에 실은 값을 회원 문서에 기록한다(동기화가 어긋남을 감지하는 기준). */
+  saveClaim(uid: string, claim: number): Promise<void>;
   auth: {
     getUser(uid: string): Promise<unknown>;
     createUser(uid: string): Promise<unknown>;
@@ -125,7 +127,9 @@ export async function redeem(deps: RedeemDeps, ticket: unknown, verifier: unknow
     if ((e as { code?: string }).code !== "auth/user-not-found") throw e;
     await deps.auth.createUser(uid);
   }
-  await deps.auth.setCustomUserClaims(uid, { subMonth: effectiveSubMonth(member, now) });
+  const claim = effectiveSubMonth(member, now);
+  await deps.auth.setCustomUserClaims(uid, { subMonth: claim });
+  await deps.saveClaim(uid, claim);
   return deps.auth.createCustomToken(uid);
 }
 
@@ -136,6 +140,7 @@ export function newMemberDoc(channelId: string, nowMs: number) {
     channelId,
     subscribed: false,
     subMonth: 0,
+    claim: 0,
     tier: null,
     followDate: null,
     syncedAt: null,
