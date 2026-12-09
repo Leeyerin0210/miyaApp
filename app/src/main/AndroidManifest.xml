@@ -19,7 +19,8 @@
        광고 ID 권한을 끌고 들어오던 firebase-analytics는 이제 의존성에서 빠졌다
        (app/build.gradle.kts 주석 참고). 그래도 이 선언은 남겨 둔다 — 어떤
        의존성이 광고 ID 권한을 다시 끌고 들어오면 조용히 병합되고, 그 순간
-       "개인정보를 수집하지 않는다"는 전제가 깨진다. 이 줄이 그 길을 막는다.
+       "광고 식별자를 쓰지 않는다"는 개인정보 처리 안내가 거짓이 된다. 이 줄이
+       그 길을 막는다.
     -->
     <uses-permission
         android:name="com.google.android.gms.permission.AD_ID"
