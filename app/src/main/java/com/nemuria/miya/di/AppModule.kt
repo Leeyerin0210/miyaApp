@@ -2,6 +2,7 @@ package com.nemuria.miya.di
 
 import com.nemuria.miya.data.repository.AlarmRepositoryImpl
 import com.nemuria.miya.data.repository.DDayRepositoryImpl
+import com.nemuria.miya.data.repository.LiveStatusRepositoryImpl
 import com.nemuria.miya.data.repository.NoticeRepositoryImpl
 import com.nemuria.miya.data.repository.ScheduleRepositoryImpl
 import com.nemuria.miya.data.repository.ThemeRepositoryImpl
@@ -10,6 +11,7 @@ import com.nemuria.miya.data.repository.VideoRepositoryImpl
 import com.nemuria.miya.data.repository.VoiceRepositoryImpl
 import com.nemuria.miya.domain.repository.AlarmRepository
 import com.nemuria.miya.domain.repository.DDayRepository
+import com.nemuria.miya.domain.repository.LiveStatusRepository
 import com.nemuria.miya.domain.repository.NoticeRepository
 import com.nemuria.miya.domain.repository.ScheduleRepository
 import com.nemuria.miya.domain.repository.ThemeRepository
@@ -66,6 +68,12 @@ abstract class RepositoryModule {
     abstract fun bindDDayRepository(
         ddayRepositoryImpl: DDayRepositoryImpl,
     ): DDayRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindLiveStatusRepository(
+        liveStatusRepositoryImpl: LiveStatusRepositoryImpl,
+    ): LiveStatusRepository
 
     @Binds
     @Singleton

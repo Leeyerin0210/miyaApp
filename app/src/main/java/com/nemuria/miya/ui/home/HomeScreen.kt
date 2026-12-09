@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -50,6 +51,7 @@ import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.SoftPillButton
 import com.nemuria.miya.ui.components.SoftSectionHeader
 import com.nemuria.miya.ui.onboarding.OnboardingStep
+import com.nemuria.miya.ui.openChzzkChannel
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.ThemeManager
 
@@ -152,11 +154,15 @@ fun HomeContent(
         }
 
         // 2. 다음 방송 카드
+        val context = LocalContext.current
         NextBroadcastCard(
             nextBroadcast = uiState.nextBroadcast,
             alarmEnabled = uiState.broadcastAlarmEnabled,
+            isLive = uiState.isLive,
             onToggleAlarm = onToggleBroadcastAlarm,
-            onClick = { onNavigate("schedule") },
+            onClick = {
+                if (uiState.isLive) context.openChzzkChannel() else onNavigate("schedule")
+            },
             modifier = Modifier
                 .padding(horizontal = 20.dp, vertical = 12.dp)
                 .fillMaxWidth()
@@ -322,6 +328,7 @@ private fun NextBroadcastCard(
     onToggleAlarm: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isLive: Boolean = false,
 ) {
     val colors = MiyaTheme.colors
     SoftCard(modifier = modifier, onClick = onClick) {
@@ -331,7 +338,7 @@ private fun NextBroadcastCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SoftBadge(text = "LIVE", icon = Icons.Outlined.Notifications)
+                    if (isLive) SoftBadge(text = "LIVE", icon = Icons.Outlined.Notifications)
                     Text(
                         text = "다음 방송 예정",
                         fontSize = 13.sp,

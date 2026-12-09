@@ -3,9 +3,11 @@ package com.nemuria.miya.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nemuria.miya.domain.model.DDay
+import com.nemuria.miya.domain.model.LiveBadge
 import com.nemuria.miya.domain.model.StreamSchedule
 import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
 import com.nemuria.miya.domain.repository.DDayRepository
+import com.nemuria.miya.domain.repository.LiveStatusRepository
 import com.nemuria.miya.domain.repository.NoticeRepository
 import com.nemuria.miya.domain.repository.ScheduleRepository
 import com.nemuria.miya.ui.notice.formatNoticeDate
@@ -15,7 +17,9 @@ import com.nemuria.miya.util.DDayCalculator
 import com.nemuria.miya.util.DateTimeProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
@@ -55,6 +59,8 @@ data class HomeUiState(
     val ddays: List<HomeDDayUi> = emptyList(),
     /** 가장 위에 오는 공지. 하나도 없으면 null. */
     val latestNotice: HomeNoticeUi? = null,
+    /** 서버가 방송 중이라고 적었고 그 기록이 신선할 때만 true. */
+    val isLive: Boolean = false,
 )
 
 @HiltViewModel
@@ -66,6 +72,7 @@ class HomeViewModel @Inject constructor(
     private val broadcastAlarmScheduler: BroadcastAlarmScheduler,
     private val ddayRepository: DDayRepository,
     private val noticeRepository: NoticeRepository,
+    private val liveStatusRepository: LiveStatusRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -112,6 +119,21 @@ class HomeViewModel @Inject constructor(
             }
         }
 
+        // LIVE 배지. 1분 틱으로 신선도를 다시 따져, 서버가 멈추면 배지도 꺼진다.
+        viewModelScope.launch {
+            val ticks = flow {
+                while (true) {
+                    emit(dateTimeProvider.nowMillis())
+                    delay(LIVE_TICK_MILLIS)
+                }
+            }
+            combine(liveStatusRepository.observe(), ticks) { snapshot, now ->
+                LiveBadge.isLive(snapshot, now)
+            }.collectLatest { live ->
+                _uiState.update { it.copy(isLive = live) }
+            }
+        }
+
         // 다음 방송 + 방송 알림 전역 설정
         viewModelScope.launch {
             combine(
@@ -142,6 +164,10 @@ class HomeViewModel @Inject constructor(
             broadcastSettingsRepository.setEnabled(!_uiState.value.broadcastAlarmEnabled)
             broadcastAlarmScheduler.sync()
         }
+    }
+
+    private companion object {
+        const val LIVE_TICK_MILLIS = 60_000L
     }
 
     private fun DDay.toUi(today: LocalDate): HomeDDayUi? {
