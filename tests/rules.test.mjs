@@ -65,6 +65,7 @@ before(async () => {
       body: "본문",
       pinned: false,
     });
+    await setDoc(doc(db, "liveStatus", "miya"), { status: "OPEN", liveTitle: "방송" });
     // 걷어낸 계층의 잔존 데이터. 규칙에서 빠졌으니 아무도 못 읽어야 한다.
     await setDoc(doc(db, "codes", "SECRET123"), { themeId: THEME, active: true });
     await setDoc(doc(db, "rateLimits", ALICE), { failures: [] });
@@ -213,5 +214,21 @@ describe("admins", () => {
   it("21. 관리자 자격은 아무도 스스로 줄 수 없다", async () => {
     await assertFails(setDoc(doc(alice(), "admins", ALICE), { grantedAt: 0 }));
     await assertFails(setDoc(doc(adminUser(), "admins", ALICE), { grantedAt: 0 }));
+  });
+});
+
+describe("liveStatus", () => {
+  it("22. 로그인 유저는 방송 상태를 읽을 수 있다", async () => {
+    const snap = await assertSucceeds(getDoc(doc(alice(), "liveStatus", "miya")));
+    assert.equal(snap.get("status"), "OPEN");
+  });
+
+  it("23. 비인증은 방송 상태를 읽을 수 없다", async () => {
+    await assertFails(getDoc(doc(anon(), "liveStatus", "miya")));
+  });
+
+  it("24. 관리자도 방송 상태를 쓸 수 없다", async () => {
+    await assertFails(setDoc(doc(adminUser(), "liveStatus", "miya"), { status: "CLOSE" }));
+    await assertFails(setDoc(doc(alice(), "liveStatus", "miya"), { status: "CLOSE" }));
   });
 });

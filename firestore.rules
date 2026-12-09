@@ -59,6 +59,13 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // 치지직 방송 상태. pollChzzkLive(Admin SDK)만 쓰고 앱은 읽기만 한다.
+    // Admin SDK는 규칙을 우회하므로 어드민 계정도 클라이언트로는 쓰지 못한다.
+    match /liveStatus/{docId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
     match /admins/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if false;
