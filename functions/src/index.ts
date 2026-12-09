@@ -204,8 +204,10 @@ export const chzzkStreamerCallback = onRequest(
         getMe,
         saveLink: async (stored, linkedAtMs, refreshExpiresAtMs) => {
           // 병합 없이 통째로 쓴다. 이전 연동의 lease가 남지 않게 하려는 것이다.
-          await db.doc(STREAMER_DOC_PATH).set(stored);
-          await db.doc("syncStatus/streamer").set(
+          const batch = db.batch();
+          batch.set(db.doc(STREAMER_DOC_PATH), stored);
+          batch.set(
+            db.doc("syncStatus/streamer"),
             {
               linkedAt: Timestamp.fromMillis(linkedAtMs),
               refreshExpiresAt: Timestamp.fromMillis(refreshExpiresAtMs),
@@ -213,6 +215,7 @@ export const chzzkStreamerCallback = onRequest(
             },
             { merge: true },
           );
+          await batch.commit();
         },
         expectedChannelId: channelId.value(),
         key: tokenEncKey.value(),

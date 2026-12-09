@@ -107,6 +107,15 @@ describe("handleStreamerCallback", () => {
     expect(linked).toEqual([]);
   });
 
+  it("형식이 틀린 state는 consumeState를 부르지 않고 거절한다", async () => {
+    let consumed = 0;
+    const { deps } = callbackDeps({ consumeState: async () => { consumed++; return null; } });
+    for (const bad of ["abc", HEX64.toUpperCase(), HEX64 + "0", "../x"]) {
+      expect(await handleStreamerCallback(deps, { code: "c", state: bad })).toBe(`${WEB}/chzzk?error=link_failed`);
+    }
+    expect(consumed).toBe(0);
+  });
+
   it("만료된 state는 거절한다", async () => {
     const { deps, exchanged } = callbackDeps({ consumeState: async () => ({ adminUid: "a", expiresAtMs: NOW }) });
     expect(await handleStreamerCallback(deps, { code: "c", state: HEX64 })).toBe(`${WEB}/chzzk?error=link_failed`);
@@ -145,7 +154,7 @@ function refreshDeps(over: Partial<RefreshDeps> = {}) {
   const errors: [string, Record<string, unknown>][] = [];
   const warns: [string, Record<string, unknown>][] = [];
   const deps: RefreshDeps = {
-    forceRefresh: async () => {},
+    forceRefresh: async () => true,
     markRefreshed: async (refreshedAtMs, refreshExpiresAtMs) => void marked.push({ refreshedAtMs, refreshExpiresAtMs }),
     now: () => NOW,
     log: { error: (m, f) => void errors.push([m, f]), warn: (m, f) => void warns.push([m, f]) },
@@ -170,6 +179,14 @@ describe("refreshStreamer", () => {
     expect(marked).toEqual([]);
     expect(errors).toEqual([["streamer token refresh failed", { name: "ChzzkApiError", status: 400 }]]);
     expect(JSON.stringify(errors)).not.toContain("refresh-token-leak");
+  });
+
+  it("lease가 잡혀 건너뛰었으면 아무것도 기록하지 않고 warn만 남긴다", async () => {
+    const { deps, marked, errors, warns } = refreshDeps({ forceRefresh: async () => false });
+    await refreshStreamer(deps);
+    expect(marked).toEqual([]);
+    expect(errors).toEqual([]);
+    expect(warns).toEqual([["refresh skipped: lease held", {}]]);
   });
 
   it("아직 연동 전이면 warn만 남긴다", async () => {

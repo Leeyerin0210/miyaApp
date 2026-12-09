@@ -155,14 +155,14 @@ describe("갱신 중 저장이 바뀐 경우", () => {
 describe("forceRefresh", () => {
   it("남은 시간과 상관없이 갱신해 저장한다", async () => {
     const s = setup(stored(NOW + 20 * HOUR));
-    await forceRefresh(s.deps);
+    expect(await forceRefresh(s.deps)).toBe(true);
     expect(s.refreshCalls).toEqual(["old-refresh"]);
     expect(decryptToken(s.doc()!.access, KEY)).toBe("new-access");
   });
 
   it("다른 갱신이 진행 중이면 그냥 돌아온다", async () => {
     const s = setup(stored(NOW + 20 * HOUR, { leaseId: "x", leaseUntilMs: NOW + 30_000 }));
-    await forceRefresh(s.deps);
+    expect(await forceRefresh(s.deps)).toBe(false);
     expect(s.refreshCalls).toEqual([]);
   });
 });

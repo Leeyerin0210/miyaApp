@@ -154,10 +154,12 @@ export async function getStreamerAccessToken(
   return waitForRefresh(deps, c.stored);
 }
 
-/** 스케줄용. 남은 시간과 상관없이 갱신한다. 다른 갱신이 진행 중이면 그냥 돌아온다. */
-export async function forceRefresh(deps: StreamerTokenDeps): Promise<void> {
+/** 스케줄용. 남은 시간과 상관없이 갱신한다. 실제로 갱신했으면 true, 다른 갱신이 진행 중이라 건너뛰었으면 false. */
+export async function forceRefresh(deps: StreamerTokenDeps): Promise<boolean> {
   const c = await claim(deps, null);
-  if (c.kind === "claimed") await refreshClaimed(deps, c);
+  if (c.kind !== "claimed") return false;
+  await refreshClaimed(deps, c);
+  return true;
 }
 
 /** Firestore `private/chzzkStreamer` 문서에 runTransaction을 묶는 어댑터. */

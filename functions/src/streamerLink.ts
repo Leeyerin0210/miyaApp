@@ -51,6 +51,8 @@ export type CallbackDeps = {
   log: { warn(message: string, fields: Record<string, unknown>): void };
 };
 
+const STATE_RE = /^[0-9a-f]{64}$/;
+
 const one = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
 /**
@@ -64,6 +66,10 @@ export async function handleStreamerCallback(deps: CallbackDeps, query: Record<s
   const state = one(query.state);
   if (!code || !state) {
     deps.log.warn("streamer link callback rejected", { step: "missing_param" });
+    return fail;
+  }
+  if (!STATE_RE.test(state)) {
+    deps.log.warn("streamer link callback rejected", { step: "bad_state_format" });
     return fail;
   }
   let step = "consumeState";
@@ -102,7 +108,8 @@ export async function handleStreamerCallback(deps: CallbackDeps, query: Record<s
 }
 
 export type RefreshDeps = {
-  forceRefresh(): Promise<void>;
+  /** 실제로 갱신했으면 true, lease가 잡혀 있어 건너뛰었으면 false. */
+  forceRefresh(): Promise<boolean>;
   markRefreshed(refreshedAtMs: number, refreshExpiresAtMs: number): Promise<void>;
   now(): number;
   log: {
@@ -114,7 +121,10 @@ export type RefreshDeps = {
 /** 정기 갱신. 실패해도 던지지 않고 안전한 필드만 로그한다(재시도해도 소진된 토큰이 살아나지 않는다). */
 export async function refreshStreamer(deps: RefreshDeps): Promise<void> {
   try {
-    await deps.forceRefresh();
+    if (!(await deps.forceRefresh())) {
+      deps.log.warn("refresh skipped: lease held", {});
+      return;
+    }
     const now = deps.now();
     await deps.markRefreshed(now, now + REFRESH_VALID_MS);
   } catch (e) {
