@@ -66,6 +66,27 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // 팬 회원. 본인과 관리자만 읽고, 쓰기는 Cloud Functions(Admin SDK)만 한다.
+    match /members/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
+    }
+
+    // 로그인 티켓과 서버 전용 비밀(치지직 토큰 등)은 클라이언트가 전혀 못 본다.
+    match /loginTickets/{id} {
+      allow read, write: if false;
+    }
+
+    match /private/{id} {
+      allow read, write: if false;
+    }
+
+    // 회원 동기화 상태. 관리자만 읽는다.
+    match /syncStatus/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /admins/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if false;

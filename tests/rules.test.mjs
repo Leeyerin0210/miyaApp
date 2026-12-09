@@ -60,6 +60,11 @@ before(async () => {
     await setDoc(doc(db, "voices", "v1"), { packId: PACK, name: "상냥한 아침" });
     await setDoc(doc(db, "videos", "vid1"), { packId: PACK, name: "아침 영상" });
     await setDoc(doc(db, "admins", ADMIN), { grantedAt: 0 });
+    await setDoc(doc(db, "members", `chzzk_${ALICE}`), { channelId: ALICE, subMonth: 3 });
+    await setDoc(doc(db, "members", "chzzk_bob"), { channelId: "bob", subMonth: 1 });
+    await setDoc(doc(db, "loginTickets", "t1"), { channelId: ALICE });
+    await setDoc(doc(db, "private", "chzzkStreamer"), { access: "x" });
+    await setDoc(doc(db, "syncStatus", "members"), { ok: true });
     await setDoc(doc(db, "notices", "n1"), {
       title: "업데이트 안내",
       body: "본문",
@@ -230,5 +235,43 @@ describe("liveStatus", () => {
   it("24. 관리자도 방송 상태를 쓸 수 없다", async () => {
     await assertFails(setDoc(doc(adminUser(), "liveStatus", "miya"), { status: "CLOSE" }));
     await assertFails(setDoc(doc(alice(), "liveStatus", "miya"), { status: "CLOSE" }));
+  });
+});
+
+describe("members·loginTickets·private·syncStatus", () => {
+  // members 문서 ID는 uid(`chzzk_{channelId}`)다.
+  const aliceUid = `chzzk_${ALICE}`;
+  const fan = () => testEnv.authenticatedContext(aliceUid).firestore();
+
+  it("자기 members 문서는 읽는다", async () => {
+    const snap = await assertSucceeds(getDoc(doc(fan(), "members", aliceUid)));
+    assert.equal(snap.get("subMonth"), 3);
+  });
+
+  it("남의 members 문서는 못 읽는다", async () => {
+    await assertFails(getDoc(doc(fan(), "members", "chzzk_bob")));
+    await assertFails(getDoc(doc(anon(), "members", aliceUid)));
+  });
+
+  it("관리자는 members를 읽는다", async () => {
+    await assertSucceeds(getDoc(doc(adminUser(), "members", "chzzk_bob")));
+  });
+
+  it("members는 본인도 쓸 수 없다", async () => {
+    await assertFails(setDoc(doc(fan(), "members", aliceUid), { subMonth: 99 }));
+    await assertFails(setDoc(doc(adminUser(), "members", aliceUid), { subMonth: 99 }));
+  });
+
+  it("loginTickets·private는 관리자도 못 읽는다", async () => {
+    await assertFails(getDoc(doc(adminUser(), "loginTickets", "t1")));
+    await assertFails(getDoc(doc(adminUser(), "private", "chzzkStreamer")));
+    await assertFails(setDoc(doc(adminUser(), "loginTickets", "t2"), { channelId: "x" }));
+    await assertFails(setDoc(doc(adminUser(), "private", "x"), { a: 1 }));
+  });
+
+  it("syncStatus는 관리자만 읽는다", async () => {
+    await assertSucceeds(getDoc(doc(adminUser(), "syncStatus", "members")));
+    await assertFails(getDoc(doc(fan(), "syncStatus", "members")));
+    await assertFails(setDoc(doc(adminUser(), "syncStatus", "members"), { ok: false }));
   });
 });
