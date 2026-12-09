@@ -17,11 +17,13 @@ import com.nemuria.miya.util.DDayCalculator
 import com.nemuria.miya.util.DateTimeProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -59,7 +61,7 @@ data class HomeUiState(
     val ddays: List<HomeDDayUi> = emptyList(),
     /** 가장 위에 오는 공지. 하나도 없으면 null. */
     val latestNotice: HomeNoticeUi? = null,
-    /** 서버가 방송 중이라고 적었고 그 기록이 신선할 때만 true. */
+    /** 서버가 방송 중이라고 적었고 그 기록이 신선할 때만 true. [HomeViewModel.isLive]를 화면이 채워 넣는다. */
     val isLive: Boolean = false,
 )
 
@@ -77,6 +79,25 @@ class HomeViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState
+
+    /**
+     * LIVE 배지. 1분 틱으로 신선도를 다시 따져, 서버가 멈추면 배지도 꺼진다.
+     *
+     * 다른 상태와 달리 화면이 보일 때만 돈다. 서버가 `liveStatus/miya`를 1분마다
+     * 고쳐 쓰므로, 앱이 뒤로 가 있는 동안에도 리스너를 붙여 두면 유저 한 명이
+     * 하루 최대 1,440번을 읽는다. 화면이 구독을 끊고 5초가 지나면 리스너와
+     * 틱을 함께 내리고, 다시 보이면 최신 문서를 한 번 읽고 이어 간다.
+     */
+    val isLive: StateFlow<Boolean> = combine(
+        liveStatusRepository.observe(),
+        flow {
+            while (true) {
+                emit(dateTimeProvider.nowMillis())
+                delay(LIVE_TICK_MILLIS)
+            }
+        },
+    ) { snapshot, now -> LiveBadge.isLive(snapshot, now) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(LIVE_STOP_TIMEOUT_MILLIS), false)
 
     init {
         // 적용 테마의 메인 이미지 반영
@@ -119,21 +140,6 @@ class HomeViewModel @Inject constructor(
             }
         }
 
-        // LIVE 배지. 1분 틱으로 신선도를 다시 따져, 서버가 멈추면 배지도 꺼진다.
-        viewModelScope.launch {
-            val ticks = flow {
-                while (true) {
-                    emit(dateTimeProvider.nowMillis())
-                    delay(LIVE_TICK_MILLIS)
-                }
-            }
-            combine(liveStatusRepository.observe(), ticks) { snapshot, now ->
-                LiveBadge.isLive(snapshot, now)
-            }.collectLatest { live ->
-                _uiState.update { it.copy(isLive = live) }
-            }
-        }
-
         // 다음 방송 + 방송 알림 전역 설정
         viewModelScope.launch {
             combine(
@@ -168,6 +174,9 @@ class HomeViewModel @Inject constructor(
 
     private companion object {
         const val LIVE_TICK_MILLIS = 60_000L
+
+        /** 화면이 잠깐 가려지는 정도(회전, 짧은 전환)로는 리스너를 다시 붙이지 않게 둔다. */
+        const val LIVE_STOP_TIMEOUT_MILLIS = 5_000L
     }
 
     private fun DDay.toUi(today: LocalDate): HomeDDayUi? {

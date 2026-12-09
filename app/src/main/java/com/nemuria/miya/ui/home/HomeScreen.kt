@@ -26,6 +26,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -64,9 +65,11 @@ fun HomeScreen(
     onOnboardingTargetPositioned: (Rect) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    // 앱이 뒤로 가면 구독을 끊어 LIVE 리스너가 내려가게 한다(HomeViewModel.isLive 참고).
+    val isLive by viewModel.isLive.collectAsStateWithLifecycle()
 
     HomeContent(
-        uiState = uiState,
+        uiState = uiState.copy(isLive = isLive),
         onToggleBroadcastAlarm = viewModel::toggleBroadcastAlarm,
         onNavigate = onNavigate,
         onboardingStep = onboardingStep,
