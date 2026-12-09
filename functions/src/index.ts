@@ -8,11 +8,17 @@ import { defineSecret, defineString } from "firebase-functions/params";
 import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { fetchLiveStatus } from "./chzzk.js";
-import { exchangeCode, getMe, refreshTokens } from "./chzzkOpen.js";
+import { exchangeCode, getMe, listAll, refreshTokens, toFollower, toSubscriber } from "./chzzkOpen.js";
 import { handleCallback, memberClaimInput, newMemberDoc, redeem, RedeemError, type RedeemDeps } from "./fanLogin.js";
 import { toLiveState } from "./liveDoc.js";
 import { handleStreamerCallback, LinkError, refreshStreamer, startStreamerLink as buildStreamerLink } from "./streamerLink.js";
-import { firestoreStreamerDeps, forceRefresh, STREAMER_DOC_PATH } from "./streamerToken.js";
+import { firestoreStreamerDeps, forceRefresh, getStreamerAccessToken, StreamerNotLinkedError, StreamerTokenBusyError, STREAMER_DOC_PATH } from "./streamerToken.js";
+import {
+  deleteMyData as runDeleteMyData, grantSubMonth as runGrantSubMonth, MemberError, refreshNow as runRefreshNow,
+  runFollowerSync, runSubscriberSync,
+  type SubscriberFields, type SyncStatus,
+} from "./memberSync.js";
+import type { MemberSnapshot } from "./subscription.js";
 import type { LiveState } from "./liveState.js";
 import { runPoll, type PollDeps } from "./poll.js";
 import type { ScheduleDoc } from "./scheduleMatch.js";
@@ -259,3 +265,221 @@ export const refreshStreamerToken = onSchedule(
     });
   },
 );
+
+// ---- 구독자·팔로워 동기화, 지금 확인, 운영자 권한, 기록 지우기 ----
+
+const BATCH_LIMIT = 500;
+
+function memberSnapshot(uid: string, d: FirebaseFirestore.DocumentData): MemberSnapshot {
+  return {
+    uid,
+    channelId: d.channelId as string,
+    subscribed: d.subscribed === true,
+    tier: (d.tier as number | null | undefined) ?? null,
+    followDate: (d.followDate as string | null | undefined) ?? null,
+    ...memberClaimInput(d),
+  };
+}
+
+async function readAllMembers(): Promise<MemberSnapshot[]> {
+  const snap = await getFirestore().collection("members").get();
+  return snap.docs.map((d) => memberSnapshot(d.id, d.data()));
+}
+
+async function readSyncStatus(): Promise<SyncStatus> {
+  const d = (await getFirestore().doc("syncStatus/streamer").get()).data();
+  return {
+    lastSubscriberSyncAt: (d?.lastSubscriberSyncAt as Timestamp | undefined)?.toMillis() ?? null,
+    lastFollowerSyncAt: (d?.lastFollowerSyncAt as Timestamp | undefined)?.toMillis() ?? null,
+  };
+}
+
+async function writeSyncStatus(patch: Partial<SyncStatus>): Promise<void> {
+  const data: Record<string, Timestamp> = {};
+  if (patch.lastSubscriberSyncAt != null) data.lastSubscriberSyncAt = Timestamp.fromMillis(patch.lastSubscriberSyncAt);
+  if (patch.lastFollowerSyncAt != null) data.lastFollowerSyncAt = Timestamp.fromMillis(patch.lastFollowerSyncAt);
+  await getFirestore().doc("syncStatus/streamer").set(data, { merge: true });
+}
+
+/** update()를 500건씩 배치로 묶어 쓴다. */
+async function batchUpdate(items: Array<{ uid: string; data: Record<string, unknown> }>): Promise<void> {
+  const db = getFirestore();
+  for (let i = 0; i < items.length; i += BATCH_LIMIT) {
+    const batch = db.batch();
+    for (const it of items.slice(i, i + BATCH_LIMIT)) batch.update(db.doc(`members/${it.uid}`), it.data);
+    await batch.commit();
+  }
+}
+
+function tokenDeps() {
+  return firestoreStreamerDeps(
+    getFirestore(),
+    (refreshToken) =>
+      refreshTokens({ clientId: streamerClientId.value(), clientSecret: streamerClientSecret.value(), refreshToken }),
+    tokenEncKey.value(),
+  );
+}
+
+function subscriberSyncDeps() {
+  const tokens = tokenDeps();
+  return {
+    getAccessToken: () => getStreamerAccessToken(tokens),
+    listSubscribers: (token: string) => listAll("/open/v1/channels/subscribers", token, toSubscriber),
+    readMembers: readAllMembers,
+    writeMembers: (items: Array<{ uid: string; fields: SubscriberFields }>) =>
+      batchUpdate(
+        items.map(({ uid, fields: { syncedAtMs, ...rest } }) => ({
+          uid,
+          data: { ...rest, syncedAt: Timestamp.fromMillis(syncedAtMs) },
+        })),
+      ),
+    setClaims: (uid: string, claims: { subMonth: number }) => getAuth().setCustomUserClaims(uid, claims),
+    readStatus: readSyncStatus,
+    writeStatus: writeSyncStatus,
+    now: () => Date.now(),
+    log: logger,
+  };
+}
+
+/** 스케줄은 재시도 폭주를 피하려고 던지지 않는다. 토큰 문제와 목록 실패는 로그만 남긴다. */
+function logSyncFailure(what: string, e: unknown) {
+  if (e instanceof StreamerNotLinkedError || e instanceof StreamerTokenBusyError) {
+    logger.warn(`${what} skipped`, { step: what, name: (e as Error).name });
+  } else {
+    logger.error(`${what} failed`, { step: what, name: (e as Error)?.name });
+  }
+}
+
+export const syncSubscribers = onSchedule(
+  {
+    schedule: "every 30 minutes",
+    timeZone: "Asia/Seoul",
+    region: "asia-northeast3",
+    retryCount: 0,
+    secrets: [streamerClientSecret, tokenEncKey],
+  },
+  async () => {
+    try {
+      await runSubscriberSync(subscriberSyncDeps());
+    } catch (e) {
+      logSyncFailure("syncSubscribers", e);
+    }
+  },
+);
+
+export const syncFollowers = onSchedule(
+  {
+    schedule: "every day 05:00",
+    timeZone: "Asia/Seoul",
+    region: "asia-northeast3",
+    retryCount: 0,
+    secrets: [streamerClientSecret, tokenEncKey],
+  },
+  async () => {
+    try {
+      const tokens = tokenDeps();
+      await runFollowerSync({
+        getAccessToken: () => getStreamerAccessToken(tokens),
+        listFollowers: (token) => listAll("/open/v1/channels/followers", token, toFollower),
+        readMembers: readAllMembers,
+        writeFollowDates: (items) => batchUpdate(items.map((u) => ({ uid: u.uid, data: { followDate: u.followDate } }))),
+        readStatus: readSyncStatus,
+        writeStatus: writeSyncStatus,
+        now: () => Date.now(),
+        log: logger,
+      });
+    } catch (e) {
+      logSyncFailure("syncFollowers", e);
+    }
+  },
+);
+
+function toHttpsError(e: unknown, name: string): HttpsError {
+  if (e instanceof MemberError) return new HttpsError(e.code, e.message);
+  logger.error(`${name} failed`, { step: name, name: (e as Error)?.name });
+  return new HttpsError("internal", `${name} failed`);
+}
+
+// 앱의 "지금 확인". 유저당·전체 60초 제한이 있고, 동기화가 실패해도 현재 값을 돌려준다.
+export const refreshNow = onCall(
+  { region: "asia-northeast3", secrets: [streamerClientSecret, tokenEncKey] },
+  async (request) => {
+    const db = getFirestore();
+    try {
+      return await runRefreshNow(
+        {
+          readMember: async (uid) => {
+            const snap = await db.doc(`members/${uid}`).get();
+            if (!snap.exists) return null;
+            const d = snap.data()!;
+            return {
+              member: memberSnapshot(uid, d),
+              lastRefreshAtMs: (d.lastRefreshAt as Timestamp | undefined)?.toMillis() ?? null,
+            };
+          },
+          touchRefresh: async (uid, atMs) => {
+            await db.doc(`members/${uid}`).update({ lastRefreshAt: Timestamp.fromMillis(atMs) });
+          },
+          readStatus: readSyncStatus,
+          runSync: async () => {
+            await runSubscriberSync(subscriberSyncDeps());
+          },
+          now: () => Date.now(),
+          log: logger,
+        },
+        request.auth?.uid,
+      );
+    } catch (e) {
+      throw toHttpsError(e, "refreshNow");
+    }
+  },
+);
+
+// 관리자가 회원에게 구독 개월수를 직접 부여하거나(months>0) 회수한다(months=0).
+export const grantSubMonth = onCall({ region: "asia-northeast3" }, async (request) => {
+  const db = getFirestore();
+  try {
+    await runGrantSubMonth(
+      {
+        isAdmin: async (uid) => (await db.doc(`admins/${uid}`).get()).exists,
+        readMember: async (uid) => {
+          const snap = await db.doc(`members/${uid}`).get();
+          return snap.exists ? memberSnapshot(uid, snap.data()!) : null;
+        },
+        writeGrant: async (uid, g) => {
+          await db.doc(`members/${uid}`).update({
+            grantedSubMonth: g.grantedSubMonth,
+            grantedUntil: g.grantedUntilMs === null ? null : Timestamp.fromMillis(g.grantedUntilMs),
+            grantNote: g.grantNote,
+          });
+        },
+        setClaims: (uid, claims) => getAuth().setCustomUserClaims(uid, claims),
+        now: () => Date.now(),
+        log: logger,
+      },
+      request.auth?.uid,
+      request.data,
+    );
+    return { ok: true };
+  } catch (e) {
+    throw toHttpsError(e, "grantSubMonth");
+  }
+});
+
+// 내 기록 지우기. members 문서와 Auth 사용자를 지운다.
+export const deleteMyData = onCall({ region: "asia-northeast3" }, async (request) => {
+  const db = getFirestore();
+  try {
+    return await runDeleteMyData(
+      {
+        deleteMember: async (uid) => {
+          await db.doc(`members/${uid}`).delete();
+        },
+        deleteUser: (uid) => getAuth().deleteUser(uid),
+      },
+      request.auth?.uid,
+    );
+  } catch (e) {
+    throw toHttpsError(e, "deleteMyData");
+  }
+});
