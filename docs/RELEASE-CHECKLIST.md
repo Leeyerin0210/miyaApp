@@ -221,7 +221,7 @@ LIVE 배지가 그것을 읽는다. **이 순서**로 한다. 앱을 먼저 내�
 |---|---|---|
 | release 빌드 (R8 난독화·리소스 축소) | 통과 | `./gradlew :app:bundleRelease` |
 | lint (전체 / 치명) | 오류 0 | `./gradlew :app:lintRelease` |
-| 단위 테스트 | 131개 통과 | `./gradlew :app:testDebugUnitTest` |
+| 단위 테스트 | 172개 통과 | `./gradlew :app:testDebugUnitTest` |
 | DB 마이그레이션 전략 | 정해짐 | 파괴적 폴백 제거, 스키마를 `app/schemas/`에 커밋 |
 | 서명 설정 배관 | 준비됨 | `keystore.properties`만 채우면 동작 |
 | 백업에서 민감 파일 제외 | 완료 | `backup_rules.xml`, `data_extraction_rules.xml` |
