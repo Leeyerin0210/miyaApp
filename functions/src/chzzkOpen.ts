@@ -24,11 +24,18 @@ async function request(fetchImpl: typeof fetch, path: string, init: RequestInit)
   return body.content;
 }
 
+/** 숫자 또는 숫자 문자열만 받는다. null·빈 문자열·boolean이 0으로 둔갑하지 않게 한다. */
+function toFiniteNumber(v: unknown): number | null {
+  if (typeof v === "string" && v.trim() === "") return null;
+  if (typeof v !== "number" && typeof v !== "string") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
 function toTokenPair(content: any): TokenPair {
   const { accessToken, refreshToken, expiresIn } = content;
-  const seconds = Number(expiresIn);
-  if (typeof accessToken !== "string" || typeof refreshToken !== "string"
-    || typeof expiresIn !== "string" || !Number.isFinite(seconds)) {
+  const seconds = toFiniteNumber(expiresIn);
+  if (typeof accessToken !== "string" || typeof refreshToken !== "string" || seconds === null || seconds <= 0) {
     throw new Error("unexpected token response shape");
   }
   return { accessToken, refreshToken, expiresAtMs: Date.now() + seconds * 1000 };
@@ -109,11 +116,14 @@ function requireChannelId(raw: any): string {
 /** 이름은 저장하지 않으므로 버린다. */
 export function toSubscriber(raw: any): Subscriber {
   const channelId = requireChannelId(raw);
-  const month = Number(raw.month);
-  if (!Number.isFinite(month)) throw new Error("invalid month");
+  // 잘못된 행이 0개월로 둔갑하면 구독자가 잠기므로 던져서 동기화를 중단한다.
+  const month = toFiniteNumber(raw.month);
+  if (month === null || month < 0) throw new Error("invalid month");
   return { channelId, month, tierNo: typeof raw.tierNo === "number" ? raw.tierNo : null };
 }
 
 export function toFollower(raw: any): Follower {
-  return { channelId: requireChannelId(raw), createdDate: String(raw.createdDate ?? "") };
+  const channelId = requireChannelId(raw);
+  if (typeof raw.createdDate !== "string" || raw.createdDate === "") throw new Error("missing createdDate");
+  return { channelId, createdDate: raw.createdDate };
 }

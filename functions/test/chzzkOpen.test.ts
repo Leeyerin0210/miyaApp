@@ -58,6 +58,38 @@ describe("토큰 발급", () => {
   });
 });
 
+describe("검증 보강", () => {
+  it("expiresIn이 0 이하이면 던지고 숫자 타입은 받는다", async () => {
+    for (const bad of ["0", "-5", 0, null, "", false]) {
+      const f = fakeFetch(() => json(ok({ ...tokenBody, expiresIn: bad })));
+      await expect(refreshTokens({ clientId: "c", clientSecret: "s", refreshToken: "r" }, f.impl)).rejects.toThrow();
+    }
+    const f = fakeFetch(() => json(ok({ ...tokenBody, expiresIn: 60 })));
+    const t = await refreshTokens({ clientId: "c", clientSecret: "s", refreshToken: "r" }, f.impl);
+    expect(t.expiresAtMs).toBeGreaterThan(Date.now());
+  });
+
+  it("toSubscriber는 month가 null/빈 문자열/false/없음/음수면 던진다", () => {
+    for (const month of [null, "", false, undefined, -1, "abc"]) {
+      expect(() => toSubscriber({ channelId: "a", month, tierNo: 1 })).toThrow();
+    }
+    expect(toSubscriber({ channelId: "a", month: "5", tierNo: 1 }).month).toBe(5);
+    expect(toSubscriber({ channelId: "a", month: 0, tierNo: 1 }).month).toBe(0);
+  });
+
+  it("toFollower는 createdDate가 없거나 비면 던진다", () => {
+    expect(() => toFollower({ channelId: "a" })).toThrow();
+    expect(() => toFollower({ channelId: "a", createdDate: "" })).toThrow();
+  });
+
+  it("HTTP 200이어도 본문 code가 200이 아니면 BODY_*로 던진다", async () => {
+    const f = fakeFetch(() => json({ code: 4001, message: "x", content: null }, 200));
+    const err = await getMe("TOK", f.impl).catch((e) => e);
+    expect(err).toBeInstanceOf(ChzzkApiError);
+    expect(err.code).toBe("BODY_4001");
+  });
+});
+
 describe("getMe", () => {
   it("채널 ID와 이름을 돌려주고 Bearer 토큰을 싣는다", async () => {
     const f = fakeFetch(() => json(ok({ channelId: "ch1", channelName: "이름" })));
