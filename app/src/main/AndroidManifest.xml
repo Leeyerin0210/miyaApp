@@ -40,6 +40,14 @@
         android:theme="@style/Theme.Miya"
         tools:targetApi="31">
 
+        <!--
+           FCM 토큰은 방송 알림을 켠 뒤에만 만든다. 켜기 전에는 구글 서버와 어떤 연결도 없다.
+           (LivePushSubscription 참고)
+        -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -79,6 +87,14 @@
             android:name=".service.AlarmService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <service
+            android:name=".service.MiyaMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
     </application>
 

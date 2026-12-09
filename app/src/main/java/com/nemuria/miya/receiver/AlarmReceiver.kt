@@ -9,6 +9,7 @@ import com.nemuria.miya.domain.model.AlarmTimes
 import com.nemuria.miya.domain.repository.AlarmRepository
 import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
 import com.nemuria.miya.service.AlarmService
+import com.nemuria.miya.service.AlarmServiceLauncher
 import com.nemuria.miya.util.AlarmScheduler
 import com.nemuria.miya.util.DndChecker
 import dagger.hilt.android.AndroidEntryPoint
@@ -59,12 +60,12 @@ class AlarmReceiver : BroadcastReceiver() {
                         return@launch
                     }
                     // 방송 알람은 영상을 쓰지 않는다.
-                    startAlarmService(context, alarmId, alarmTitle, voiceId, videoId = null, snoozeUsedCount = 0)
+                    AlarmServiceLauncher.start(context, alarmId, alarmTitle, voiceId, videoId = null, snoozeUsedCount = 0)
                 } else {
                     // 영상 알람 여부는 저장된 알람에서 읽는다.
                     // 예약 인텐트에 싣지 않으므로 AlarmScheduler를 건드릴 필요가 없다.
                     val videoId = alarmRepository.getAlarmById(alarmId)?.videoId
-                    startAlarmService(context, alarmId, alarmTitle, voiceId, videoId, snoozeUsedCount)
+                    AlarmServiceLauncher.start(context, alarmId, alarmTitle, voiceId, videoId, snoozeUsedCount)
                     if (snoozeUsedCount == 0) {
                         // 미뤄서 울린 것이면 다음 회차는 원래 시각에 이미 잡혀 있다.
                         advanceSchedule(alarmId)
@@ -78,28 +79,6 @@ class AlarmReceiver : BroadcastReceiver() {
                 pendingResult.finish()
             }
         }
-    }
-
-    private fun startAlarmService(
-        context: Context,
-        alarmId: Int,
-        title: String,
-        voiceId: String,
-        videoId: String?,
-        snoozeUsedCount: Int,
-    ) {
-        // 안드로이드 10 이상부터 화면이 꺼진 Background 상황에서 Receiver가
-        // startActivity를 강제 호출하면 보안제약에 걸려 무시되거나 에러(BAL 제약)가 납니다.
-        // 대신 AlarmService를 Foreground로 시작하고, 그 안에서 FullScreenIntent를 갖는
-        // Notification을 시스템에 띄우도록(AlarmService 내부 구현) 이관합니다!
-        val serviceIntent = Intent(context, AlarmService::class.java).apply {
-            putExtra(AlarmService.EXTRA_ALARM_ID, alarmId)
-            putExtra(AlarmService.EXTRA_ALARM_TITLE, title)
-            putExtra(AlarmService.EXTRA_ALARM_VOICE, voiceId)
-            putExtra(AlarmService.EXTRA_ALARM_VIDEO, videoId)
-            putExtra(AlarmService.EXTRA_SNOOZE_COUNT, snoozeUsedCount)
-        }
-        context.startForegroundService(serviceIntent)
     }
 
     /**

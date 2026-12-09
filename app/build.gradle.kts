@@ -134,6 +134,7 @@ dependencies {
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)
     implementation(libs.firebase.storage)
+    implementation(libs.firebase.messaging)
 
     // 루팅 탐지 (상업용 보이스 보호)
     implementation(libs.rootbeer.lib)
