@@ -10,6 +10,9 @@ describe('daysUntil', () => {
     expect(daysUntil(NOW + DAY, NOW)).toBe(1)
     expect(daysUntil(NOW + DAY + 1, NOW)).toBe(2)
   })
+  it('딱 지금이면 0', () => {
+    expect(daysUntil(NOW, NOW)).toBe(0)
+  })
   it('이미 지났으면 0 이하', () => {
     expect(daysUntil(NOW - 1, NOW)).toBeLessThanOrEqual(0)
   })
@@ -22,6 +25,9 @@ describe('endOfDayKstMs', () => {
   it('형식이 틀리면 null', () => {
     expect(endOfDayKstMs('')).toBeNull()
     expect(endOfDayKstMs('2026-13-40')).toBeNull()
+  })
+  it('없는 날짜(02-31)는 null', () => {
+    expect(endOfDayKstMs('2026-02-31')).toBeNull()
   })
 })
 

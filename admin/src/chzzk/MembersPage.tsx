@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import {
   type Timestamp,
   collection,
@@ -38,6 +38,13 @@ export function MembersPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [busy, setBusy] = useState(false)
   const { toast, showToast } = useToast()
+  // 비동기 응답이 돌아왔을 때 화면에 떠 있는 회원이 아직 같은 사람인지 확인하는 용도.
+  const shownUid = useRef<string | null>(null)
+
+  function show(m: MemberDoc | null) {
+    shownUid.current = m?.uid ?? null
+    setMember(m)
+  }
 
   /** 정확한 channelId 또는 uid(chzzk_…)로 한 명을 찾는다. */
   async function load(term: string): Promise<MemberDoc | null> {
@@ -55,16 +62,20 @@ export function MembersPage() {
   async function handleSearch(e: FormEvent) {
     e.preventDefault()
     try {
-      setMember(await load(search))
+      show(await load(search))
       setSearched(true)
       setForm(EMPTY_FORM)
     } catch (err) {
+      // 실패했는데 앞 회원이 남아 있으면 엉뚱한 사람에게 권한을 줄 수 있다.
+      show(null)
+      setForm(EMPTY_FORM)
       showToast(err instanceof Error ? err.message : '검색하지 못했어요')
     }
   }
 
   async function submitGrant(months: number, untilMs: number | null, note: string) {
     if (!member) return
+    const target = member.uid
     const problem = validateGrant({ months, untilMs, note }, Date.now())
     if (problem) {
       showToast(problem)
@@ -73,13 +84,15 @@ export function MembersPage() {
     setBusy(true)
     try {
       await httpsCallable(functions, 'grantSubMonth')({
-        uid: member.uid,
+        uid: target,
         months,
         untilMs: months > 0 ? untilMs : null,
         note,
       })
       showToast(months === 0 ? '권한을 회수했어요' : '권한을 줬어요')
-      setMember(await load(member.uid))
+      const fresh = await load(target)
+      // 그 사이 다른 회원을 검색했다면 덮어쓰지 않는다.
+      if (shownUid.current === target) show(fresh)
     } catch (err) {
       showToast(err instanceof Error ? err.message : '권한을 바꾸지 못했어요')
     } finally {
@@ -91,8 +104,16 @@ export function MembersPage() {
     e.preventDefault()
     const months = Number(form.months)
     const untilMs = endOfDayKstMs(form.date)
-    if (form.months.trim() === '' || (months > 0 && form.date !== '' && untilMs === null)) {
-      showToast('개월수와 만료일을 확인해 주세요')
+    if (form.months.trim() === '') {
+      showToast('개월수를 입력해 주세요')
+      return
+    }
+    if (months > 0 && form.date === '') {
+      showToast('만료일을 골라 주세요')
+      return
+    }
+    if (months > 0 && untilMs === null) {
+      showToast('만료일을 확인해 주세요')
       return
     }
     void submitGrant(months, untilMs, form.note)
@@ -119,7 +140,7 @@ export function MembersPage() {
             onChange={(e) => setSearch(e.target.value)}
             required
           />
-          <button className="btn btn--primary" type="submit">
+          <button className="btn btn--primary" type="submit" disabled={busy}>
             검색
           </button>
         </div>
