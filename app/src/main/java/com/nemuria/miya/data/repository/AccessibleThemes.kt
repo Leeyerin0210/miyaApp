@@ -62,7 +62,13 @@ internal fun DocumentSnapshot.toTheme(): Theme = Theme(
     imageUrl = getString("mainImage"),
     primaryHex = getString("primaryLight") ?: getString("primary") ?: DefaultPrimaryLightHex,
     isDefault = getBoolean("isDefault") ?: false,
+    minSubMonth = minSubMonthOf(),
+    coverUrl = getString("coverImage"),
 )
+
+/** `minSubMonth` 필드. 없거나 음수면 0(공개). Long·Double 어느 쪽으로 저장돼도 읽는다. */
+internal fun DocumentSnapshot.minSubMonthOf(): Int =
+    ((get("minSubMonth") as? Number)?.toInt() ?: 0).coerceAtLeast(0)
 
 /** 테마와 보이스팩을 나누기 전, themes 컬렉션에 들어 있던 보이스팩 문서. */
 internal fun DocumentSnapshot.isLegacyVoicePack(): Boolean = getString("kind") == "voicePack"

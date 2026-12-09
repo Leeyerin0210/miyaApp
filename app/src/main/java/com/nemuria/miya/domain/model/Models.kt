@@ -98,6 +98,10 @@ data class Theme(
     val imageUrl: String? = null,
     val primaryHex: String = "#C5A059",
     val isDefault: Boolean = false,
+    /** 이 개월수 이상 구독해야 쓸 수 있다. 0이면 공개 테마. */
+    val minSubMonth: Int = 0,
+    /** 잠긴 테마를 갤러리에서 미리 보여줄 공개 표지. 없으면 [imageUrl]을 쓴다. */
+    val coverUrl: String? = null,
 )
 
 /**
@@ -109,6 +113,8 @@ data class Theme(
 data class VoicePack(
     val id: String,
     val name: String,
+    /** 이 개월수 이상 구독해야 쓸 수 있다. 0이면 공개. */
+    val minSubMonth: Int = 0,
 )
 
 /**

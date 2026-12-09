@@ -123,6 +123,12 @@ object AppModule {
     @Singleton
     fun provideFirebaseAuth(): com.google.firebase.auth.FirebaseAuth = com.google.firebase.auth.FirebaseAuth.getInstance()
 
+    /** 치지직 로그인 등 callable 함수. 함수는 서울 리전에 배포돼 있다. */
+    @Provides
+    @Singleton
+    fun provideFirebaseFunctions(): com.google.firebase.functions.FirebaseFunctions =
+        com.google.firebase.functions.FirebaseFunctions.getInstance("asia-northeast3")
+
     /** 앱 전체 생명주기를 따르는 코루틴 스코프 (Repository SharedFlow 전용) */
     @Provides
     @Singleton
