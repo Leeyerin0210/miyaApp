@@ -3,6 +3,7 @@ package com.nemuria.miya.domain.repository
 import com.nemuria.miya.domain.model.AppSettings
 import com.nemuria.miya.domain.model.BroadcastAlarmSettings
 import com.nemuria.miya.domain.model.DndWindow
+import com.nemuria.miya.domain.model.GuerrillaMode
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.StreamSchedule
 import com.nemuria.miya.domain.model.Theme
@@ -86,6 +87,7 @@ interface BroadcastSettingsRepository {
     fun getDndWindows(): Flow<List<DndWindow>>
     suspend fun setEnabled(enabled: Boolean)
     suspend fun setVoiceId(voiceId: String)
+    suspend fun setGuerrillaMode(mode: GuerrillaMode)
     suspend fun setDndWindow(window: DndWindow)
 }
 

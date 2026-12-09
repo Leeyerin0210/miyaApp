@@ -83,7 +83,7 @@ interface SettingsDao {
         DndWindowEntity::class,
         AppSettingsEntity::class,
     ],
-    version = 14,
+    version = 15,
     // 스키마를 app/schemas에 남긴다. 버전을 올릴 때 이 파일과 대조해 마이그레이션을
     // 쓰고, 기기 테스트로 실제 이관을 확인한다.
     exportSchema = true,
@@ -158,6 +158,21 @@ abstract class MiyaDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_12_13, MIGRATION_13_14)
+        /**
+         * 14 → 15: 편성표에 없는 방송을 어떻게 울릴지(`guerrillaMode`)를 방송 설정에 더한다.
+         *
+         * 열 하나를 붙일 뿐이라 기존 행은 기본값(알림만)을 받는다.
+         *
+         * [MIGRATIONS]보다 먼저 선언한다.
+         */
+        private val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE broadcast_settings ADD COLUMN guerrillaMode TEXT NOT NULL DEFAULT 'NOTIFICATION'",
+                )
+            }
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
     }
 }

@@ -5,6 +5,7 @@ import com.nemuria.miya.data.local.DndWindowEntity
 import com.nemuria.miya.data.local.SettingsDao
 import com.nemuria.miya.domain.model.BroadcastAlarmSettings
 import com.nemuria.miya.domain.model.DndWindow
+import com.nemuria.miya.domain.model.GuerrillaMode
 import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
@@ -17,7 +18,7 @@ class BroadcastSettingsRepositoryImpl @Inject constructor(
 
     override fun getSettings(): Flow<BroadcastAlarmSettings> =
         settingsDao.getSettings().map { entity ->
-            entity?.let { BroadcastAlarmSettings(it.enabled, it.voiceId) } ?: BroadcastAlarmSettings()
+            entity?.let { BroadcastAlarmSettings(it.enabled, it.voiceId, GuerrillaMode.fromStored(it.guerrillaMode)) } ?: BroadcastAlarmSettings()
         }
 
     override fun getDndWindows(): Flow<List<DndWindow>> =
@@ -31,12 +32,38 @@ class BroadcastSettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setEnabled(enabled: Boolean) {
         val current = settingsDao.getSettings().firstOrNull()
-        settingsDao.upsertSettings(BroadcastSettingsEntity(id = 0, enabled = enabled, voiceId = current?.voiceId ?: ""))
+        settingsDao.upsertSettings(
+            BroadcastSettingsEntity(
+                id = 0,
+                enabled = enabled,
+                voiceId = current?.voiceId ?: "",
+                guerrillaMode = current?.guerrillaMode ?: GuerrillaMode.NOTIFICATION.name,
+            ),
+        )
     }
 
     override suspend fun setVoiceId(voiceId: String) {
         val current = settingsDao.getSettings().firstOrNull()
-        settingsDao.upsertSettings(BroadcastSettingsEntity(id = 0, enabled = current?.enabled ?: false, voiceId = voiceId))
+        settingsDao.upsertSettings(
+            BroadcastSettingsEntity(
+                id = 0,
+                enabled = current?.enabled ?: false,
+                voiceId = voiceId,
+                guerrillaMode = current?.guerrillaMode ?: GuerrillaMode.NOTIFICATION.name,
+            ),
+        )
+    }
+
+    override suspend fun setGuerrillaMode(mode: GuerrillaMode) {
+        val current = settingsDao.getSettings().firstOrNull()
+        settingsDao.upsertSettings(
+            BroadcastSettingsEntity(
+                id = 0,
+                enabled = current?.enabled ?: false,
+                voiceId = current?.voiceId ?: "",
+                guerrillaMode = mode.name,
+            ),
+        )
     }
 
     override suspend fun setDndWindow(window: DndWindow) {

@@ -131,4 +131,28 @@ class MiyaDatabaseMigrationTest {
             assertEquals(-1, c.getColumnIndex("analyticsEnabled"))
         }
     }
+
+    /**
+     * 14 → 15는 방송 설정에 열 하나를 붙인다. 기존 설정은 그대로 남고,
+     * 게릴라 방송은 가장 얌전한 "알림만"으로 시작해야 한다.
+     */
+    @Test
+    fun migrate14To15_방송_설정이_남고_게릴라는_알림만() {
+        val dbName = "migration-test-14-15"
+
+        helper.createDatabase(dbName, 14).use { db ->
+            db.execSQL(
+                "INSERT INTO broadcast_settings (id, enabled, voiceId) VALUES (0, 1, 'voice-1')",
+            )
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 15, true, *MiyaDatabase.MIGRATIONS)
+
+        db.query("SELECT enabled, voiceId, guerrillaMode FROM broadcast_settings WHERE id = 0").use { c ->
+            assertTrue("이관 뒤 방송 설정이 사라졌다", c.moveToFirst())
+            assertEquals(1, c.getInt(0))
+            assertEquals("voice-1", c.getString(1))
+            assertEquals("NOTIFICATION", c.getString(2))
+        }
+    }
 }

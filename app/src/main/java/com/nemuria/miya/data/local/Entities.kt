@@ -73,6 +73,8 @@ data class BroadcastSettingsEntity(
     @PrimaryKey val id: Int = 0,
     val enabled: Boolean,
     val voiceId: String,
+    /** [com.nemuria.miya.domain.model.GuerrillaMode]의 이름. */
+    val guerrillaMode: String = "NOTIFICATION",
 )
 
 /**
