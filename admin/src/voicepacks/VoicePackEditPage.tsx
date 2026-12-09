@@ -178,8 +178,9 @@ export function VoicePackEditPage() {
     const previousUrl = voices.find((v) => v.id === voiceId)?.audioUrl
     setWorking((n) => n + 1)
     try {
-      await setDoc(doc(db, 'voices', voiceId), { audioUrl: url }, { merge: true })
+      // 파일을 먼저 잠그고 URL을 문서에 올린다. 실패해도 문서는 쓰고 다시 적용에 맡긴다.
       await restampUploaded(url)
+      await setDoc(doc(db, 'voices', voiceId), { audioUrl: url }, { merge: true })
       await deleteStorageFileIfUnused(previousUrl, url)
       setVoices((prev) => prev.map((v) => (v.id === voiceId ? { ...v, audioUrl: url } : v)))
       showToast('오디오를 올렸습니다')
@@ -220,8 +221,8 @@ export function VoicePackEditPage() {
     const previousUrl = videos.find((v) => v.id === videoId)?.videoUrl
     setWorking((n) => n + 1)
     try {
-      await setDoc(doc(db, 'videos', videoId), { videoUrl: url, durationSec }, { merge: true })
       await restampUploaded(url)
+      await setDoc(doc(db, 'videos', videoId), { videoUrl: url, durationSec }, { merge: true })
       await deleteStorageFileIfUnused(previousUrl, url)
       setVideos((prev) =>
         prev.map((v) => (v.id === videoId ? { ...v, videoUrl: url, durationSec } : v)),

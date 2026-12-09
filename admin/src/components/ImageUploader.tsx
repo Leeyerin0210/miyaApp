@@ -28,7 +28,11 @@ export function ImageUploader({
 }: ImageUploaderProps) {
   const [uploading, setUploading] = useState(false)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => onBusyChange?.(uploading), [uploading])
+  useEffect(() => {
+    onBusyChange?.(uploading)
+    // 업로드 중에 화면이 사라져도 부모의 저장 버튼이 영영 막히지 않게 한다.
+    return () => onBusyChange?.(false)
+  }, [uploading])
   const [error, setError] = useState<string | null>(null)
   const [resizeNote, setResizeNote] = useState<string | null>(null)
 

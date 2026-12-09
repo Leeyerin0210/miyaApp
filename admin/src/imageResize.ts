@@ -209,15 +209,17 @@ export function previewSize(w: number, h: number): { w: number; h: number } {
  * 캔버스가 필요해 브라우저에서만 돈다(단위 테스트 대상은 previewSize).
  */
 export async function makePreviewCover(file: Blob): Promise<Blob> {
+  // 블러를 지원하지 않는 브라우저(Safari 등)는 filter를 무시한다. 흐리지 않은 표지가
+  // 공개되면 잠금이 무의미하므로, 그리기 전에 막는다.
+  if (!('filter' in CanvasRenderingContext2D.prototype)) {
+    throw new Error('이 브라우저는 캔버스 블러를 지원하지 않습니다 (Chrome에서 시도하세요)')
+  }
   const bitmap = await createImageBitmap(file)
   const { w, h } = previewSize(bitmap.width, bitmap.height)
   const canvas = new OffscreenCanvas(w, h)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('2d 컨텍스트를 만들 수 없습니다')
   ctx.filter = `blur(${PREVIEW_BLUR_PX}px)`
-  // 블러를 지원하지 않는 브라우저(Safari 등)는 값을 무시한다. 흐리지 않은 표지가
-  // 공개되면 잠금이 무의미하므로 만들지 않는다.
-  if (ctx.filter === 'none') throw new Error('이 브라우저는 캔버스 블러를 지원하지 않습니다 (Chrome에서 시도하세요)')
   ctx.drawImage(bitmap, 0, 0, w, h)
   bitmap.close()
   return canvas.convertToBlob({ type: 'image/webp', quality: STILL_QUALITY })

@@ -31,9 +31,9 @@ export interface ThemeDoc {
    * 없으면 앱이 mainImage로 폴백한다.
    */
   coverImage?: string
-  /** 구독 N개월부터 쓸 수 있다. 없거나 0이면 모두에게 공개. */
   /** coverImage를 관리자 웹이 자동으로 만들었는가. 직접 올린 표지(false·없음)는 덮어쓰지 않는다. */
   coverAuto?: boolean
+  /** 구독 N개월부터 쓸 수 있다. 없거나 0이면 모두에게 공개. */
   minSubMonth?: number
   font: ThemeFontKey
   /** font가 custom일 때 쓰는 보통 굵기 파일. */
