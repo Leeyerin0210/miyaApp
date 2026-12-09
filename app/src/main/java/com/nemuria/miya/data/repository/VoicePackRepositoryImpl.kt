@@ -31,11 +31,13 @@ class VoicePackRepositoryImpl @Inject constructor(
                 snapshot.documents
                     .filterNot { it.getBoolean("draft") == true }
                     .sortedBy { it.getLong("order") ?: Long.MAX_VALUE }
-                    .map { VoicePack(
+                    .map {
+                        VoicePack(
                             id = it.id,
                             name = it.getString("name") ?: "",
                             minSubMonth = it.minSubMonthOf(),
-                        ) }
+                        )
+                    }
             }
             // 세션이 없거나 연결이 끊기면 규칙이 막는다. 목록이 비는 것이 맞는 동작이다.
             .catch { emit(emptyList()) }

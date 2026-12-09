@@ -6,6 +6,11 @@ data class Entitlement(
     /** 구독 개월수. 익명이면 null, 로그인했지만 구독하지 않았으면 0. */
     val subMonth: Int?,
     val channelId: String?,
+    /**
+     * 구독 개월수를 아직 알 수 없으면 false(치지직 유저인데 캐시도 없는 첫 순간).
+     * 이때는 구독자를 잘못 잠그지 않도록 열어 둔다 — [SubscriberLock.isUnlocked] 참고.
+     */
+    val resolved: Boolean = true,
 )
 
 /** 구독 개월수 잠금 판정. */
@@ -16,6 +21,10 @@ object SubscriberLock {
         subMonth == null -> false
         else -> subMonth >= minSubMonth
     }
+
+    /** 상태를 모르면([Entitlement.resolved]가 false) 연다. 실제 파일은 서버 Storage 규칙이 지킨다. */
+    fun isUnlocked(minSubMonth: Int, entitlement: Entitlement): Boolean =
+        !entitlement.resolved || isUnlocked(minSubMonth, entitlement.subMonth)
 }
 
 /** 갤러리에 보여줄 이미지. 공개 표지가 있으면 그것을, 없으면 메인 이미지를 쓴다. */

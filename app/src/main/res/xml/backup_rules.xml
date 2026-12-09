@@ -11,6 +11,7 @@
 <full-backup-content>
     <exclude domain="file" path="voices" />
     <exclude domain="file" path="videos" />
+    <exclude domain="sharedpref" path="miya_entitlement.xml" />
     <exclude domain="database" path="miya_database" />
     <exclude domain="database" path="miya_database-shm" />
     <exclude domain="database" path="miya_database-wal" />

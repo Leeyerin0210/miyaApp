@@ -28,3 +28,13 @@ class SubscriberLockTest {
         assertEquals("cover.png", theme.galleryImageUrl())
     }
 }
+
+class SubscriberLockResolvedTest {
+    @Test fun `상태를 모르면 잠긴 테마도 연다`() =
+        assertTrue(SubscriberLock.isUnlocked(3, Entitlement(true, null, "c", resolved = false)))
+
+    @Test fun `상태를 알면 개월수로 판정한다`() {
+        assertFalse(SubscriberLock.isUnlocked(3, Entitlement(true, 1, "c")))
+        assertTrue(SubscriberLock.isUnlocked(3, Entitlement(true, 3, "c")))
+    }
+}
