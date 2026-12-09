@@ -39,7 +39,7 @@ service firebase.storage {
         !('minSubMonth' in resource.metadata) ||
         int(resource.metadata.minSubMonth) <= 0 ||
         ('subMonth' in request.auth.token &&
-          request.auth.token.subMonth is int &&
+          request.auth.token.subMonth is number &&
           request.auth.token.subMonth >= int(resource.metadata.minSubMonth));
     }
 
@@ -48,17 +48,23 @@ service firebase.storage {
     }
 
     match /themes/{themeId}/{file=**} {
-      allow read: if canRead();
+      // 목록 조회는 관리자만. 개별 파일(get)만 잠금 규칙을 따른다.
+      allow get: if canRead();
+      allow list: if isAdmin();
       allow write: if isAdmin();
     }
 
     match /voices/{voiceId}/{file=**} {
-      allow read: if canRead();
+      // 목록 조회는 관리자만. 개별 파일(get)만 잠금 규칙을 따른다.
+      allow get: if canRead();
+      allow list: if isAdmin();
       allow write: if isAdmin();
     }
 
     match /videos/{videoId}/{file=**} {
-      allow read: if canRead();
+      // 목록 조회는 관리자만. 개별 파일(get)만 잠금 규칙을 따른다.
+      allow get: if canRead();
+      allow list: if isAdmin();
       allow write: if isAdmin();
     }
 

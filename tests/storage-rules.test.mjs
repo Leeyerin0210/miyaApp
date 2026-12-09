@@ -1,14 +1,11 @@
 /**
  * storage.rules 검증.
  *
- * 파일 접근 판정은 "로그인했는가" 하나로 끝난다. 그래도 이 파일이 필요한 이유는,
- * 규칙에 적지 않은 경로가 열린 채로 나가지 않는지와 쓰기가 관리자에게만 열려
- * 있는지를 못박아 두기 위해서다.
- *
- * 한정 테마 은폐가 있던 시절에는 여기가 훨씬 길었다 — 규칙이 소속 테마의 개방
- * 방식을 firestore.get()으로 짚었고, Storage 규칙의 Firestore 조회 한도(두 번)를
- * 에뮬레이터가 재현하지 않아 "통과해도 실물에서 막힐 수 있다"는 경고를 달고
- * 있었다. 조회가 0번이 된 뒤로 그 위험은 없다.
+ * 기본 판정은 "로그인했는가"이고, 구독자 전용 파일만 커스텀 메타데이터
+ * minSubMonth와 Auth 클레임 subMonth를 규칙 안에서 비교해 잠근다(Firestore 조회
+ * 없음). 여기서는 잠금 판정(허용·거부·잘못된 값·관리자 예외·목록 조회 차단)과,
+ * 규칙에 적지 않은 경로가 열린 채로 나가지 않는지, 쓰기가 관리자에게만 열려
+ * 있는지를 못박는다.
  *
  * 실행: npm test (firestore + storage 에뮬레이터를 함께 띄운다)
  */
@@ -20,7 +17,7 @@ import {
   initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import { doc, setDoc } from "firebase/firestore";
-import { getBytes, ref, uploadBytes } from "firebase/storage";
+import { getBytes, listAll, ref, uploadBytes } from "firebase/storage";
 
 const THEME = "spring_theme";
 
@@ -219,8 +216,27 @@ describe("구독 개월수 잠금", () => {
     await assertSucceeds(getBytes(ref(alice(), ZERO_VOICE)));
   });
 
+  // 아래 테스트는 규칙의 int() 변환 오류를 일부러 일으킨다. 출력에 찍히는
+  // "Type conversion error ... [abc]" 경고는 의도된 것이다(오류는 거부로 처리된다).
   it("숫자가 아닌 minSubMonth는 일반 유저도 구독자도 못 읽는다", async () => {
     await assertFails(getBytes(ref(alice(), BROKEN_VOICE)));
     await assertFails(getBytes(ref(fan(12), BROKEN_VOICE)));
+  });
+
+  it("숫자가 아닌 minSubMonth도 관리자는 읽는다", async () => {
+    await assertSucceeds(getBytes(ref(admin(), BROKEN_VOICE)));
+  });
+
+  it("클레임이 실수(3.0)로 디코딩돼도 3개월 파일을 읽는다", async () => {
+    await assertSucceeds(getBytes(ref(fan(3.0), LOCKED_VOICE)));
+    await assertFails(getBytes(ref(fan(2.5), LOCKED_VOICE)));
+  });
+
+  it("문자열 클레임은 숫자로 쳐 주지 않는다", async () => {
+    await assertFails(getBytes(ref(fan("3"), LOCKED_VOICE)));
+  });
+
+  it("로그인한 일반 유저는 목록을 조회할 수 없다", async () => {
+    await assertFails(listAll(ref(alice(), "voices")));
   });
 });
