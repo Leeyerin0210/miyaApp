@@ -77,6 +77,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // 미야 연동 중 잠깐 쓰는 일회용 state. Cloud Functions(Admin SDK)만 만지고 읽는다.
+    match /streamerLinkStates/{id} {
+      allow read, write: if false;
+    }
+
     match /private/{id} {
       allow read, write: if false;
     }

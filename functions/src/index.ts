@@ -8,9 +8,11 @@ import { defineSecret, defineString } from "firebase-functions/params";
 import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { fetchLiveStatus } from "./chzzk.js";
-import { exchangeCode, getMe } from "./chzzkOpen.js";
+import { exchangeCode, getMe, refreshTokens } from "./chzzkOpen.js";
 import { handleCallback, memberClaimInput, newMemberDoc, redeem, RedeemError, type RedeemDeps } from "./fanLogin.js";
 import { toLiveState } from "./liveDoc.js";
+import { handleStreamerCallback, LinkError, refreshStreamer, startStreamerLink as buildStreamerLink } from "./streamerLink.js";
+import { firestoreStreamerDeps, forceRefresh, STREAMER_DOC_PATH } from "./streamerToken.js";
 import type { LiveState } from "./liveState.js";
 import { runPoll, type PollDeps } from "./poll.js";
 import type { ScheduleDoc } from "./scheduleMatch.js";
@@ -21,6 +23,11 @@ initializeApp();
 const channelId = defineString("CHZZK_CHANNEL_ID");
 const fanClientId = defineString("CHZZK_FAN_CLIENT_ID");
 const fanClientSecret = defineSecret("CHZZK_FAN_CLIENT_SECRET");
+const streamerClientId = defineString("CHZZK_STREAMER_CLIENT_ID");
+const streamerClientSecret = defineSecret("CHZZK_STREAMER_CLIENT_SECRET");
+const streamerRedirectUri = defineString("CHZZK_STREAMER_REDIRECT_URI");
+const adminWebUrl = defineString("ADMIN_WEB_URL");
+const tokenEncKey = defineSecret("TOKEN_ENC_KEY");
 
 const TOPIC = "miya_live";
 const DAY_MS = 24 * 60 * 60_000;
@@ -151,3 +158,101 @@ export const redeemLoginTicket = onCall({ region: "asia-northeast3" }, async (re
     throw new HttpsError("internal", "login failed");
   }
 });
+
+// 관리자 웹에서 미야 치지직 계정 연동을 시작한다. 관리자(admins/{uid})만 부를 수 있다.
+export const startStreamerLink = onCall({ region: "asia-northeast3" }, async (request) => {
+  const db = getFirestore();
+  try {
+    const url = await buildStreamerLink(
+      {
+        isAdmin: async (uid) => (await db.doc(`admins/${uid}`).get()).exists,
+        saveState: async (state, adminUid, expiresAtMs) => {
+          await db.doc(`streamerLinkStates/${state}`).set({ adminUid, expiresAt: Timestamp.fromMillis(expiresAtMs) });
+        },
+        randomHex: () => randomBytes(32).toString("hex"),
+        now: () => Date.now(),
+        clientId: streamerClientId.value(),
+        redirectUri: streamerRedirectUri.value(),
+      },
+      request.auth?.uid,
+    );
+    return { url };
+  } catch (e) {
+    if (e instanceof LinkError) throw new HttpsError(e.code, e.message);
+    logger.error("startStreamerLink failed", { name: (e as Error).name });
+    throw new HttpsError("internal", "link start failed");
+  }
+});
+
+// 미야 연동 콜백. 치지직이 ?code&state로 부르면 토큰을 저장하고 관리자 웹으로 302 한다.
+export const chzzkStreamerCallback = onRequest(
+  { region: "asia-northeast3", secrets: [streamerClientSecret, tokenEncKey] },
+  async (req, res) => {
+    const db = getFirestore();
+    const url = await handleStreamerCallback(
+      {
+        consumeState: (state) =>
+          db.runTransaction(async (tx) => {
+            const ref = db.doc(`streamerLinkStates/${state}`);
+            const snap = await tx.get(ref);
+            if (!snap.exists) return null;
+            tx.delete(ref);
+            return { adminUid: snap.get("adminUid") as string, expiresAtMs: (snap.get("expiresAt") as Timestamp).toMillis() };
+          }),
+        exchange: (code, state) =>
+          exchangeCode({ clientId: streamerClientId.value(), clientSecret: streamerClientSecret.value(), code, state }),
+        getMe,
+        saveLink: async (stored, linkedAtMs, refreshExpiresAtMs) => {
+          // 병합 없이 통째로 쓴다. 이전 연동의 lease가 남지 않게 하려는 것이다.
+          await db.doc(STREAMER_DOC_PATH).set(stored);
+          await db.doc("syncStatus/streamer").set(
+            {
+              linkedAt: Timestamp.fromMillis(linkedAtMs),
+              refreshExpiresAt: Timestamp.fromMillis(refreshExpiresAtMs),
+              linkedChannelOk: true,
+            },
+            { merge: true },
+          );
+        },
+        expectedChannelId: channelId.value(),
+        key: tokenEncKey.value(),
+        adminWebUrl: adminWebUrl.value(),
+        now: () => Date.now(),
+        log: logger,
+      },
+      req.query,
+    );
+    res.redirect(302, url);
+  },
+);
+
+// 미야 토큰을 매일 갱신해 refresh 토큰의 30일 수명이 다하지 않게 한다.
+export const refreshStreamerToken = onSchedule(
+  {
+    schedule: "every day 04:00",
+    timeZone: "Asia/Seoul",
+    region: "asia-northeast3",
+    retryCount: 0,
+    secrets: [streamerClientSecret, tokenEncKey],
+  },
+  async () => {
+    const db = getFirestore();
+    const deps = firestoreStreamerDeps(
+      db,
+      (refreshToken) =>
+        refreshTokens({ clientId: streamerClientId.value(), clientSecret: streamerClientSecret.value(), refreshToken }),
+      tokenEncKey.value(),
+    );
+    await refreshStreamer({
+      forceRefresh: () => forceRefresh(deps),
+      markRefreshed: async (refreshedAtMs, refreshExpiresAtMs) => {
+        await db.doc("syncStatus/streamer").set(
+          { refreshedAt: Timestamp.fromMillis(refreshedAtMs), refreshExpiresAt: Timestamp.fromMillis(refreshExpiresAtMs) },
+          { merge: true },
+        );
+      },
+      now: () => Date.now(),
+      log: logger,
+    });
+  },
+);

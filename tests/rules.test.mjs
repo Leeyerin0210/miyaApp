@@ -64,6 +64,7 @@ before(async () => {
     await setDoc(doc(db, "members", "chzzk_bob"), { channelId: "bob", subMonth: 1 });
     await setDoc(doc(db, "loginTickets", "t1"), { channelId: ALICE });
     await setDoc(doc(db, "private", "chzzkStreamer"), { access: "x" });
+    await setDoc(doc(db, "streamerLinkStates", "s1"), { adminUid: ADMIN });
     await setDoc(doc(db, "syncStatus", "members"), { ok: true });
     await setDoc(doc(db, "notices", "n1"), {
       title: "업데이트 안내",
@@ -267,6 +268,12 @@ describe("members·loginTickets·private·syncStatus", () => {
     await assertFails(getDoc(doc(adminUser(), "private", "chzzkStreamer")));
     await assertFails(setDoc(doc(adminUser(), "loginTickets", "t2"), { channelId: "x" }));
     await assertFails(setDoc(doc(adminUser(), "private", "x"), { a: 1 }));
+  });
+
+  it("streamerLinkStates는 관리자도 못 읽고 못 쓴다", async () => {
+    await assertFails(getDoc(doc(adminUser(), "streamerLinkStates", "s1")));
+    await assertFails(setDoc(doc(adminUser(), "streamerLinkStates", "s2"), { adminUid: ADMIN }));
+    await assertFails(getDoc(doc(anon(), "streamerLinkStates", "s1")));
   });
 
   it("syncStatus는 관리자만 읽는다", async () => {
