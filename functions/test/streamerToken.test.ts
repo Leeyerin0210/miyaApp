@@ -40,7 +40,7 @@ function setup(initial: StoredToken | null, refreshImpl?: (r: string) => Promise
         : { accessToken: "new-access", refreshToken: "new-refresh", expiresAtMs: NOW + 24 * HOUR };
     },
   };
-  return { deps, refreshCalls, doc: () => doc };
+  return { deps, refreshCalls, doc: () => doc, setDoc: (d: StoredToken | null) => { doc = d; } };
 }
 
 const stored = (expiresAtMs: number, extra: Partial<StoredToken> = {}): StoredToken => ({
@@ -120,6 +120,35 @@ describe("getStreamerAccessToken", () => {
     const s = setup(null);
     await expect(getStreamerAccessToken(s.deps)).rejects.toBeInstanceOf(StreamerNotLinkedError);
     await expect(forceRefresh(s.deps)).rejects.toBeInstanceOf(StreamerNotLinkedError);
+  });
+});
+
+describe("갱신 중 저장이 바뀐 경우", () => {
+  const pair = (access: string): TokenPair => ({ accessToken: access, refreshToken: "r-" + access, expiresAtMs: NOW + 24 * HOUR });
+
+  it("lease를 남이 가져갔어도 저장값이 우리 시작보다 오래됐으면 우리 토큰을 쓴다", async () => {
+    const holder: { s?: ReturnType<typeof setup> } = {};
+    const s = holder.s = setup(stored(NOW - 1000), async () => {
+      s.setDoc({ ...s.doc()!, leaseId: "other", leaseUntilMs: NOW + 60_000 });
+      return pair("mine");
+    });
+    await getStreamerAccessToken(s.deps);
+    expect(decryptToken(s.doc()!.access, KEY)).toBe("mine");
+    expect(s.doc()!.leaseId).toBeUndefined();
+  });
+
+  it("남이 더 새 토큰을 썼으면 그쪽을 지킨다", async () => {
+    const theirs: StoredToken = { ...stored(NOW + 24 * HOUR), access: encryptToken("theirs", KEY), refreshedAtMs: NOW, leaseId: undefined };
+    delete theirs.leaseId;
+    const s = setup(stored(NOW - 1000), async () => { s.setDoc(theirs); return pair("mine"); });
+    await getStreamerAccessToken(s.deps);
+    expect(decryptToken(s.doc()!.access, KEY)).toBe("theirs");
+  });
+
+  it("문서가 지워졌으면 되살리지 않는다", async () => {
+    const s = setup(stored(NOW - 1000), async () => { s.setDoc(null); return pair("mine"); });
+    await getStreamerAccessToken(s.deps);
+    expect(s.doc()).toBeNull();
   });
 });
 

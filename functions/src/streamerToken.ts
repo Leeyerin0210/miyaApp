@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { logger } from "firebase-functions";
 import type { Firestore } from "firebase-admin/firestore";
 import type { TokenPair } from "./chzzkOpen.js";
 import { decryptToken, encryptToken } from "./tokenCrypto.js";
@@ -39,7 +40,9 @@ export class StreamerTokenBusyError extends Error {
 /** 미야 토큰 문서. 클라이언트 접근은 보안 규칙이 막는다. */
 export const STREAMER_DOC_PATH = "private/chzzkStreamer";
 
+// 안전 전제: deps.refresh는 LEASE_MS보다 한참 일찍 끝나야 한다(chzzkOpen의 10초 타임아웃이 보장).
 const LEASE_MS = 60_000;
+const COMMIT_ATTEMPTS = 3;
 const WAIT_STEP_MS = 500;
 const WAIT_STEPS = 20; // 약 10초
 
@@ -70,10 +73,11 @@ function claim(deps: StreamerTokenDeps, minValidMs: number | null): Promise<Clai
 }
 
 /** 3단계(트랜잭션 B): 내 lease가 남아 있거나 저장값이 내 시작보다 오래됐을 때만 새 토큰을 쓴다. */
-function commit(deps: StreamerTokenDeps, c: Extract<Claim, { kind: "claimed" }>, next: TokenPair): Promise<void> {
+function commitOnce(deps: StreamerTokenDeps, c: Extract<Claim, { kind: "claimed" }>, next: TokenPair): Promise<void> {
   return deps.runTransaction(async (tx) => {
     const t = await tx.read();
-    if (t && t.leaseId !== c.leaseId && t.refreshedAtMs >= c.startedAtMs) return; // 남이 더 새로 썼다
+    if (!t) return; // 문서가 사라졌다(연동 해제 중). 되살리지 않는다.
+    if (t.leaseId !== c.leaseId && t.refreshedAtMs >= c.startedAtMs) return; // 남이 더 새로 썼다
     tx.write({
       access: encryptToken(next.accessToken, deps.key),
       refresh: encryptToken(next.refreshToken, deps.key),
@@ -81,6 +85,20 @@ function commit(deps: StreamerTokenDeps, c: Extract<Claim, { kind: "claimed" }>,
       refreshedAtMs: deps.now(),
     });
   });
+}
+
+/** refresh 뒤의 저장은 토큰이 이미 소진된 상태라 실패하면 재연동이 필요하다. 세 번까지 시도한다. */
+async function commit(deps: StreamerTokenDeps, c: Extract<Claim, { kind: "claimed" }>, next: TokenPair): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await commitOnce(deps, c, next);
+    } catch (e) {
+      if (attempt >= COMMIT_ATTEMPTS) {
+        logger.error("streamer token commit failed after refresh; relink required");
+        throw e;
+      }
+    }
+  }
 }
 
 /** 갱신 실패 시 내 lease만 걷는다. 실패해도 원래 오류를 가리지 않는다. */
