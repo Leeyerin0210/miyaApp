@@ -5,11 +5,20 @@ rules_version = '2';
 // 발급하지 않고(getDownloadURL 미사용) 앱은 Authorization 헤더를 실어 보낸다.
 // 이미 발급된 토큰은 scripts/revoke-storage-tokens.mjs로 폐기한다.
 //
-// 판정은 "로그인했는가" 하나로 끝난다. 예전에는 firestore.get()으로 소속 테마의
-// 개방 방식을 짚어 유저별로 갈랐는데, 그 때문에 Storage 규칙의 Firestore 조회
-// 한도(두 번)에 매달려 있었다 — 에뮬레이터가 재현하지 않는 한도라 조회 수를
-// 사람이 손으로 세야 했고, 에셋 문서에 개방 방식을 복사해 두는 백필이 규칙보다
-// 먼저 끝나야 했다. 한정 테마가 없어지면서 그 전부가 사라졌다.
+// 기본 판정은 "로그인했는가"이고, 구독자 전용 파일만 한 겹 더 잠근다. 잠글 파일
+// (구독자 전용 목소리·영상, 잠긴 스킨 본 이미지)에는 Storage 커스텀 메타데이터
+// `minSubMonth`(정수 문자열)를 찍어 두고, 팬의 Auth 커스텀 클레임 `subMonth`(정수,
+// 서버 동기화가 박는다)와 규칙 안에서 바로 비교한다. 미리보기 표지(themes/{id}/cover)
+// 는 찍지 않으므로 익명 세션을 포함한 로그인 세션 누구나 읽는다.
+//
+// Firestore를 조회하지 않는 것이 이 방식의 이유다. Storage 규칙은 요청 하나에
+// Firestore 조회를 두 번까지만 허용하고, 에뮬레이터는 그 한도를 재현하지 않아 조회
+// 수를 사람이 손으로 세야 한다. 구독 개월수를 회원 문서에서 읽으면 그 한도에 다시
+// 매달리게 되므로, 판정에 필요한 값을 클레임과 메타데이터로 요청에 실어 보낸다.
+// 클레임은 토큰 갱신 전까지 옛 값이라 구독 변화는 다음 갱신 때 반영된다.
+//
+// minSubMonth가 숫자가 아니면 int()가 오류를 내고 읽기는 거부된다(관리자 제외).
+// 잘못된 관리자 입력은 열어 주지 않는 쪽으로 실패시키고, 관리자 웹에서 고친다.
 //
 // 익명 세션은 사람을 알아보는 장치가 아니라 "앱을 거쳐 왔는가"를 묻는 문턱이다.
 // API 키가 APK에 실려 나가므로 작정한 사람은 세션을 만들 수 있다 — 유출된 URL이
@@ -22,18 +31,34 @@ service firebase.storage {
         firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
     }
 
+    // 메타데이터 minSubMonth가 없거나 0 이하면 잠기지 않은 파일이다. 값이 있으면
+    // 클레임 subMonth가 그 이상이어야 한다. 싼 판정(unlocked)을 먼저 하고, 관리자
+    // 확인(Firestore 조회)은 막혔을 때만 한다.
+    function unlocked() {
+      return resource.metadata == null ||
+        !('minSubMonth' in resource.metadata) ||
+        int(resource.metadata.minSubMonth) <= 0 ||
+        ('subMonth' in request.auth.token &&
+          request.auth.token.subMonth is int &&
+          request.auth.token.subMonth >= int(resource.metadata.minSubMonth));
+    }
+
+    function canRead() {
+      return request.auth != null && (unlocked() || isAdmin());
+    }
+
     match /themes/{themeId}/{file=**} {
-      allow read: if request.auth != null;
+      allow read: if canRead();
       allow write: if isAdmin();
     }
 
     match /voices/{voiceId}/{file=**} {
-      allow read: if request.auth != null;
+      allow read: if canRead();
       allow write: if isAdmin();
     }
 
     match /videos/{videoId}/{file=**} {
-      allow read: if request.auth != null;
+      allow read: if canRead();
       allow write: if isAdmin();
     }
 

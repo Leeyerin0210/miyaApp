@@ -37,6 +37,16 @@ const NOTICE_IMAGE = "notices/n1/main.png";
 const RELEASE_APK = "releases/2/miya.apk";
 /** 규칙에 적지 않은 경로. 새 기능이 규칙을 잊고 올라간 상태를 재현한다. */
 const UNLISTED = "exports/dump.zip";
+/** 미리보기 표지. 메타데이터를 찍지 않으므로 로그인 세션이면 누구나 읽는다. */
+const THEME_COVER = `themes/${THEME}/cover`;
+/** 구독 3개월 이상만 받는 파일(커스텀 메타데이터 minSubMonth). */
+const LOCKED_VOICE = "voices/v2/locked.mp3";
+const LOCKED_VIDEO = "videos/vid2/locked.mp4";
+const LOCKED_THEME_IMAGE = `themes/${THEME}/main_locked.png`;
+/** 관리자 입력 실수로 숫자가 아닌 값이 박힌 파일. */
+const BROKEN_VOICE = "voices/v3/broken.mp3";
+/** 0은 잠금 없음과 같다. */
+const ZERO_VOICE = "voices/v4/zero.mp3";
 
 const BYTES = new Uint8Array([1, 2, 3, 4]);
 
@@ -66,9 +76,15 @@ before(async () => {
 
     // 규칙을 끈 채로 파일을 심는다. 이후 테스트는 읽기 판정만 본다.
     const storage = ctx.storage();
-    for (const path of [VOICE, VIDEO, THEME_IMAGE, DDAY_IMAGE, NOTICE_IMAGE, RELEASE_APK, UNLISTED]) {
+    for (const path of [VOICE, VIDEO, THEME_IMAGE, THEME_COVER, DDAY_IMAGE, NOTICE_IMAGE, RELEASE_APK, UNLISTED]) {
       await uploadBytes(ref(storage, path), BYTES);
     }
+    const locked = (minSubMonth) => ({ customMetadata: { minSubMonth } });
+    await uploadBytes(ref(storage, LOCKED_VOICE), BYTES, locked("3"));
+    await uploadBytes(ref(storage, LOCKED_VIDEO), BYTES, locked("3"));
+    await uploadBytes(ref(storage, LOCKED_THEME_IMAGE), BYTES, locked("3"));
+    await uploadBytes(ref(storage, BROKEN_VOICE), BYTES, locked("abc"));
+    await uploadBytes(ref(storage, ZERO_VOICE), BYTES, locked("0"));
   });
 });
 
@@ -79,6 +95,11 @@ after(async () => {
 const anon = () => testEnv.unauthenticatedContext().storage();
 const alice = () => testEnv.authenticatedContext(ALICE).storage();
 const admin = () => testEnv.authenticatedContext(ADMIN).storage();
+/** 서버 동기화가 subMonth 클레임을 박은 로그인 팬 */
+const fan = (subMonth) => testEnv.authenticatedContext(`fan${subMonth}`, { subMonth }).storage();
+/** 앱이 처음 만드는 익명 세션. subMonth 클레임이 없다. */
+const anonSession = () =>
+  testEnv.authenticatedContext("anon_session", { firebase: { sign_in_provider: "anonymous" } }).storage();
 
 describe("파일 읽기", () => {
   it("1. 로그인 유저는 목소리를 받을 수 있다", async () => {
@@ -151,5 +172,55 @@ describe("규칙에 없는 경로", () => {
 
   it("13. 관리자도 올릴 수 없다", async () => {
     await assertFails(uploadBytes(ref(admin(), UNLISTED), BYTES));
+  });
+});
+
+describe("구독 개월수 잠금", () => {
+  it("메타데이터 없는 파일은 로그인만 하면 읽는다", async () => {
+    await assertSucceeds(getBytes(ref(alice(), VOICE)));
+    await assertSucceeds(getBytes(ref(anonSession(), VIDEO)));
+  });
+
+  it("미리보기 표지는 익명 세션도 읽는다", async () => {
+    await assertSucceeds(getBytes(ref(anonSession(), THEME_COVER)));
+  });
+
+  it("구독 3개월 파일을 subMonth 3은 읽는다", async () => {
+    await assertSucceeds(getBytes(ref(fan(3), LOCKED_VOICE)));
+    await assertSucceeds(getBytes(ref(fan(5), LOCKED_VOICE)));
+  });
+
+  it("subMonth 2는 못 읽는다", async () => {
+    await assertFails(getBytes(ref(fan(2), LOCKED_VOICE)));
+  });
+
+  it("클레임 없는 익명 세션은 못 읽는다", async () => {
+    await assertFails(getBytes(ref(anonSession(), LOCKED_VOICE)));
+    await assertFails(getBytes(ref(alice(), LOCKED_VOICE)));
+  });
+
+  it("비인증은 클레임과 상관없이 못 읽는다", async () => {
+    await assertFails(getBytes(ref(anon(), LOCKED_VOICE)));
+  });
+
+  it("영상과 테마 이미지에도 같은 잠금이 걸린다", async () => {
+    await assertSucceeds(getBytes(ref(fan(3), LOCKED_VIDEO)));
+    await assertFails(getBytes(ref(fan(2), LOCKED_VIDEO)));
+    await assertSucceeds(getBytes(ref(fan(3), LOCKED_THEME_IMAGE)));
+    await assertFails(getBytes(ref(fan(2), LOCKED_THEME_IMAGE)));
+  });
+
+  it("관리자는 잠긴 파일도 읽는다", async () => {
+    await assertSucceeds(getBytes(ref(admin(), LOCKED_VOICE)));
+    await assertSucceeds(getBytes(ref(admin(), LOCKED_THEME_IMAGE)));
+  });
+
+  it("minSubMonth 0은 잠금이 아니다", async () => {
+    await assertSucceeds(getBytes(ref(alice(), ZERO_VOICE)));
+  });
+
+  it("숫자가 아닌 minSubMonth는 일반 유저도 구독자도 못 읽는다", async () => {
+    await assertFails(getBytes(ref(alice(), BROKEN_VOICE)));
+    await assertFails(getBytes(ref(fan(12), BROKEN_VOICE)));
   });
 });
