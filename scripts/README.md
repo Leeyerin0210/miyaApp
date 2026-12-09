@@ -119,3 +119,21 @@ PSD 경로를 첫 인자로 받는다. 배경 1장 + 오버레이 1장 + 요일�
 (작성 시점 기준 `C:/Users/user/Downloads/미야 스케쥴표.psd`). 즉 PSD를 가진 사람만
 에셋을 다시 뽑을 수 있다. 파일을 잃으면 지금 커밋된 PNG로 되돌아갈 방법이 없으므로
 별도로 보관해 둘 것.
+
+---
+
+## 방송 시작 푸시 테스트 전송 (`send-test-live.mjs`)
+
+운영 함수가 보내는 것과 같은 data-only 메시지를 `miya_live` 토픽으로 직접 보낸다.
+**실제 프로젝트에 보내면 토픽을 구독한 모든 기기에 알림이 간다.** 먼저 `--dry-run`으로
+메시지만 확인한다(전송도 자격 증명 읽기도 하지 않는다).
+
+```
+node send-test-live.mjs --dry-run
+node send-test-live.mjs --scheduled true --title "게임 방송"
+node send-test-live.mjs --ago-min 12     # openedAt을 12분 전으로: 10분 신선도 규칙 확인
+node send-test-live.mjs --key my-key     # liveKey 고정: 중복 억제 확인
+```
+
+`liveKey`는 `--key`가 없으면 매번 `test-<현재 ms>`로 새로 만든다. 자격 증명은 다른
+Firebase 스크립트와 같다.
