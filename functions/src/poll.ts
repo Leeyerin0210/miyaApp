@@ -13,6 +13,12 @@ export interface PollDeps {
   loadSchedulesAround(nowMs: number): Promise<ScheduleDoc[]>;
   send(payload: Record<string, string>): Promise<void>;
   now(): number;
+  /** 로그에는 이유·결과·liveKey만 남긴다. 토큰 등 비밀은 넣지 않는다. */
+  log: {
+    info(msg: string, data?: object): void;
+    warn(msg: string, data?: object): void;
+    error(msg: string, data?: object): void;
+  };
 }
 
 const DEFAULT_TITLE = "미야 방송";
@@ -28,6 +34,7 @@ const DEFAULT_TITLE = "미야 방송";
 export async function runPoll(deps: PollDeps): Promise<"notified" | "updated" | "skipped"> {
   const fetched = await deps.fetchStatus();
   const now = deps.now();
+  if (!fetched.ok) deps.log.warn("chzzk fetch failed", { reason: fetched.reason });
 
   const outcome = await deps.runTransaction(async (prev, write) => {
     const d = decide(prev, fetched, now);
@@ -40,15 +47,25 @@ export async function runPoll(deps: PollDeps): Promise<"notified" | "updated" | 
   if (!outcome.notify || outcome.openedAt === null) return "updated";
 
   // 편성표를 못 읽어도 알림은 나가야 한다 — 편성 정보 없이 보낸다.
-  const schedules = await deps.loadSchedulesAround(now).catch(() => [] as ScheduleDoc[]);
-  const schedule = findScheduleNear(schedules, now);
-  await deps.send({
-    type: "live_start",
-    liveKey: String(outcome.openedAt),
-    scheduled: schedule ? "true" : "false",
-    title: schedule?.title || outcome.liveTitle || DEFAULT_TITLE,
-    openedAt: String(outcome.openedAt),
+  const schedules = await deps.loadSchedulesAround(now).catch((e: unknown) => {
+    deps.log.warn("schedule load failed", { error: String(e) });
+    return [] as ScheduleDoc[];
   });
+  const schedule = findScheduleNear(schedules, now);
+  const liveKey = String(outcome.openedAt);
+  try {
+    await deps.send({
+      type: "live_start",
+      liveKey,
+      scheduled: schedule ? "true" : "false",
+      title: schedule?.title || outcome.liveTitle || DEFAULT_TITLE,
+      openedAt: liveKey,
+    });
+  } catch (e) {
+    deps.log.error("live start send failed", { liveKey, error: String(e) });
+    throw e;
+  }
   await deps.markNotified(now);
+  deps.log.info("live start notified", { liveKey });
   return "notified";
 }

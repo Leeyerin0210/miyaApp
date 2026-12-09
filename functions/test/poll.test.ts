@@ -18,7 +18,9 @@ function makeDeps(over: {
   fetched?: FetchResult;
   schedules?: ScheduleDoc[];
   sendError?: Error;
+  scheduleError?: Error;
 }) {
+  const logs: { level: string; msg: string; data?: object }[] = [];
   const writes: LiveState[] = [];
   const sent: Record<string, string>[] = [];
   const notified: number[] = [];
@@ -28,14 +30,22 @@ function makeDeps(over: {
     markNotified: async (at) => {
       notified.push(at);
     },
-    loadSchedulesAround: async () => over.schedules ?? [],
+    loadSchedulesAround: async () => {
+      if (over.scheduleError) throw over.scheduleError;
+      return over.schedules ?? [];
+    },
+    log: {
+      info: (msg, data) => logs.push({ level: "info", msg, data }),
+      warn: (msg, data) => logs.push({ level: "warn", msg, data }),
+      error: (msg, data) => logs.push({ level: "error", msg, data }),
+    },
     send: async (payload) => {
       if (over.sendError) throw over.sendError;
       sent.push(payload);
     },
     now: () => NOW,
   };
-  return { deps, writes, sent, notified };
+  return { deps, writes, sent, notified, logs };
 }
 
 describe("runPoll", () => {
@@ -111,5 +121,30 @@ describe("runPoll", () => {
     expect(await runPoll(deps)).toBe("updated");
     expect(writes[0].status).toBe("OPEN");
     expect(sent).toHaveLength(0);
+  });
+
+  it("조회_실패는_이유와_함께_warn으로_남긴다", async () => {
+    const { deps, logs } = makeDeps({ fetched: { ok: false, reason: "HTTP 500" } });
+    await runPoll(deps);
+    expect(logs).toContainEqual({ level: "warn", msg: "chzzk fetch failed", data: { reason: "HTTP 500" } });
+  });
+
+  it("편성표_조회가_throw해도_warn을_남기고_scheduled_false로_보낸다", async () => {
+    const { deps, sent, logs } = makeDeps({ scheduleError: new Error("firestore down") });
+    expect(await runPoll(deps)).toBe("notified");
+    expect(sent[0].scheduled).toBe("false");
+    expect(logs.some((l) => l.level === "warn" && l.msg === "schedule load failed")).toBe(true);
+  });
+
+  it("알림을_보내면_liveKey와_함께_info로_남긴다", async () => {
+    const { deps, logs } = makeDeps({});
+    await runPoll(deps);
+    expect(logs).toContainEqual({ level: "info", msg: "live start notified", data: { liveKey: String(NOW) } });
+  });
+
+  it("전송_실패는_error로_남기고_다시_던진다", async () => {
+    const { deps, logs } = makeDeps({ sendError: new Error("fcm down") });
+    await expect(runPoll(deps)).rejects.toThrow("fcm down");
+    expect(logs.some((l) => l.level === "error" && l.msg === "live start send failed")).toBe(true);
   });
 });

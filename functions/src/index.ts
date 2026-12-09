@@ -1,6 +1,7 @@
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore, Timestamp, type DocumentData } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
+import { logger } from "firebase-functions";
 import { defineString } from "firebase-functions/params";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { fetchLiveStatus } from "./chzzk.js";
@@ -80,8 +81,10 @@ export const pollChzzkLive = onSchedule(
         });
       },
       now: () => Date.now(),
+      log: logger,
     };
 
-    await runPoll(deps);
+    const outcome = await runPoll(deps);
+    if (outcome !== "notified") logger.debug("poll finished", { outcome });
   },
 );
