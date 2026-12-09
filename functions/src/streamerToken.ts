@@ -1,9 +1,17 @@
+import { randomUUID } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import type { TokenPair } from "./chzzkOpen.js";
 import { decryptToken, encryptToken } from "./tokenCrypto.js";
 
-/** access/refresh는 encryptToken으로 암호화한 값. */
-export type StoredToken = { access: string; refresh: string; expiresAtMs: number; refreshedAtMs: number };
+/** access/refresh는 encryptToken으로 암호화한 값. leaseId/leaseUntilMs는 갱신 중임을 알리는 표식. */
+export type StoredToken = {
+  access: string;
+  refresh: string;
+  expiresAtMs: number;
+  refreshedAtMs: number;
+  leaseId?: string;
+  leaseUntilMs?: number;
+};
 
 export type StreamerTx = { read(): Promise<StoredToken | null>; write(t: StoredToken): void };
 
@@ -11,6 +19,7 @@ export type StreamerTokenDeps = {
   runTransaction<T>(fn: (tx: StreamerTx) => Promise<T>): Promise<T>;
   refresh(refreshToken: string): Promise<TokenPair>;
   now(): number;
+  sleep(ms: number): Promise<void>;
   key: string;
 };
 
@@ -20,53 +29,117 @@ export class StreamerNotLinkedError extends Error {
   }
 }
 
+/** 다른 호출이 갱신 중이고 기다려도 새 토큰이 나오지 않았을 때. */
+export class StreamerTokenBusyError extends Error {
+  constructor() {
+    super("streamer token refresh is in progress elsewhere");
+  }
+}
+
 /** 미야 토큰 문서. 클라이언트 접근은 보안 규칙이 막는다. */
 export const STREAMER_DOC_PATH = "private/chzzkStreamer";
 
-/** 트랜잭션 안에서 읽은 값을 갱신해 저장하고 새 access를 돌려준다. refresh 토큰은 일회용이다. */
-async function refreshInTx(deps: StreamerTokenDeps, tx: StreamerTx, current: StoredToken): Promise<string> {
-  const next = await deps.refresh(decryptToken(current.refresh, deps.key));
-  tx.write({
-    access: encryptToken(next.accessToken, deps.key),
-    refresh: encryptToken(next.refreshToken, deps.key),
-    expiresAtMs: next.expiresAtMs,
-    refreshedAtMs: deps.now(),
+const LEASE_MS = 60_000;
+const WAIT_STEP_MS = 500;
+const WAIT_STEPS = 20; // 약 10초
+
+type Claim =
+  | { kind: "fresh"; access: string }
+  | { kind: "busy"; stored: StoredToken }
+  | { kind: "claimed"; leaseId: string; refreshToken: string; startedAtMs: number };
+
+const leaseActive = (t: StoredToken, now: number) => t.leaseUntilMs !== undefined && t.leaseUntilMs > now;
+
+/**
+ * 1단계(트랜잭션 A): 토큰이 충분하면 그대로, 남의 lease가 살아 있으면 busy, 아니면 lease를 잡는다.
+ * 콜백에는 바깥 부수효과가 없어 트랜잭션이 재시도돼도 안전하다. minValidMs가 null이면 항상 갱신 대상이다.
+ */
+function claim(deps: StreamerTokenDeps, minValidMs: number | null): Promise<Claim> {
+  return deps.runTransaction<Claim>(async (tx) => {
+    const t = await tx.read();
+    if (!t) throw new StreamerNotLinkedError();
+    const now = deps.now();
+    if (minValidMs !== null && t.expiresAtMs - now >= minValidMs) {
+      return { kind: "fresh", access: decryptToken(t.access, deps.key) };
+    }
+    if (leaseActive(t, now)) return { kind: "busy", stored: t };
+    const leaseId = randomUUID();
+    tx.write({ ...t, leaseId, leaseUntilMs: now + LEASE_MS });
+    return { kind: "claimed", leaseId, refreshToken: decryptToken(t.refresh, deps.key), startedAtMs: now };
   });
+}
+
+/** 3단계(트랜잭션 B): 내 lease가 남아 있거나 저장값이 내 시작보다 오래됐을 때만 새 토큰을 쓴다. */
+function commit(deps: StreamerTokenDeps, c: Extract<Claim, { kind: "claimed" }>, next: TokenPair): Promise<void> {
+  return deps.runTransaction(async (tx) => {
+    const t = await tx.read();
+    if (t && t.leaseId !== c.leaseId && t.refreshedAtMs >= c.startedAtMs) return; // 남이 더 새로 썼다
+    tx.write({
+      access: encryptToken(next.accessToken, deps.key),
+      refresh: encryptToken(next.refreshToken, deps.key),
+      expiresAtMs: next.expiresAtMs,
+      refreshedAtMs: deps.now(),
+    });
+  });
+}
+
+/** 갱신 실패 시 내 lease만 걷는다. 실패해도 원래 오류를 가리지 않는다. */
+async function releaseLease(deps: StreamerTokenDeps, leaseId: string): Promise<void> {
+  try {
+    await deps.runTransaction(async (tx) => {
+      const t = await tx.read();
+      if (!t || t.leaseId !== leaseId) return;
+      const { leaseId: _l, leaseUntilMs: _u, ...rest } = t;
+      tx.write(rest);
+    });
+  } catch {
+    // 최선 노력. lease는 60초 뒤 스스로 만료된다.
+  }
+}
+
+/** 2단계: 트랜잭션 밖에서 refresh를 정확히 한 번 부르고 결과를 커밋한다. */
+async function refreshClaimed(deps: StreamerTokenDeps, c: Extract<Claim, { kind: "claimed" }>): Promise<string> {
+  let next: TokenPair;
+  try {
+    next = await deps.refresh(c.refreshToken);
+  } catch (e) {
+    await releaseLease(deps, c.leaseId);
+    throw e;
+  }
+  await commit(deps, c, next);
   return next.accessToken;
+}
+
+/** 남의 갱신을 기다린다. 새 토큰이 나오면 돌려주고, 끝내 안 나오면 던진다. */
+async function waitForRefresh(deps: StreamerTokenDeps, before: StoredToken): Promise<string> {
+  for (let i = 0; i < WAIT_STEPS; i++) {
+    await deps.sleep(WAIT_STEP_MS);
+    const t = await deps.runTransaction((tx) => tx.read());
+    if (!t) throw new StreamerNotLinkedError();
+    if (t.refreshedAtMs !== before.refreshedAtMs) return decryptToken(t.access, deps.key);
+  }
+  throw new StreamerTokenBusyError();
 }
 
 /**
  * 남은 시간이 minValidMs 이상이면 저장된 access를 그대로 쓰고, 아니면 갱신한다.
- * 갱신은 트랜잭션 안에서 다시 읽어 여전히 부족할 때만 하므로 동시 호출에도 refresh는 한 번만 나간다.
+ * refresh는 lease를 잡은 호출 하나만, 트랜잭션 밖에서 한 번 부른다(일회용 refresh 토큰 보호).
  */
 export async function getStreamerAccessToken(
   deps: StreamerTokenDeps,
   { minValidMs = 3_600_000 }: { minValidMs?: number } = {},
 ): Promise<string> {
-  const enough = (t: StoredToken) => t.expiresAtMs - deps.now() >= minValidMs;
-
-  const fast = await deps.runTransaction(async (tx) => {
-    const t = await tx.read();
-    if (!t) throw new StreamerNotLinkedError();
-    return enough(t) ? decryptToken(t.access, deps.key) : null;
-  });
-  if (fast !== null) return fast;
-
-  return deps.runTransaction(async (tx) => {
-    const t = await tx.read();
-    if (!t) throw new StreamerNotLinkedError();
-    if (enough(t)) return decryptToken(t.access, deps.key);
-    return refreshInTx(deps, tx, t);
-  });
+  const c = await claim(deps, minValidMs);
+  if (c.kind === "fresh") return c.access;
+  if (c.kind === "claimed") return refreshClaimed(deps, c);
+  if (c.stored.expiresAtMs > deps.now()) return decryptToken(c.stored.access, deps.key);
+  return waitForRefresh(deps, c.stored);
 }
 
-/** 스케줄용. 남은 시간과 상관없이 트랜잭션 안에서 갱신한다. */
+/** 스케줄용. 남은 시간과 상관없이 갱신한다. 다른 갱신이 진행 중이면 그냥 돌아온다. */
 export async function forceRefresh(deps: StreamerTokenDeps): Promise<void> {
-  await deps.runTransaction(async (tx) => {
-    const t = await tx.read();
-    if (!t) throw new StreamerNotLinkedError();
-    await refreshInTx(deps, tx, t);
-  });
+  const c = await claim(deps, null);
+  if (c.kind === "claimed") await refreshClaimed(deps, c);
 }
 
 /** Firestore `private/chzzkStreamer` 문서에 runTransaction을 묶는 어댑터. */
@@ -80,6 +153,7 @@ export function firestoreStreamerDeps(
     key,
     refresh,
     now: () => Date.now(),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     runTransaction: (fn) =>
       db.runTransaction((t) =>
         fn({

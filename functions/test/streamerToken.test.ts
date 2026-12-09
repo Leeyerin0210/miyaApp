@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { encryptToken, decryptToken } from "../src/tokenCrypto.js";
 import {
   getStreamerAccessToken, forceRefresh, StreamerNotLinkedError,
-  type StoredToken, type StreamerTokenDeps,
+  StreamerTokenBusyError, type StoredToken, type StreamerTokenDeps,
 } from "../src/streamerToken.js";
 import type { TokenPair } from "../src/chzzkOpen.js";
 
@@ -11,18 +11,21 @@ const KEY = randomBytes(32).toString("base64");
 const NOW = 1_000_000_000;
 const HOUR = 3_600_000;
 
-function setup(initial: StoredToken | null, refreshImpl?: (r: string) => Promise<TokenPair>) {
+function setup(initial: StoredToken | null, refreshImpl?: (r: string) => Promise<TokenPair>, opts: { retryTx?: boolean } = {}) {
   let doc = initial;
   let tail: Promise<unknown> = Promise.resolve();
   const refreshCalls: string[] = [];
   const deps: StreamerTokenDeps = {
     key: KEY,
     now: () => NOW,
+    sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 1))),
     // 직렬화된 가짜 트랜잭션: 앞선 트랜잭션이 커밋된 뒤에 다음 fn이 돈다.
     runTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
       const run = tail.then(async () => {
         let pending: StoredToken | undefined;
-        const result = await fn({ read: async () => doc, write: (t: StoredToken) => { pending = t; } });
+        const attempt = () => { pending = undefined; return fn({ read: async () => doc, write: (t: StoredToken) => { pending = t; } }); };
+        if (opts.retryTx) await attempt(); // 경합 재시도 모사: 첫 실행 결과는 버려진다
+        const result = await attempt();
         if (pending) doc = pending;
         return result;
       });
@@ -40,11 +43,12 @@ function setup(initial: StoredToken | null, refreshImpl?: (r: string) => Promise
   return { deps, refreshCalls, doc: () => doc };
 }
 
-const stored = (expiresAtMs: number): StoredToken => ({
+const stored = (expiresAtMs: number, extra: Partial<StoredToken> = {}): StoredToken => ({
   access: encryptToken("old-access", KEY),
   refresh: encryptToken("old-refresh", KEY),
   expiresAtMs,
   refreshedAtMs: NOW - HOUR,
+  ...extra,
 });
 
 describe("getStreamerAccessToken", () => {
@@ -71,19 +75,45 @@ describe("getStreamerAccessToken", () => {
     expect(await getStreamerAccessToken(s.deps, { minValidMs: 3 * HOUR })).toBe("new-access");
   });
 
-  it("동시에 두 번 불려도 refresh는 한 번만 부른다", async () => {
-    const s = setup(stored(NOW + 10 * 60_000));
+  it("동시에 두 번 불려도 refresh는 한 번만 부르고 둘 다 새 토큰을 받는다", async () => {
+    const s = setup(stored(NOW - 1000));
     const [a, b] = await Promise.all([getStreamerAccessToken(s.deps), getStreamerAccessToken(s.deps)]);
     expect(s.refreshCalls).toHaveLength(1);
     expect(a).toBe("new-access");
     expect(b).toBe("new-access");
+    expect(s.doc()!.leaseId).toBeUndefined();
   });
 
-  it("갱신이 실패하면 저장을 바꾸지 않고 던진다", async () => {
+  it("트랜잭션 콜백이 두 번 돌아도(재시도) refresh는 한 번이다", async () => {
+    const s = setup(stored(NOW + 10 * 60_000), undefined, { retryTx: true });
+    expect(await getStreamerAccessToken(s.deps)).toBe("new-access");
+    expect(s.refreshCalls).toEqual(["old-refresh"]);
+  });
+
+  it("다른 호출이 갱신 중이고 access가 아직 유효하면 기다리지 않고 현재 값을 돌려준다", async () => {
+    const s = setup(stored(NOW + 10 * 60_000, { leaseId: "x", leaseUntilMs: NOW + 30_000 }));
+    expect(await getStreamerAccessToken(s.deps)).toBe("old-access");
+    expect(s.refreshCalls).toEqual([]);
+  });
+
+  it("갱신 중인데 access도 만료됐고 끝내 안 바뀌면 StreamerTokenBusyError", async () => {
+    const s = setup(stored(NOW - 1000, { leaseId: "x", leaseUntilMs: NOW + 30_000 }));
+    await expect(getStreamerAccessToken(s.deps)).rejects.toBeInstanceOf(StreamerTokenBusyError);
+    expect(s.refreshCalls).toEqual([]);
+  });
+
+  it("죽은 실행이 남긴 만료된 lease는 넘겨받는다", async () => {
+    const s = setup(stored(NOW - 1000, { leaseId: "dead", leaseUntilMs: NOW - 1 }));
+    expect(await getStreamerAccessToken(s.deps)).toBe("new-access");
+    expect(s.refreshCalls).toHaveLength(1);
+    expect(s.doc()!.leaseId).toBeUndefined();
+  });
+
+  it("갱신이 실패하면 lease를 걷고 토큰은 그대로 둔 채 던진다", async () => {
     const initial = stored(NOW + 10 * 60_000);
     const s = setup(initial, async () => { throw new Error("boom"); });
     await expect(getStreamerAccessToken(s.deps)).rejects.toThrow("boom");
-    expect(s.doc()).toBe(initial);
+    expect(s.doc()).toEqual(initial);
   });
 
   it("연동 전이면 StreamerNotLinkedError", async () => {
@@ -99,5 +129,11 @@ describe("forceRefresh", () => {
     await forceRefresh(s.deps);
     expect(s.refreshCalls).toEqual(["old-refresh"]);
     expect(decryptToken(s.doc()!.access, KEY)).toBe("new-access");
+  });
+
+  it("다른 갱신이 진행 중이면 그냥 돌아온다", async () => {
+    const s = setup(stored(NOW + 20 * HOUR, { leaseId: "x", leaseUntilMs: NOW + 30_000 }));
+    await forceRefresh(s.deps);
+    expect(s.refreshCalls).toEqual([]);
   });
 });
