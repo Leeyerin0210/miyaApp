@@ -14,6 +14,9 @@ const NAV = [
   { to: '/notices', label: '공지', collection: 'notices' },
   // 문서가 하나뿐이라 셀 것이 없다.
   { to: '/releases', label: '앱 업데이트' },
+  // 연동 상태·회원 수는 문서 하나·집계 쿼리라 사이드바에서 세지 않는다.
+  { to: '/chzzk', label: '치지직 연동' },
+  { to: '/members', label: '회원 권한' },
 ] as const satisfies readonly { to: string; label: string; collection?: string }[]
 
 export function NavBar() {

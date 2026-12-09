@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
+import { getFunctions } from 'firebase/functions'
 import { getStorage } from 'firebase/storage'
 
 const firebaseConfig = {
@@ -17,6 +18,8 @@ const app = initializeApp(firebaseConfig)
 export const auth = getAuth(app)
 export const db = getFirestore(app)
 export const storage = getStorage(app)
+// 서버 콜러블(치지직 연동, 권한 부여)이 배포된 리전.
+export const functions = getFunctions(app, 'asia-northeast3')
 
 /**
  * Storage에 올리는 모든 파일에 붙이는 캐시 정책.

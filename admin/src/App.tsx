@@ -13,6 +13,8 @@ import { ScheduleImagePage } from './schedule-image/ScheduleImagePage'
 import { DDaysPage } from './ddays/DDaysPage'
 import { NoticesPage } from './notices/NoticesPage'
 import { ReleasesPage } from './releases/ReleasesPage'
+import { ChzzkPage } from './chzzk/ChzzkPage'
+import { MembersPage } from './chzzk/MembersPage'
 import './App.css'
 
 export default function App() {
@@ -47,6 +49,8 @@ export default function App() {
             <Route path="/ddays" element={<DDaysPage />} />
             <Route path="/notices" element={<NoticesPage />} />
             <Route path="/releases" element={<ReleasesPage />} />
+            <Route path="/chzzk" element={<ChzzkPage />} />
+            <Route path="/members" element={<MembersPage />} />
           </Routes>
         </main>
       </div>
