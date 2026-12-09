@@ -98,7 +98,7 @@ fun PrivacyInfoScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(TopBarGap))
 
         Text(
-            text = "이 앱은 개인정보를 저희 서버에 저장하지 않습니다.",
+            text = "이 앱은 이름·연락처 같은 개인정보를 저희 서버에 저장하지 않습니다.",
             style = MaterialTheme.typography.titleMedium,
             color = colors.ink,
             modifier = Modifier.padding(horizontal = 20.dp),
@@ -133,7 +133,8 @@ private const val PRIVACY_BODY =
         "· 익명 세션 id는 Firebase 인증에 기한 없이 남습니다. 다른 어떤 기록과도 " +
         "연결되지 않고, 앱을 지우면 다시 쓰이지 않습니다.\n" +
         "· 푸시 토큰은 저희에게 오지 않고 저희 서버에도 저장하지 않습니다. Google이 " +
-        "알림 전송을 위해 보관하며, 방송 알림을 끄면 토큰을 삭제합니다.\n" +
+        "알림 전송을 위해 보관합니다. 방송 알림을 끄면 앱이 토큰을 무효로 만들어 " +
+        "더는 알림이 오지 않습니다(오프라인이면 다음에 앱을 켤 때).\n" +
         "· 이름·연락처 같은 개인정보는 처음부터 받지 않으므로 저장하는 곳도 " +
         "없습니다.\n\n" +
         "처리 위탁과 국외 이전\n" +
