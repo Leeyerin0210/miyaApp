@@ -52,11 +52,17 @@ class MiyaMessagingService : FirebaseMessagingService() {
                         this, LIVE_ALARM_ID, "미야 방송 시작: ${msg.title}", settings.voiceId, null, 0,
                     )
                 },
-                fallback = { LiveNotifier.show(this, msg.title) },
+                fallback = { showNotification(msg.title) },
             )
-            LiveAlarmAction.NOTIFICATION -> LiveNotifier.show(this, msg.title)
+            LiveAlarmAction.NOTIFICATION -> showNotification(msg.title)
             LiveAlarmAction.IGNORE -> return
         }
         liveKeyStore.save(msg.liveKey)
+    }
+
+    // 알림 표시가 실패해도(채널·권한 문제 등) FCM 처리기가 죽지 않게 한다. 예외는 종류만 남긴다.
+    private fun showNotification(title: String) {
+        runCatching { LiveNotifier.show(this, title) }
+            .onFailure { Log.w("MiyaLive", "방송 시작 알림 표시 실패: ${it.javaClass.simpleName}") }
     }
 }
