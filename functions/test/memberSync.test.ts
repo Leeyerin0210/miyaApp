@@ -13,6 +13,9 @@ const member = (uid: string, over: Partial<MemberSnapshot> = {}): MemberSnapshot
   grantedSubMonth: null, grantedUntilMs: null, followDate: null, claim: 0, ...over,
 });
 
+/** 회원이 아닌 구독자. 목록이 비지 않게 해 빈 목록 방어에 걸리지 않게 한다. */
+const outsider = { channelId: "outsider", month: 1, tierNo: 1 };
+
 const log = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
 
 function syncDeps(members: MemberSnapshot[], over: Partial<SubscriberSyncDeps> = {}, status: SyncStatus = { lastSubscriberSyncAt: null, lastFollowerSyncAt: null }) {
@@ -53,10 +56,28 @@ describe("runSubscriberSync", () => {
     expect(t.claims).toEqual([]);
   });
 
-  it("구독이 끝난 회원은 클레임이 0으로 내려간다", async () => {
-    const t = syncDeps([member("chzzk_a", { subscribed: true, subMonth: 3, tier: 1, claim: 3 })]);
+  it("구독자 목록이 비었는데 구독 중인 회원이 있으면 아무것도 쓰지 않고 던진다", async () => {
+    const t = syncDeps([member("chzzk_a", { subscribed: true, subMonth: 3, tier: 1, claim: 3 }), member("chzzk_b")]);
+    await expect(runSubscriberSync(t.deps)).rejects.toThrow();
+    expect(t.writes).toEqual([]);
+    expect(t.claims).toEqual([]);
+    expect(t.statusWrites).toEqual([]);
+    expect(t.log.error).toHaveBeenCalledWith("subscriber list empty but members subscribed; skipping", expect.anything());
+  });
+
+  it("구독 중인 회원이 없으면 빈 목록도 정상으로 처리한다(공개 전)", async () => {
+    const t = syncDeps([member("chzzk_a", { claim: null })]);
     const r = await runSubscriberSync(t.deps);
     expect(r).toEqual({ members: 1, subscribers: 0 });
+    expect(t.claims).toEqual([["chzzk_a", 0]]);
+    expect(t.statusWrites).toEqual([{ lastSubscriberSyncAt: NOW }]);
+    expect(t.log.error).not.toHaveBeenCalled();
+  });
+
+  it("구독이 끝난 회원은 클레임이 0으로 내려간다", async () => {
+    const t = syncDeps([member("chzzk_a", { subscribed: true, subMonth: 3, tier: 1, claim: 3 })], { listSubscribers: async () => [outsider] });
+    const r = await runSubscriberSync(t.deps);
+    expect(r).toEqual({ members: 1, subscribers: 1 });
     expect(t.claims).toEqual([["chzzk_a", 0]]);
     expect(t.writes).toEqual([{ uid: "chzzk_a", fields: { subscribed: false, subMonth: 0, tier: null, claim: 0, syncedAtMs: NOW } }]);
     expect(t.statusWrites).toEqual([{ lastSubscriberSyncAt: NOW }]);
@@ -78,7 +99,7 @@ describe("runSubscriberSync", () => {
 
   it("운영자 부여가 살아 있으면 구독이 끝나도 클레임은 그대로(부여 값)다", async () => {
     const m = member("chzzk_a", { subscribed: true, subMonth: 3, grantedSubMonth: 6, grantedUntilMs: NOW + HOUR, claim: 6 });
-    const t = syncDeps([m]);
+    const t = syncDeps([m], { listSubscribers: async () => [outsider] });
     await runSubscriberSync(t.deps);
     expect(t.claims).toEqual([]);
     expect(t.writes).toHaveLength(1);
@@ -104,6 +125,7 @@ describe("runSubscriberSync", () => {
     const a = member("chzzk_a", { subscribed: true, subMonth: 3, claim: 3 });
     const b = member("chzzk_b", { subscribed: true, subMonth: 3, claim: 3 });
     const t = syncDeps([a, b], {
+      listSubscribers: async () => [outsider],
       setClaims: async (uid) => {
         if (uid === "chzzk_a") throw Object.assign(new Error("x"), { code: "auth/user-not-found" });
       },
@@ -115,6 +137,7 @@ describe("runSubscriberSync", () => {
 
   it("다른 클레임 오류는 던지고 실행 시각을 남기지 않는다", async () => {
     const t = syncDeps([member("chzzk_a", { subscribed: true, subMonth: 3, claim: 3 })], {
+      listSubscribers: async () => [outsider],
       setClaims: async () => { throw new Error("auth down"); },
     });
     await expect(runSubscriberSync(t.deps)).rejects.toThrow("auth down");

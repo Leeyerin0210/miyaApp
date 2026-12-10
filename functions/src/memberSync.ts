@@ -83,6 +83,15 @@ export async function runSubscriberSync(deps: SubscriberSyncDeps): Promise<{ mem
   }
 
   const members = await deps.readMembers();
+  // 구독 중인 회원이 있는데 목록이 비었으면 치지직 쪽 이상으로 본다. 모두를 잠그느니 건너뛰고
+  // 실행 시각도 남기지 않아 stale 경보가 울리게 한다. 공개 전(구독 회원 0명)은 그대로 진행한다.
+  if (subs.length === 0) {
+    const subscribedMembers = members.filter((m) => m.subscribed).length;
+    if (subscribedMembers > 0) {
+      deps.log.error("subscriber list empty but members subscribed; skipping", { step: "subscribers", subscribedMembers });
+      throw new Error("subscriber list empty but members subscribed");
+    }
+  }
   const nowMs = deps.now();
   const byUid = new Map(members.map((m) => [m.uid, m]));
   const toWrite: Array<{ uid: string; fields: SubscriberFields }> = [];
