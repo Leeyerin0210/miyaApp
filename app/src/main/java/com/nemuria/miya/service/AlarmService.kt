@@ -165,6 +165,9 @@ class AlarmService : Service() {
         // 서비스 인스턴스는 재사용된다. 앞선 알람을 끄고 남은 값을 물려받지 않게 한다.
         stopped = false
         val startGeneration = ++generation
+        // 앞 알람의 영상 감시자가 남아 있으면 이 알람 위에 옛 대체음을 틀 수 있다. 새 알람이 자기 것을 켠다.
+        videoWatchdog?.cancel()
+        videoWatchdog = null
         // 알람 화면이 이 신호를 보고 떠 있을지 닫을지 정한다. 화면을 띄우기 전에 켠다.
         alarmSession.start()
 
