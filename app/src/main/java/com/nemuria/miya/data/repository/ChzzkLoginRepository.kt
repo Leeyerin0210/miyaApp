@@ -35,9 +35,21 @@ import javax.inject.Singleton
 data class MemberUi(
     val subscribed: Boolean,
     val subMonth: Int,
-    val tier: String?,
+    /** 구독 티어. 서버는 숫자로 쓴다. */
+    val tier: Int?,
     /** 치지직 팔로우 날짜. 서버가 받은 문자열 그대로다. */
     val followDate: String?,
+)
+
+/**
+ * `members/{uid}` 문서 값을 [MemberUi]로 옮긴다. 스냅샷 리스너 안에서 불리므로 타입이
+ * 어긋나도 던지지 않고 기본값을 쓴다 — 여기서 던지면 앱이 죽는다.
+ */
+internal fun memberUiOf(data: Map<String, Any?>): MemberUi = MemberUi(
+    subscribed = data["subscribed"] as? Boolean ?: false,
+    subMonth = (data["subMonth"] as? Number)?.toInt() ?: 0,
+    tier = (data["tier"] as? Number)?.toInt(),
+    followDate = data["followDate"] as? String,
 )
 
 /** "지금 확인"의 결과. [syncedAtMs]는 서버가 구독 정보를 마지막으로 받아 온 시각이다. */
@@ -227,14 +239,7 @@ class ChzzkLoginRepository @Inject constructor(
                 trySend(null)
                 return@addSnapshotListener
             }
-            trySend(
-                MemberUi(
-                    subscribed = snap.getBoolean("subscribed") ?: false,
-                    subMonth = snap.getLong("subMonth")?.toInt() ?: 0,
-                    tier = snap.getString("tier"),
-                    followDate = snap.getString("followDate"),
-                ),
-            )
+            trySend(memberUiOf(snap.data.orEmpty()))
         }
         awaitClose { registration.remove() }
     }

@@ -229,7 +229,7 @@ private fun AccountSignedInPreview() {
         AccountContent(
             PreviewSignedOut.copy(
                 entitlement = Entitlement(true, 5, "abc"),
-                member = MemberUi(subscribed = true, subMonth = 5, tier = "TIER_1", followDate = null),
+                member = MemberUi(subscribed = true, subMonth = 5, tier = 1, followDate = null),
                 loginStatus = LoginStatus.Idle,
                 lastCheckedAt = 1_765_000_000_000,
             ),
