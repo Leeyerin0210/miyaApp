@@ -203,24 +203,38 @@ export function previewSize(w: number, h: number): { w: number; h: number } {
 }
 
 /**
+ * 이 컨텍스트가 캔버스 블러(`filter`)를 실제로 지원하는가.
+ *
+ * 전역 CanvasRenderingContext2D가 아니라 실제로 그릴 컨텍스트의 프로토타입을 본다.
+ * 옛 Safari는 일반 캔버스에는 filter가 있어도 OffscreenCanvas 컨텍스트에는 없다. 없는
+ * 속성에 값을 넣으면 인스턴스에 그냥 붙어 읽어도 같은 값이 나오므로, 인스턴스는 보지 않는다.
+ */
+export function supportsCanvasBlur(ctx: object): boolean {
+  return 'filter' in Object.getPrototypeOf(ctx)
+}
+
+/**
  * 잠긴 스킨용 공개 미리보기를 만든다. 긴 변 480px, 블러 12px, WebP.
  *
  * 원본을 알아볼 수 없을 만큼 흐리고 작게 만들어 잠금 파일 없이도 갤러리에 보여 줄 수 있다.
- * 캔버스가 필요해 브라우저에서만 돈다(단위 테스트 대상은 previewSize).
+ * 캔버스가 필요해 브라우저에서만 돈다(단위 테스트 대상은 previewSize·supportsCanvasBlur).
  */
 export async function makePreviewCover(file: Blob): Promise<Blob> {
-  // 블러를 지원하지 않는 브라우저(Safari 등)는 filter를 무시한다. 흐리지 않은 표지가
-  // 공개되면 잠금이 무의미하므로, 그리기 전에 막는다.
-  if (!('filter' in CanvasRenderingContext2D.prototype)) {
-    throw new Error('이 브라우저는 캔버스 블러를 지원하지 않습니다 (Chrome에서 시도하세요)')
-  }
   const bitmap = await createImageBitmap(file)
-  const { w, h } = previewSize(bitmap.width, bitmap.height)
-  const canvas = new OffscreenCanvas(w, h)
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('2d 컨텍스트를 만들 수 없습니다')
-  ctx.filter = `blur(${PREVIEW_BLUR_PX}px)`
-  ctx.drawImage(bitmap, 0, 0, w, h)
-  bitmap.close()
-  return canvas.convertToBlob({ type: 'image/webp', quality: STILL_QUALITY })
+  try {
+    const { w, h } = previewSize(bitmap.width, bitmap.height)
+    const canvas = new OffscreenCanvas(w, h)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('2d 컨텍스트를 만들 수 없습니다')
+    // 블러를 지원하지 않는 브라우저는 filter를 무시한다. 흐리지 않은 표지가 공개되면
+    // 잠금이 무의미하므로, 그리기 전에 막는다.
+    if (!supportsCanvasBlur(ctx)) {
+      throw new Error('이 브라우저는 캔버스 블러를 지원하지 않습니다 (Chrome에서 시도하세요)')
+    }
+    ctx.filter = `blur(${PREVIEW_BLUR_PX}px)`
+    ctx.drawImage(bitmap, 0, 0, w, h)
+    return await canvas.convertToBlob({ type: 'image/webp', quality: STILL_QUALITY })
+  } finally {
+    bitmap.close()
+  }
 }

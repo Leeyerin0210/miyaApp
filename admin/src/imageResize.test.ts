@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   describeResize,
+  supportsCanvasBlur,
   formatBytes,
   hasAnimationChunk,
   resizeForUpload,
@@ -141,5 +142,32 @@ describe('resizeForUpload', () => {
     const result = await resizeForUpload(file)
     expect(result.file).toBe(file)
     expect(result.changed).toBe(false)
+  })
+})
+
+describe('supportsCanvasBlur', () => {
+  // 컨텍스트 클래스를 흉내 낸다. filter는 프로토타입의 접근자로 있어야 지원하는 것이다.
+  class WithFilter {
+    private f = 'none'
+    get filter() {
+      return this.f
+    }
+    set filter(v: string) {
+      this.f = v
+    }
+  }
+  class WithoutFilter {}
+
+  test('컨텍스트 프로토타입에 filter가 있으면 지원한다', () => {
+    expect(supportsCanvasBlur(new WithFilter())).toBe(true)
+  })
+
+  test('프로토타입에 filter가 없으면(옛 Safari의 OffscreenCanvas) 지원하지 않는다', () => {
+    expect(supportsCanvasBlur(new WithoutFilter())).toBe(false)
+  })
+
+  test('인스턴스에 덧붙인 filter는 지원으로 보지 않는다', () => {
+    const ctx = Object.assign(new WithoutFilter(), { filter: 'blur(12px)' })
+    expect(supportsCanvasBlur(ctx)).toBe(false)
   })
 })
