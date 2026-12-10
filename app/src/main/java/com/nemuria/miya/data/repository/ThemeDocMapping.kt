@@ -53,6 +53,11 @@ internal fun packIdOf(doc: DocumentSnapshot): String =
  * 그래서 **넘겨주는 목록의 순서가 결과를 정한다** — 호출부는 갤러리와 같은
  * order 순으로 정렬해 넘겨야 한다. 정렬 없이 넘기면 표시가 없을 때 Firestore가
  * 돌려준 임의 순서의 첫 테마가 기본이 된다.
+ *
+ * 구독자 잠금(minSubMonth > 0)이 걸린 테마는 기본에서 뺀다. 기본 테마는 비구독자도
+ * 열 수 있어야 한다. 모두 잠겼으면 null이다.
  */
-internal fun defaultThemeIdFrom(themes: List<Theme>): String? =
-    themes.firstOrNull { it.isDefault }?.id ?: themes.firstOrNull()?.id
+internal fun defaultThemeIdFrom(themes: List<Theme>): String? {
+    val unlocked = themes.filter { it.minSubMonth <= 0 }
+    return unlocked.firstOrNull { it.isDefault }?.id ?: unlocked.firstOrNull()?.id
+}

@@ -8,7 +8,8 @@ import org.junit.Test
 
 class ThemeDocMappingTest {
 
-    private fun theme(id: String, isDefault: Boolean = false) = Theme(id = id, name = id, isDefault = isDefault)
+    private fun theme(id: String, isDefault: Boolean = false, minSubMonth: Int = 0) =
+        Theme(id = id, name = id, isDefault = isDefault, minSubMonth = minSubMonth)
 
     @Test
     fun `font 필드가 없으면 기본 글꼴이다`() {
@@ -68,5 +69,29 @@ class ThemeDocMappingTest {
     @Test
     fun `테마가 하나도 없으면 고를 수 없다`() {
         assertEquals(null, defaultThemeIdFrom(emptyList()))
+    }
+
+    /** 기본 테마가 잠겨 있으면 비구독자의 홈이 열리지 않는다. 잠긴 테마는 기본이 될 수 없다. */
+    @Test
+    fun `잠긴 테마는 isDefault여도 기본으로 고르지 않는다`() {
+        val themes = listOf(theme("locked", isDefault = true, minSubMonth = 3), theme("open"))
+        assertEquals("open", defaultThemeIdFrom(themes))
+    }
+
+    @Test
+    fun `잠기지 않은 테마 중 isDefault를 먼저 고른다`() {
+        val themes = listOf(theme("lockedFirst", minSubMonth = 1), theme("open"), theme("openDefault", isDefault = true))
+        assertEquals("openDefault", defaultThemeIdFrom(themes))
+    }
+
+    @Test
+    fun `표시가 없으면 잠기지 않은 첫 테마를 쓴다`() {
+        val themes = listOf(theme("lockedFirst", minSubMonth = 1), theme("open"))
+        assertEquals("open", defaultThemeIdFrom(themes))
+    }
+
+    @Test
+    fun `모든 테마가 잠겼으면 고를 수 없다`() {
+        assertEquals(null, defaultThemeIdFrom(listOf(theme("a", isDefault = true, minSubMonth = 1))))
     }
 }
