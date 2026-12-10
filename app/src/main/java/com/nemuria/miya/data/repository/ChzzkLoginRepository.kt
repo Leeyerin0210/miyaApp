@@ -143,7 +143,10 @@ class ChzzkLoginRepository @Inject constructor(
         _loginStatus.value = LoginStatus.InProgress
         appScope.launch {
             // 화면이 사라져도 끝까지 간다.
-            _loginStatus.value = if (redeem(decision.ticket, verifier).isSuccess) LoginStatus.Idle else LoginStatus.Failed
+            val ok = redeem(decision.ticket, verifier).isSuccess
+            _loginStatus.value = if (ok) LoginStatus.Idle else LoginStatus.Failed
+            // 정기 동기화(30분)를 기다리지 않게 구독 정보를 한 번 받아 온다. 실패해도 로그인은 성공이다.
+            if (ok) refreshNow()
         }
         return true
     }
