@@ -4,7 +4,7 @@ package com.nemuria.miya.domain.model
  * 구독이 끝나 잠긴 목소리·영상을 쓰는 알람이 있다고 한 번 알리는 판정.
  *
  * 이전 구독 개월수와 비교하지 않고, **지금 잠긴 대상(목소리·영상 id)의 집합**으로 정한다.
- * 안내한 집합을 기억해 두고 새로 잠긴 것이 생길 때만 다시 알린다. 잠긴 것이
+ * 안내한 것을 쌓아 기억해 두고 새로 잠긴 것이 생길 때만 다시 알린다. 잠긴 것이
  * 하나도 없어지면(다시 구독했거나 알람을 바꿨으면) 기억을 지워 다음에 또 알린다.
  */
 object LockedAlarmNotice {
@@ -46,11 +46,11 @@ object LockedAlarmNotice {
     fun decide(affected: Set<String>, shown: Set<String>): Decision = when {
         affected.isEmpty() -> if (shown.isEmpty()) Decision.Keep else Decision.Clear
         shown.containsAll(affected) -> Decision.Keep
-        else -> Decision.Show(affected)
+        else -> Decision.Show(shown + affected)
     }
 
     sealed interface Decision {
-        /** 안내한다. 안내한 뒤 [record]를 기억해 둔다. */
+        /** 안내한다. 안내한 뒤 [record](이미 안내한 것 + 지금 잠긴 것)를 기억해 둔다. */
         data class Show(val record: Set<String>) : Decision
 
         /** 잠긴 것이 없어졌다. 기억을 지운다. */

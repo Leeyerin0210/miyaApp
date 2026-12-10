@@ -23,6 +23,9 @@ import javax.inject.Singleton
  *
  * 구독 상태는 [EntitlementRepository.entitlement]의 지금 값을 쓴다. 처음 값이 기기에
  * 저장된 uid별 캐시에서 바로 나오므로, 알람으로 막 깨어난 프로세스에서도 쓸 수 있다.
+ * 그래서 울릴 때의 판정은 **캐시된 구독 상태**를 따른다. 앱이 낮아진 클레임을 받기 전까지는
+ * 옛 `subMonth`로 잠긴 목소리가 그대로 울릴 수 있다. 일부러 그렇게 둔다 — 알람은 네트워크를
+ * 기다리지 않는다. 새로 받는 파일은 Storage 규칙이 진짜로 막는다.
  */
 @Singleton
 class LockedVoiceGuard @Inject constructor(

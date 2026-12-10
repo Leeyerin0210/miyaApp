@@ -75,6 +75,17 @@ class LockedAlarmNoticeTest {
         LockedAlarmNotice.decide(affected = setOf("voice:a", "video:b"), shown = setOf("voice:a")),
     )
 
+    @Test fun `다시 안내할 때 이미 안내한 것도 계속 기억한다`() {
+        val decision = LockedAlarmNotice.decide(affected = setOf("video:b"), shown = setOf("voice:a"))
+        assertEquals(LockedAlarmNotice.Decision.Show(setOf("voice:a", "video:b")), decision)
+        // 안내했던 voice:a가 다시 잠겨도 또 알리지 않는다.
+        val record = (decision as LockedAlarmNotice.Decision.Show).record
+        assertEquals(
+            LockedAlarmNotice.Decision.Keep,
+            LockedAlarmNotice.decide(affected = setOf("voice:a", "video:b"), shown = record),
+        )
+    }
+
     @Test fun `잠긴 것이 없어지면 기록을 지운다`() {
         assertEquals(
             LockedAlarmNotice.Decision.Clear,

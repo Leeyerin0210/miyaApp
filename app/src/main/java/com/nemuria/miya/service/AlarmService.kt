@@ -76,6 +76,14 @@ class AlarmService : Service() {
     @Volatile
     private var stopped = false
 
+    /**
+     * 몇 번째로 시작한 알람인지. 서비스 인스턴스는 재사용되는데, 팩 확인과 복호화는
+     * 1초 가까이 걸릴 수 있다. 그사이 다음 알람이 시작되면 [stopped]가 다시 false가 되어
+     * 앞 알람의 코루틴이 옛 목소리를 틀 수 있다. 기다림이 끝날 때마다 이 값이 그대로인지 본다.
+     */
+    @Volatile
+    private var generation = 0
+
     companion object {
         const val CHANNEL_ID = "alarm_channel"
 
@@ -156,6 +164,7 @@ class AlarmService : Service() {
         currentSnoozeUsed = snoozeUsed
         // 서비스 인스턴스는 재사용된다. 앞선 알람을 끄고 남은 값을 물려받지 않게 한다.
         stopped = false
+        val startGeneration = ++generation
         // 알람 화면이 이 신호를 보고 떠 있을지 닫을지 정한다. 화면을 띄우기 전에 켠다.
         alarmSession.start()
 
@@ -209,12 +218,14 @@ class AlarmService : Service() {
                 // 울린다. 알람 화면도 같은 판정으로 영상을 건너뛴다(AlarmActivity).
                 // 판정은 기기 캐시만 보고 오래 기다리지 않는다. 그사이 화면의 신호를
                 // 놓치지 않게 감시자를 먼저 켜 둔다.
-                if (!lockedVoiceGuard.isVideoPlayable(videoId)) {
+                val videoPlayable = lockedVoiceGuard.isVideoPlayable(videoId)
+                if (startGeneration != generation) return@launch // 그사이 다음 알람이 시작됐다
+                if (!videoPlayable) {
                     watchdog.cancel()
-                    playVoice(voiceId) // 포커스는 위에서 이미 받았다
+                    playVoice(voiceId, startGeneration) // 포커스는 위에서 이미 받았다
                 }
             } else {
-                requestAudioFocusAndPlay(voiceId)
+                requestAudioFocusAndPlay(voiceId, startGeneration)
             }
         }
 
@@ -280,9 +291,9 @@ class AlarmService : Service() {
     }
 
     /** 오디오 포커스를 요청한 후 보이스를 재생합니다. */
-    private fun requestAudioFocusAndPlay(voiceId: String) {
+    private fun requestAudioFocusAndPlay(voiceId: String, startGeneration: Int) {
         requestAudioFocus()
-        playVoice(voiceId)
+        playVoice(voiceId, startGeneration)
     }
 
     /**
@@ -290,16 +301,24 @@ class AlarmService : Service() {
      * 루팅된 기기, 구독이 끝나 잠긴 목소리, 받아 둔 목소리가 없을 때는 대체 알람음으로 울립니다.
      *
      * 잠긴 목소리는 복호화도 하지 않는다. 파일은 지우지 않으므로 다시 구독하면 원래 목소리로 돌아온다.
+     *
+     * @param startGeneration 이 소리를 낼 알람의 [generation]. 기다리는 사이 다음 알람이
+     *   시작됐으면 아무것도 틀지 않는다.
      */
-    private fun playVoice(voiceId: String) {
+    private fun playVoice(voiceId: String, startGeneration: Int) {
         serviceScope.launch(Dispatchers.IO) {
             if (rootCheckUtil.isDeviceRooted()) {
                 playFallbackSound()
-            } else if (!lockedVoiceGuard.isPlayable(voiceId)) {
+                return@launch
+            }
+            val playable = lockedVoiceGuard.isPlayable(voiceId)
+            if (startGeneration != generation) return@launch
+            if (!playable) {
                 android.util.Log.i("MiyaAlarm", "구독이 끝난 목소리 — 대체 알람음으로 울린다")
                 playFallbackSound()
             } else {
                 val voiceBytes = voiceRepository.getVoiceBytes(voiceId)
+                if (startGeneration != generation) return@launch
                 if (voiceBytes != null) {
                     playVoiceBytes(voiceBytes)
                 } else {
