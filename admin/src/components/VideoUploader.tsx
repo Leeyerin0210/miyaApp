@@ -28,6 +28,8 @@ interface VideoUploaderProps {
   customMetadata?: Record<string, string>
   /** 업로드 중인지 알린다. 부모가 저장 버튼을 막는 데 쓴다. */
   onBusyChange?: (busy: boolean) => void
+  /** 부모가 저장 중일 때 새 업로드를 막는다. */
+  disabled?: boolean
 }
 
 interface VideoMeta {
@@ -70,7 +72,7 @@ function readMeta(file: File): Promise<VideoMeta> {
  * 잘라 올린다. 그래서 올라간 파일은 항상 30초 이하이고, 앱의 길이 검사는
  * 그대로 유효하다.
  */
-export function VideoUploader({ storagePath, currentUrl, onUploaded, customMetadata, onBusyChange }: VideoUploaderProps) {
+export function VideoUploader({ storagePath, currentUrl, onUploaded, customMetadata, onBusyChange, disabled = false }: VideoUploaderProps) {
   const [uploading, setUploading] = useState(false)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -195,7 +197,7 @@ export function VideoUploader({ storagePath, currentUrl, onUploaded, customMetad
     <div className="uploader">
       <span className={`btn btn--sm uploader-btn${uploading ? ' is-busy' : ''}`}>
         {uploading ? (busyLabel ?? '올리는 중') : currentUrl ? '교체' : '영상 올리기'}
-        <input type="file" accept="video/*" onChange={handleChange} disabled={uploading} />
+        <input type="file" accept="video/*" onChange={handleChange} disabled={uploading || disabled} />
       </span>
       {error && <span className="error-text">{error}</span>}
       {pending && (

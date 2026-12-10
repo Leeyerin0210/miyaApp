@@ -15,6 +15,8 @@ interface ImageUploaderProps {
   customMetadata?: Record<string, string>
   /** 업로드 중인지 알린다. 부모가 저장 버튼을 막는 데 쓴다. */
   onBusyChange?: (busy: boolean) => void
+  /** 부모가 저장 중일 때 새 업로드를 막는다. */
+  disabled?: boolean
 }
 
 export function ImageUploader({
@@ -25,6 +27,7 @@ export function ImageUploader({
   label = '파일 선택',
   customMetadata,
   onBusyChange,
+  disabled = false,
 }: ImageUploaderProps) {
   const [uploading, setUploading] = useState(false)
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -83,7 +86,7 @@ export function ImageUploader({
       )}
       <span className={`btn btn--sm uploader-btn${uploading ? ' is-busy' : ''}`}>
         {uploading ? '올리는 중' : currentUrl ? '교체' : label}
-        <input type="file" accept={accept} onChange={handleChange} disabled={uploading} />
+        <input type="file" accept={accept} onChange={handleChange} disabled={uploading || disabled} />
       </span>
       {resizeNote && <span className="hint-text">{resizeNote}</span>}
       {error && <span className="error-text">{error}</span>}

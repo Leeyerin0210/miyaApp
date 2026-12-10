@@ -45,3 +45,11 @@ export function shouldRegenerateCover(s: {
 export function uploadLockMetadata(min: number | null | undefined): Record<string, string> | undefined {
   return min ? { minSubMonth: String(min) } : undefined
 }
+
+/**
+ * 기본 테마에 잠금을 걸 수 없다. 기본 테마는 비구독자의 첫 화면이라 누구나 열 수 있어야 한다.
+ * 충돌이면 보여 줄 문구, 아니면 null.
+ */
+export function defaultLockConflict(isDefault: boolean, min: number | null): string | null {
+  return isDefault && min ? '기본 테마에는 잠금을 걸 수 없어요' : null
+}

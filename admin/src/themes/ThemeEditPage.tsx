@@ -4,7 +4,7 @@ import { collection, deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore'
 import { getBlob, ref, uploadBytes } from 'firebase/storage'
 import { db, storage, STORAGE_CACHE_CONTROL } from '../firebase'
 import { makePreviewCover } from '../imageResize'
-import { normalizeMinSubMonth, shouldRegenerateCover, uploadLockMetadata } from '../subscriberLock'
+import { defaultLockConflict, normalizeMinSubMonth, shouldRegenerateCover, uploadLockMetadata } from '../subscriberLock'
 import { applyLockToUrls } from '../subscriberLockApply'
 import { buildStorageUrl } from '../storageUrl'
 import { deleteStorageFileIfUnused } from '../storageCleanup'
@@ -133,6 +133,9 @@ export function ThemeEditPage() {
     }
   }
 
+  /** 기본 테마인데 잠금을 걸려는 중이면 그 안내. 저장을 막는다. */
+  const lockConflict = defaultLockConflict(theme.isDefault, formMin())
+
   async function handleRestamp() {
     const failed = await applyLockToUrls([theme.mainImage], savedMinRef.current)
     setStampFailed(failed)
@@ -149,6 +152,11 @@ export function ThemeEditPage() {
       min = normalizeMinSubMonth(minText)
     } catch (e) {
       showToast(e instanceof Error ? e.message : '구독 개월수를 확인해 주세요')
+      return
+    }
+    const conflict = defaultLockConflict(theme.isDefault, min)
+    if (conflict) {
+      showToast(conflict)
       return
     }
     setSaving(true)
@@ -226,7 +234,7 @@ export function ThemeEditPage() {
               삭제
             </button>
           )}
-          <button className="btn btn--primary" onClick={handleSave} disabled={saving || busy}>
+          <button className="btn btn--primary" onClick={handleSave} disabled={saving || busy || !!lockConflict}>
             {saving ? '저장 중' : isNew ? '만들기' : '저장'}
           </button>
         </div>
@@ -270,6 +278,7 @@ export function ThemeEditPage() {
                   currentUrl={theme.mainImage}
                   onUploaded={handleMainUploaded}
                   onBusyChange={trackBusy('main')}
+                  disabled={saving}
                   customMetadata={uploadLockMetadata(savedMin)}
                 />
               </label>
@@ -292,6 +301,7 @@ export function ThemeEditPage() {
                     currentUrl={theme.coverImage}
                     onUploaded={(url) => applyCover(url, false)}
                     onBusyChange={trackBusy('cover')}
+                    disabled={saving}
                     label="표지 직접 올리기"
                   />
                   {working > 0 && <span className="hint-text">처리 중</span>}
@@ -318,6 +328,7 @@ export function ThemeEditPage() {
                 />
                 기본 테마로 설정
               </label>
+              {lockConflict && <span className="error-text span-2">{lockConflict}</span>}
             </div>
           </div>
 
@@ -347,6 +358,7 @@ export function ThemeEditPage() {
                       onUploaded={(url) => setTheme({ ...theme, fontUrl: url })}
                       accept={FONT_ACCEPT}
                       label="글꼴 올리기"
+                      disabled={saving}
                     />
                   </label>
                   <label className="field">
@@ -357,6 +369,7 @@ export function ThemeEditPage() {
                       onUploaded={(url) => setTheme({ ...theme, fontBoldUrl: url })}
                       accept={FONT_ACCEPT}
                       label="글꼴 올리기"
+                      disabled={saving}
                     />
                   </label>
                 </>

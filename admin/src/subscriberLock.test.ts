@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { lockMetadata, shouldRegenerateCover, normalizeMinSubMonth, uploadLockMetadata } from './subscriberLock'
+import { defaultLockConflict, lockMetadata, shouldRegenerateCover, normalizeMinSubMonth, uploadLockMetadata } from './subscriberLock'
 import { previewSize } from './imageResize'
 
 describe('normalizeMinSubMonth', () => {
@@ -62,5 +62,17 @@ describe('previewSize', () => {
 
   test('작은 이미지는 키우지 않는다', () => {
     expect(previewSize(300, 200)).toEqual({ w: 300, h: 200 })
+  })
+})
+
+describe('defaultLockConflict', () => {
+  test('기본 테마에 잠금을 걸면 막는다', () => {
+    expect(defaultLockConflict(true, 3)).toBe('기본 테마에는 잠금을 걸 수 없어요')
+  })
+
+  test('기본이 아니거나 공개면 괜찮다', () => {
+    expect(defaultLockConflict(false, 3)).toBeNull()
+    expect(defaultLockConflict(true, null)).toBeNull()
+    expect(defaultLockConflict(false, null)).toBeNull()
   })
 })

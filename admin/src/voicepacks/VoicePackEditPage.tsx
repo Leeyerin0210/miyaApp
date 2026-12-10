@@ -360,6 +360,7 @@ export function VoicePackEditPage() {
                       label="오디오 올리기"
                       customMetadata={uploadLockMetadata(savedMin)}
                       onBusyChange={trackBusy(`voice:${voice.id}`)}
+                      disabled={saving}
                     />
                     <button className="btn btn--danger btn--sm" onClick={() => handleDeleteVoice(voice.id)}>
                       삭제
@@ -415,6 +416,7 @@ export function VoicePackEditPage() {
                       onUploaded={(url, dur) => handleVideoUploaded(video.id, url, dur)}
                       customMetadata={uploadLockMetadata(savedMin)}
                       onBusyChange={trackBusy(`video:${video.id}`)}
+                      disabled={saving}
                     />
                     <button className="btn btn--danger btn--sm" onClick={() => handleDeleteVideo(video.id)}>
                       삭제
