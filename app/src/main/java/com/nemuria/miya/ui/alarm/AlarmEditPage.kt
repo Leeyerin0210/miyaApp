@@ -90,6 +90,7 @@ import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.SoftPillButton
+import com.nemuria.miya.ui.shop.lockBadgeText
 import com.nemuria.miya.ui.theme.MiyaTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -415,6 +416,8 @@ fun AlarmEditPage(
     packVideosMap: Map<VoicePack, List<VideoAsset>> = emptyMap(),
     preparingVideoId: String? = null,
     videoError: String? = null,
+    /** 지금 잠긴 보이스팩. 이 팩의 목소리·영상은 새로 고를 수 없다(이미 고른 것은 남는다). */
+    lockedPackIds: Set<String> = emptySet(),
     onVideoSelected: (VideoAsset) -> Unit = {},
     onSave: (LocalTime, String, String?, Set<DayOfWeek>, LocalDate?, String?) -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -545,6 +548,7 @@ fun AlarmEditPage(
                         selectedVideoId = videoId?.takeIf { it.isNotBlank() },
                         preparingVideoId = preparingVideoId,
                         errorMessage = videoError,
+                        lockedPackIds = lockedPackIds,
                         onVideoSelected = { video ->
                             videoId = video.id
                             onVideoSelected(video)
@@ -553,6 +557,7 @@ fun AlarmEditPage(
                 } else {
                     AlarmVoiceSection(
                         packVoicesMap = packVoicesMap,
+                        lockedPackIds = lockedPackIds,
                         selectedVoiceId = voiceId,
                         playingVoiceId = playingVoiceId,
                         isBuffering = isBuffering,
@@ -622,6 +627,7 @@ fun AlarmEditPage(
         if (showVoiceSelection) {
             VoiceSelectionPage(
                 packVoicesMap = packVoicesMap,
+                lockedPackIds = lockedPackIds,
                 selectedVoiceId = voiceId,
                 playingVoiceId = playingVoiceId,
                 isBuffering = isBuffering,
@@ -816,6 +822,7 @@ private fun RepeatDayChip(
 @Composable
 private fun AlarmVoiceSection(
     packVoicesMap: Map<VoicePack, List<VoiceAsset>>,
+    lockedPackIds: Set<String>,
     selectedVoiceId: String,
     playingVoiceId: String?,
     isBuffering: Boolean,
@@ -827,6 +834,8 @@ private fun AlarmVoiceSection(
 
     val selectedPack = packVoicesMap.entries.find { (_, voices) -> voices.any { it.id == selectedVoiceId } }?.key
     val selectedVoice = packVoicesMap.values.flatten().find { it.id == selectedVoiceId }
+    // 구독이 끝나 잠긴 목소리를 쓰던 알람. 그대로 두되, 잠겼다고 알리고 미리듣기는 뺀다(서버가 막는다).
+    val selectedLocked = selectedPack != null && selectedPack.id in lockedPackIds
 
     SoftCard {
         Row(
@@ -867,12 +876,16 @@ private fun AlarmVoiceSection(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = selectedPack?.name ?: "미야 기본",
-                    color = colors.inkMuted,
+                    text = when {
+                        selectedPack == null -> "미야 기본"
+                        selectedLocked -> "${selectedPack.name} · ${lockBadgeText(selectedPack.minSubMonth)}"
+                        else -> selectedPack.name
+                    },
+                    color = if (selectedLocked) colors.primary else colors.inkMuted,
                     fontSize = 12.sp,
                 )
             }
-            if (selectedVoice != null) {
+            if (selectedVoice != null && !selectedLocked) {
                 VoicePlayButton(
                     isBuffering = isBuffering && playingVoiceId == selectedVoice.id,
                     isPlaying = isPlaying && playingVoiceId == selectedVoice.id,
@@ -999,6 +1012,7 @@ fun VoiceSelectionPage(
     onVoiceSelected: (String) -> Unit,
     onPlayToggle: (String, String) -> Unit,
     onClose: () -> Unit,
+    lockedPackIds: Set<String> = emptySet(),
 ) {
     val colors = MiyaTheme.colors
     var previewVoiceId by remember { mutableStateOf(selectedVoiceId) }
@@ -1105,9 +1119,13 @@ fun VoiceSelectionPage(
                 }
                 items(packs, key = { it.key.id }) { (pack, voices) ->
                     val searching = query.isNotBlank()
+                    val locked = pack.id in lockedPackIds
                     VoicePackSection(
                         pack = pack,
                         voices = voices,
+                        locked = locked,
+                        // 잠긴 팩에서는 이 알람이 원래 쓰던 목소리만 다시 고를 수 있다.
+                        selectableVoiceId = if (locked) selectedVoiceId else null,
                         expanded = if (searching) pack.id in matchedPackIds else expandedPackId == pack.id,
                         query = query,
                         selectedVoiceId = previewVoiceId,
@@ -1171,6 +1189,10 @@ internal fun packIdsMatching(packVoicesMap: Map<VoicePack, List<VoiceAsset>>, qu
 private fun VoicePackSection(
     pack: VoicePack,
     voices: List<VoiceAsset>,
+    /** 잠긴 팩이면 자물쇠와 "구독 N개월부터"를 달고, 목소리를 새로 고르거나 미리 듣지 못한다. */
+    locked: Boolean,
+    /** 잠긴 팩에서도 고를 수 있는 목소리(알람이 원래 쓰던 것). 열린 팩이면 쓰지 않는다. */
+    selectableVoiceId: String?,
     expanded: Boolean,
     query: String,
     selectedVoiceId: String,
@@ -1197,10 +1219,22 @@ private fun VoicePackSection(
                 Text(text = pack.name, color = colors.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 Text(
                     // 접혀 있어도 이 팩의 목소리를 골라 둔 것은 알 수 있게 한다.
-                    text = if (hasSelected) "목소리 ${voices.size}개 · 선택됨" else "목소리 ${voices.size}개",
-                    color = if (hasSelected) colors.primary else colors.inkMuted,
+                    text = buildString {
+                        append(if (locked) lockBadgeText(pack.minSubMonth) else "목소리 ${voices.size}개")
+                        if (hasSelected) append(" · 선택됨")
+                    },
+                    color = if (hasSelected || locked) colors.primary else colors.inkMuted,
                     fontSize = 12.sp,
                 )
+            }
+            if (locked) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = "잠김",
+                    tint = colors.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(6.dp))
             }
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
@@ -1225,6 +1259,7 @@ private fun VoicePackSection(
                 )
                 voices.forEach { voice ->
                     val matched = query.isNotBlank() && voice.name.contains(query.trim(), ignoreCase = true)
+                    val enabled = !locked || voice.id == selectableVoiceId
                     VoiceRow(
                         name = voice.name,
                         subtitle = null,
@@ -1232,8 +1267,10 @@ private fun VoicePackSection(
                         highlighted = matched,
                         isBuffering = isBuffering && playingVoiceId == voice.id,
                         isPlaying = isPlaying && playingVoiceId == voice.id,
+                        enabled = enabled,
                         onClick = { onSelect(voice) },
-                        onPlayClick = { onPlay(voice) },
+                        // 잠긴 목소리는 서버가 파일을 막아 미리 듣지 못한다.
+                        onPlayClick = if (locked) null else ({ onPlay(voice) }),
                     )
                 }
             }
@@ -1251,6 +1288,7 @@ private fun VoiceRow(
     onClick: () -> Unit,
     onPlayClick: (() -> Unit)?,
     highlighted: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val colors = MiyaTheme.colors
     Row(
@@ -1258,14 +1296,18 @@ private fun VoiceRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) colors.surfaceMuted else colors.surface)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = name,
-                color = if (highlighted) colors.primary else colors.ink,
+                color = when {
+                    highlighted -> colors.primary
+                    enabled -> colors.ink
+                    else -> colors.inkMuted
+                },
                 fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
                 fontSize = 14.sp,
             )
@@ -1387,6 +1429,7 @@ private fun AlarmVoiceSectionPreview() {
     MiyaTheme {
         AlarmVoiceSection(
             packVoicesMap = mapOf(previewTheme to previewVoices),
+            lockedPackIds = emptySet(),
             selectedVoiceId = "v1",
             playingVoiceId = null,
             isBuffering = false,

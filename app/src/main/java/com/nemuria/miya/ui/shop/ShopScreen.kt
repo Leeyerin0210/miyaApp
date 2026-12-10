@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAlarm
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -33,14 +34,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.nemuria.miya.domain.model.SubscriberLock
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.domain.model.VoicePack
+import com.nemuria.miya.domain.model.galleryImageUrl
+import com.nemuria.miya.ui.openChzzkChannel
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.TopBarGap
@@ -57,6 +62,21 @@ fun ShopScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val colors = MiyaTheme.colors
+    val context = LocalContext.current
+
+    uiState.lockedItem?.let { item ->
+        LockedThemeSheet(
+            item = item,
+            state = SubscriberLock.lockState(item.minSubMonth, uiState.entitlement),
+            loginAvailable = viewModel.loginAvailable,
+            refreshing = uiState.refreshing,
+            message = uiState.refreshMessage,
+            onLogin = { viewModel.startLogin(context) },
+            onOpenChannel = { context.openChzzkChannel() },
+            onRefresh = viewModel::refreshLock,
+            onDismiss = viewModel::dismissLocked,
+        )
+    }
 
     Scaffold(
         containerColor = colors.background
@@ -138,10 +158,12 @@ fun ShopScreen(
                             // 누르면 바로 적용한다. 예전에는 상세 시트를 띄우고 그 안의
                             // "적용"을 한 번 더 눌러야 했는데, 스킨 시트에는 고를 것이
                             // 적용 버튼 하나뿐이라 한 단계를 헛돌게 했다.
+                            // 잠긴 테마를 누르면 적용하지 않고 잠금 시트를 띄운다.
                             ShopThemeCard(
                                 theme = theme,
                                 isApplied = theme.id == uiState.appliedThemeId,
-                                onClick = { viewModel.applyTheme(theme.id) },
+                                isLocked = uiState.isLocked(theme.minSubMonth),
+                                onClick = { viewModel.applyTheme(theme) },
                             )
                         }
                         item { Spacer(modifier = Modifier.height(100.dp)) }
@@ -172,14 +194,16 @@ fun ShopScreen(
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             items(uiState.filteredPacks, key = { it.id }) { pack ->
+                                val locked = uiState.isLocked(pack.minSubMonth)
                                 VoicePackCard(
                                     pack = pack,
                                     voices = uiState.voicesByPack[pack.id].orEmpty(),
-                                    expanded = uiState.expandedPackId == pack.id,
+                                    isLocked = locked,
+                                    expanded = !locked && uiState.expandedPackId == pack.id,
                                     playingVoiceId = uiState.currentlyPlayingAssetId,
                                     isBuffering = uiState.isBuffering,
                                     isPlaying = uiState.isPlaying,
-                                    onToggle = { viewModel.togglePack(pack.id) },
+                                    onToggle = { viewModel.togglePack(pack) },
                                     onPlayVoice = { voice -> viewModel.playVoice(voice.id, voice.audioUrl) },
                                     onCreateAlarmWithVoice = { voice ->
                                         viewModel.stopVoice()
@@ -203,6 +227,8 @@ fun ShopThemeCard(
     theme: Theme,
     onClick: () -> Unit,
     isApplied: Boolean = false,
+    /** 구독 개월수가 모자라 잠겼으면 자물쇠와 "구독 N개월부터"를 단다. */
+    isLocked: Boolean = false,
 ) {
     val colors = MiyaTheme.colors
     val shape = RoundedCornerShape(20.dp)
@@ -223,12 +249,14 @@ fun ShopThemeCard(
             )
             .clickable { onClick() }
     ) {
-        if (theme.imageUrl != null) {
+        // 잠긴 테마의 메인 이미지는 서버가 막으므로, 공개 표지가 있으면 그것을 쓴다.
+        val imageUrl = theme.galleryImageUrl()
+        if (imageUrl != null) {
             // 표지를 받아 오는 데 시간이 걸린다. 그동안 빈 회색 칸만 두면 고장처럼
             // 보이므로, 카드마다 다 받을 때까지 가운데에 로딩을 돌린다.
-            var isImageLoading by remember(theme.imageUrl) { mutableStateOf(true) }
+            var isImageLoading by remember(imageUrl) { mutableStateOf(true) }
             AsyncImage(
-                model = theme.imageUrl,
+                model = imageUrl,
                 contentDescription = theme.name,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -293,6 +321,15 @@ fun ShopThemeCard(
             }
         }
 
+        if (isLocked) {
+            LockBadge(
+                minSubMonth = theme.minSubMonth,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp),
+            )
+        }
+
         // 테마 이름
         Column(
             modifier = Modifier
@@ -333,6 +370,8 @@ fun VoicePackCard(
     onToggle: () -> Unit,
     onPlayVoice: (VoiceAsset) -> Unit,
     onCreateAlarmWithVoice: (VoiceAsset) -> Unit,
+    /** 잠긴 팩은 펼치지 않고, 누르면 [onToggle]이 잠금 시트를 띄운다. */
+    isLocked: Boolean = false,
 ) {
     val colors = MiyaTheme.colors
     val arrowRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "packArrow")
@@ -341,7 +380,7 @@ fun VoicePackCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = voices.isNotEmpty()) { onToggle() }
+                .clickable(enabled = isLocked || voices.isNotEmpty()) { onToggle() }
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -374,13 +413,24 @@ fun VoicePackCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     // 아직 목소리가 안 올라온 팩을 "목소리 0개"라고 쓰면 고장처럼 읽힌다.
-                    text = if (voices.isEmpty()) "목소리 준비 중" else "목소리 ${voices.size}개",
+                    text = when {
+                        isLocked -> lockBadgeText(pack.minSubMonth)
+                        voices.isEmpty() -> "목소리 준비 중"
+                        else -> "목소리 ${voices.size}개"
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.inkMuted,
+                    color = if (isLocked) colors.primary else colors.inkMuted,
                 )
             }
 
-            if (voices.isNotEmpty()) {
+            if (isLocked) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = "잠김",
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else if (voices.isNotEmpty()) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
                     contentDescription = if (expanded) "접기" else "펼치기",
@@ -416,6 +466,34 @@ fun VoicePackCard(
                 }
             }
         }
+    }
+}
+
+/** 잠긴 테마 카드 모서리의 자물쇠와 "구독 N개월부터". */
+@Composable
+private fun LockBadge(minSubMonth: Int, modifier: Modifier = Modifier) {
+    val colors = MiyaTheme.colors
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(colors.surface.copy(alpha = 0.92f))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Default.Lock,
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.size(12.dp),
+        )
+        Spacer(modifier = Modifier.width(3.dp))
+        Text(
+            text = lockBadgeText(minSubMonth),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.ink,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
     }
 }
 
@@ -523,6 +601,7 @@ private val previewShopTheme2 = Theme(
     id = "t3",
     name = "새벽 스킨",
     primaryHex = "#6B7FD7",
+    minSubMonth = 3,
 )
 
 private val previewVoicePack = VoicePack(
@@ -541,7 +620,7 @@ private fun ShopThemeCardPreview() {
     MiyaTheme {
         Row {
             ShopThemeCard(theme = previewShopTheme, onClick = {}, isApplied = true)
-            ShopThemeCard(theme = previewShopTheme2, onClick = {})
+            ShopThemeCard(theme = previewShopTheme2, onClick = {}, isLocked = true)
         }
     }
 }
@@ -575,6 +654,18 @@ private fun VoicePackCardPreview() {
                 onToggle = {},
                 onPlayVoice = {},
                 onCreateAlarmWithVoice = {},
+            )
+            VoicePackCard(
+                pack = previewVoicePack.copy(minSubMonth = 3),
+                voices = previewShopVoices,
+                expanded = false,
+                playingVoiceId = null,
+                isBuffering = false,
+                isPlaying = false,
+                onToggle = {},
+                onPlayVoice = {},
+                onCreateAlarmWithVoice = {},
+                isLocked = true,
             )
         }
     }

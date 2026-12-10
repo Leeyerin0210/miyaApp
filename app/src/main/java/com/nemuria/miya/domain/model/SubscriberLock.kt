@@ -25,6 +25,22 @@ object SubscriberLock {
     /** 상태를 모르면([Entitlement.resolved]가 false) 연다. 실제 파일은 서버 Storage 규칙이 지킨다. */
     fun isUnlocked(minSubMonth: Int, entitlement: Entitlement): Boolean =
         !entitlement.resolved || isUnlocked(minSubMonth, entitlement.subMonth)
+
+    /** 잠긴 이유. 잠긴 테마를 눌렀을 때 무엇을 안내할지 정한다. 열림 판정은 [isUnlocked]와 같다. */
+    fun lockState(minSubMonth: Int, entitlement: Entitlement): LockState = when {
+        isUnlocked(minSubMonth, entitlement) -> LockState.Open
+        !entitlement.signedIn -> LockState.NeedLogin
+        (entitlement.subMonth ?: 0) == 0 -> LockState.NeedSubscription
+        else -> LockState.NeedMonths(required = minSubMonth, current = entitlement.subMonth ?: 0)
+    }
+}
+
+/** [SubscriberLock.lockState]의 결과. */
+sealed interface LockState {
+    data object Open : LockState
+    data object NeedLogin : LockState
+    data object NeedSubscription : LockState
+    data class NeedMonths(val required: Int, val current: Int) : LockState
 }
 
 /** 갤러리에 보여줄 이미지. 공개 표지가 있으면 그것을, 없으면 메인 이미지를 쓴다. */

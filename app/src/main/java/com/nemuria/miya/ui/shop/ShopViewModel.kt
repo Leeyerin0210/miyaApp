@@ -5,7 +5,11 @@ import android.media.MediaPlayer
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nemuria.miya.data.repository.ChzzkLoginRepository
+import com.nemuria.miya.data.repository.EntitlementRepository
 import com.nemuria.miya.data.repository.FirebaseSession
+import com.nemuria.miya.domain.model.Entitlement
+import com.nemuria.miya.domain.model.SubscriberLock
 import com.nemuria.miya.domain.model.Theme
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.domain.model.VoicePack
@@ -41,7 +45,18 @@ data class GalleryUiState(
     val isBuffering: Boolean = false,
     // 첫 프레임용 임시값. 곧 themeManager.appliedThemeId가 실제 값으로 덮는다.
     val appliedThemeId: String = ThemeManager.SEED_THEME_ID,
-)
+    /** 잠금 판정에 쓰는 로그인·구독 상태. 첫 프레임 뒤 [EntitlementRepository]의 값으로 바뀐다. */
+    val entitlement: Entitlement = Entitlement(signedIn = false, subMonth = null, channelId = null, resolved = false),
+    /** 잠긴 테마·보이스팩을 눌러 띄운 시트. 없으면 null. */
+    val lockedItem: LockedItem? = null,
+    /** 시트의 "지금 확인"이 서버를 기다리는 중. */
+    val refreshing: Boolean = false,
+    /** 시트의 "지금 확인" 결과 안내. */
+    val refreshMessage: String? = null,
+) {
+    /** 이 개월수부터 열리는 것이 지금 잠겨 있는지. */
+    fun isLocked(minSubMonth: Int): Boolean = !SubscriberLock.isUnlocked(minSubMonth, entitlement)
+}
 
 @HiltViewModel
 class ShopViewModel @Inject constructor(
@@ -50,6 +65,8 @@ class ShopViewModel @Inject constructor(
     private val voiceRepository: VoiceRepository,
     private val themeManager: ThemeManager,
     private val session: FirebaseSession,
+    private val entitlementRepository: EntitlementRepository,
+    private val loginRepository: ChzzkLoginRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -102,7 +119,21 @@ class ShopViewModel @Inject constructor(
                 _uiState.update { it.copy(appliedThemeId = id) }
             }
         }
+        viewModelScope.launch {
+            entitlementRepository.entitlement.collectLatest { e ->
+                _uiState.update { state ->
+                    // 펼쳐 둔 보이스팩이 잠기면(로그아웃·구독 종료) 접는다.
+                    val expanded = state.expandedPackId?.takeUnless { id ->
+                        state.packs.any { it.id == id && !SubscriberLock.isUnlocked(it.minSubMonth, e) }
+                    }
+                    state.copy(entitlement = e, expandedPackId = expanded)
+                }
+            }
+        }
     }
+
+    /** 빌드에 치지직 클라이언트 id가 없으면 false. 시트의 로그인 버튼을 끈다. */
+    val loginAvailable: Boolean get() = loginRepository.isAvailable
 
     fun onSearchQueryChange(query: String) {
         _uiState.update {
@@ -123,16 +154,65 @@ class ShopViewModel @Inject constructor(
         }
     }
 
-    /** 보이스팩을 펼치거나 접는다. 다른 팩을 누르면 그쪽으로 옮겨 간다. */
-    fun togglePack(packId: String) {
+    /**
+     * 보이스팩을 펼치거나 접는다. 다른 팩을 누르면 그쪽으로 옮겨 간다.
+     * 잠긴 팩은 펼치지 않고 잠금 시트를 띄운다 — 목소리 파일은 서버가 막아 미리듣기도 안 된다.
+     */
+    fun togglePack(pack: VoicePack) {
         stopVoice()
+        if (_uiState.value.isLocked(pack.minSubMonth)) {
+            showLocked(LockedItem(pack.name, pack.minSubMonth))
+            return
+        }
         _uiState.update {
-            it.copy(expandedPackId = if (it.expandedPackId == packId) null else packId)
+            it.copy(expandedPackId = if (it.expandedPackId == pack.id) null else pack.id)
         }
     }
 
-    fun applyTheme(themeId: String) {
-        viewModelScope.launch { themeManager.setAppliedTheme(themeId) }
+    /** 테마를 적용한다. 잠긴 테마는 적용하지 않고 잠금 시트를 띄운다. */
+    fun applyTheme(theme: Theme) {
+        if (_uiState.value.isLocked(theme.minSubMonth)) {
+            showLocked(LockedItem(theme.name, theme.minSubMonth))
+            return
+        }
+        viewModelScope.launch { themeManager.setAppliedTheme(theme.id) }
+    }
+
+    private fun showLocked(item: LockedItem) {
+        _uiState.update { it.copy(lockedItem = item, refreshMessage = null) }
+    }
+
+    fun dismissLocked() {
+        _uiState.update { it.copy(lockedItem = null, refreshMessage = null) }
+    }
+
+    /** 치지직 로그인을 시작한다. 로그인을 마치면 앱이 설정 > 계정으로 옮겨 간다. */
+    fun startLogin(activityContext: Context) {
+        loginRepository.start(activityContext)
+    }
+
+    /**
+     * 시트의 "지금 확인". 서버에 구독을 다시 확인시키고 결과를 알린다. 열렸으면 시트가
+     * 열림 상태로 바뀌므로 따로 말하지 않고, 아직 잠겨 있으면 그렇다고 말한다.
+     */
+    fun refreshLock() {
+        val item = _uiState.value.lockedItem ?: return
+        if (_uiState.value.refreshing) return
+        _uiState.update { it.copy(refreshing = true, refreshMessage = null) }
+        viewModelScope.launch {
+            val message = loginRepository.refreshNow().fold(
+                onSuccess = { result ->
+                    val stillLocked = !SubscriberLock.isUnlocked(item.minSubMonth, entitlementRepository.entitlement.value)
+                    when {
+                        !stillLocked -> null
+                        result.stale -> "치지직에서 새로 받아오지 못했어요. 잠시 뒤 다시 확인해 주세요."
+                        else -> "확인했지만 아직 열리지 않았어요"
+                    }
+                },
+                onFailure = { "지금은 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요." },
+            )
+            _uiState.update { it.copy(refreshing = false, refreshMessage = message) }
+        }
     }
 
     fun playVoice(assetId: String, audioUrl: String) {

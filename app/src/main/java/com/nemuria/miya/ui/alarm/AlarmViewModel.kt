@@ -5,7 +5,9 @@ import android.media.MediaPlayer
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nemuria.miya.data.repository.EntitlementRepository
 import com.nemuria.miya.data.repository.FirebaseSession
+import com.nemuria.miya.domain.model.SubscriberLock
 import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VideoAsset
@@ -63,6 +65,7 @@ class AlarmViewModel @Inject constructor(
     private val broadcastAlarmScheduler: BroadcastAlarmScheduler,
     private val dateTimeProvider: DateTimeProvider,
     private val session: FirebaseSession,
+    entitlementRepository: EntitlementRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -136,13 +139,15 @@ class AlarmViewModel @Inject constructor(
      */
     val packVoicesMap: StateFlow<Map<VoicePack, List<VoiceAsset>>> = combine(
         voicePackRepository.getVisiblePacks(),
-        voiceRepository.getAllVoices()
-    ) { packs, voices ->
+        voiceRepository.getAllVoices(),
+        entitlementRepository.entitlement,
+    ) { packs, voices, entitlement ->
         // 미다운로드 보이스 자동 다운로드. 갤러리에 보이는 팩의 것만 받는다 —
         // 목소리 목록은 컬렉션 전체라 작업 중(draft) 팩의 목소리도 섞여 있고,
         // 걸러내지 않으면 미야가 아직 올리고 있는 파일을 모든 유저가 받아 간다.
-        val visiblePackIds = packs.map { it.id }.toSet()
-        voices.filter { it.packId in visiblePackIds && !it.isDownloaded }.forEach { voice ->
+        // 잠긴 팩도 받지 않는다(서버가 막는다). 구독해 열리면 이 흐름이 다시 돌아 받는다.
+        val openPackIds = packs.filter { SubscriberLock.isUnlocked(it.minSubMonth, entitlement) }.map { it.id }.toSet()
+        voices.filter { it.packId in openPackIds && !it.isDownloaded }.forEach { voice ->
             viewModelScope.launch {
                 kotlin.runCatching { voiceRepository.downloadAndStoreVoice(voice) }
             }
@@ -150,6 +155,17 @@ class AlarmViewModel @Inject constructor(
         packs.associateWith { pack -> voices.filter { it.packId == pack.id } }
             .filterValues { it.isNotEmpty() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    /**
+     * 지금 잠긴 보이스팩의 id. 알람 편집에서 이 팩의 목소리·영상은 새로 고를 수 없다.
+     * 이미 그것을 쓰는 알람은 그대로 둔다(울릴 때 대신 울리는 것은 알람 서비스가 맡는다).
+     */
+    val lockedPackIds: StateFlow<Set<String>> = combine(
+        voicePackRepository.getVisiblePacks(),
+        entitlementRepository.entitlement,
+    ) { packs, entitlement ->
+        packs.filterNot { SubscriberLock.isUnlocked(it.minSubMonth, entitlement) }.map { it.id }.toSet()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     /** 보이스팩별 영상 목록. 목소리와 달리 용량이 커서 미리 받지 않는다. */
     val packVideosMap: StateFlow<Map<VoicePack, List<VideoAsset>>> = combine(

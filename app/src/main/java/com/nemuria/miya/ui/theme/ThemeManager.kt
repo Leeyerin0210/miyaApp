@@ -8,20 +8,27 @@ import androidx.compose.ui.text.font.FontWeight
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.nemuria.miya.data.repository.CUSTOM_FONT_KEY
+import com.nemuria.miya.data.repository.EntitlementRepository
 import com.nemuria.miya.data.repository.FirebaseSession
 import com.nemuria.miya.data.repository.RemoteFontStore
 import com.nemuria.miya.data.repository.defaultThemeIdFrom
 import com.nemuria.miya.data.repository.isLegacyVoicePack
+import com.nemuria.miya.data.repository.minSubMonthOf
 import com.nemuria.miya.data.repository.themeFontOf
 import com.nemuria.miya.data.repository.toTheme
 import com.nemuria.miya.di.ApplicationScope
+import com.nemuria.miya.domain.model.Entitlement
 import com.nemuria.miya.domain.model.StreamerTheme
+import com.nemuria.miya.domain.model.SubscriberLock
 import com.nemuria.miya.domain.model.ThemeFont
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.io.File
@@ -29,7 +36,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * 적용 중인 테마(구독 [appliedMin]개월부터)를 기본 테마로 되돌려야 하는지.
+ * 구독 상태를 아직 모르면([Entitlement.resolved]가 false) 구독자를 잘못 내쫓지 않도록 그대로 둔다.
+ */
+internal fun shouldRevertTheme(appliedMin: Int, e: Entitlement): Boolean =
+    !SubscriberLock.isUnlocked(appliedMin, e)
+
+/**
  * 앱 전체 테마(색상 + 폰트)를 관리하는 싱글톤 매니저.
+ *
+ * 구독자 테마를 쓰다가 구독이 끝나거나 로그아웃해 그 테마가 잠기면 기본 테마로 되돌린다.
  */
 @Singleton
 class ThemeManager
@@ -39,6 +55,7 @@ class ThemeManager
         private val firestore: FirebaseFirestore,
         private val session: FirebaseSession,
         private val fontStore: RemoteFontStore,
+        private val entitlementRepository: EntitlementRepository,
         @ApplicationScope private val appScope: CoroutineScope,
     ) {
         private val prefs: SharedPreferences =
@@ -92,6 +109,21 @@ class ThemeManager
 
         private var listenerRegistration: ListenerRegistration? = null
 
+        /**
+         * 적용 중인 테마가 몇 개월 구독부터인지. 테마 문서가 오면 채운다. 앱을 켜자마자
+         * (문서가 오기 전에) 잠긴 테마를 되돌릴 수 있도록 기기에 저장해 둔다.
+         */
+        private val appliedMinSubMonth = MutableStateFlow(prefs.getInt(KEY_APPLIED_MIN_SUB_MONTH, 0))
+
+        init {
+            // 테마 상태는 스냅샷 리스너와 같은 메인 스레드에서만 바꾼다.
+            appScope.launch(Dispatchers.Main.immediate) {
+                combine(appliedMinSubMonth, entitlementRepository.entitlement, ::shouldRevertTheme)
+                    .distinctUntilChanged()
+                    .collect { revert -> if (revert) revertLockedTheme() }
+            }
+        }
+
         fun observeAppliedTheme() {
             // 세션이 없으면 규칙이 막고, 막힌 리스너는 다시 열리지 않는다. 첫 실행의
             // onStart가 여기에 해당한다 — 세션이 생기면 [syncAppliedTheme]이 다시 연다.
@@ -106,6 +138,11 @@ class ThemeManager
                     // 적용돼 있으면 홈이 빈 채로 남으므로 기본 테마로 되돌린다.
                     if (doc.isLegacyVoicePack()) {
                         fallbackToDefaultTheme()
+                        return@addSnapshotListener
+                    }
+                    rememberAppliedMinSubMonth(doc.minSubMonthOf())
+                    // 잠긴 테마의 이미지는 보여주지 않는다. 되돌리는 것은 위 값을 받은 init의 수집기가 한다.
+                    if (shouldRevertTheme(appliedMinSubMonth.value, entitlementRepository.entitlement.value)) {
                         return@addSnapshotListener
                     }
                     // 구 스키마(primary 단일 필드) 문서도 그대로 읽힌다.
@@ -130,8 +167,7 @@ class ThemeManager
 
         /** 갤러리에서 테마 "적용" 시 호출. 로컬 prefs에 저장 후 재관찰. */
         suspend fun setAppliedTheme(themeId: String) {
-            _appliedThemeId.value = themeId
-            prefs.edit().putString(KEY_APPLIED_THEME, themeId).apply()
+            applyThemeIdLocally(themeId)
             observeAppliedTheme()
         }
 
@@ -193,9 +229,27 @@ class ThemeManager
             observeAppliedTheme()
         }
 
+        /**
+         * 잠긴 테마를 기본 테마로 되돌린다. 기본 테마 문서가 오기 전까지 잠긴 테마의 이미지가
+         * 남지 않게 먼저 지운다(받아 둔 캐시는 남지만 표시하지 않는다).
+         */
+        private fun revertLockedTheme() {
+            if (_appliedThemeId.value == resolvedDefaultThemeId) return
+            _currentMainImageUrl.value = null
+            prefs.edit().remove(KEY_MAIN_IMAGE).apply()
+            fallbackToDefaultTheme()
+        }
+
         private fun applyThemeIdLocally(themeId: String) {
             _appliedThemeId.value = themeId
             prefs.edit().putString(KEY_APPLIED_THEME, themeId).apply()
+            // 새 테마의 개월수는 그 문서가 오면 채운다.
+            rememberAppliedMinSubMonth(0)
+        }
+
+        private fun rememberAppliedMinSubMonth(min: Int) {
+            appliedMinSubMonth.value = min
+            prefs.edit().putInt(KEY_APPLIED_MIN_SUB_MONTH, min).apply()
         }
 
         fun stopObserveTheme() {
@@ -315,5 +369,6 @@ class ThemeManager
             private const val KEY_FONT_BOLD_URL = "fontBoldUrl"
             private const val KEY_MAIN_IMAGE = "mainImage"
             private const val KEY_APPLIED_THEME = "appliedThemeId"
+            private const val KEY_APPLIED_MIN_SUB_MONTH = "appliedMinSubMonth"
         }
     }

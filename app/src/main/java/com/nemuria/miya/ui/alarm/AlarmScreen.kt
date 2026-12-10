@@ -98,6 +98,7 @@ fun AlarmScreen(
     val packVideosMap by viewModel.packVideosMap.collectAsState()
     val preparingVideoId by viewModel.preparingVideoId.collectAsState()
     val videoError by viewModel.videoError.collectAsState()
+    val lockedPackIds by viewModel.lockedPackIds.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -139,6 +140,7 @@ fun AlarmScreen(
         packVideosMap = packVideosMap,
         preparingVideoId = preparingVideoId,
         videoError = videoError,
+        lockedPackIds = lockedPackIds,
         onVideoSelected = { video -> scope.launch { viewModel.prepareVideo(video) } },
         onToggleAlarm = { viewModel.toggleAlarm(it) },
         onDeleteAlarm = { viewModel.deleteAlarm(it) },
@@ -167,6 +169,7 @@ fun AlarmContent(
     packVideosMap: Map<VoicePack, List<VideoAsset>> = emptyMap(),
     preparingVideoId: String? = null,
     videoError: String? = null,
+    lockedPackIds: Set<String> = emptySet(),
     onVideoSelected: (VideoAsset) -> Unit = {},
     onToggleAlarm: (MiyaAlarm) -> Unit,
     onDeleteAlarm: (MiyaAlarm) -> Unit,
@@ -304,6 +307,7 @@ fun AlarmContent(
                 packVideosMap = packVideosMap,
                 preparingVideoId = preparingVideoId,
                 videoError = videoError,
+                lockedPackIds = lockedPackIds,
                 onVideoSelected = onVideoSelected,
                 onSave = onSaveAlarm,
                 onDelete = { onDeleteAlarm(editingAlarm) },

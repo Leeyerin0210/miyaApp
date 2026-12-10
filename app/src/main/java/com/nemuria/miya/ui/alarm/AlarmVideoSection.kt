@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +29,7 @@ import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.domain.model.VideoAlarmLimits
 import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.ui.components.SoftCard
+import com.nemuria.miya.ui.shop.lockBadgeText
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 /** 목소리 알람과 영상 알람 사이의 전환 토글. 한 알람은 둘 중 하나만 갖는다. */
@@ -87,6 +91,8 @@ fun AlarmVideoSection(
     preparingVideoId: String?,
     errorMessage: String?,
     onVideoSelected: (VideoAsset) -> Unit,
+    /** 지금 잠긴 보이스팩. 이 팩의 영상은 새로 고를 수 없고, 이미 고른 것만 남는다. */
+    lockedPackIds: Set<String> = emptySet(),
 ) {
     val colors = MiyaTheme.colors
 
@@ -110,18 +116,35 @@ fun AlarmVideoSection(
         )
 
         packVideosMap.forEach { (pack, videos) ->
-            Text(
-                text = pack.name,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.inkMuted,
+            val locked = pack.id in lockedPackIds
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 6.dp),
-            )
+            ) {
+                Text(
+                    text = if (locked) "${pack.name} · ${lockBadgeText(pack.minSubMonth)}" else pack.name,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (locked) colors.primary else colors.inkMuted,
+                )
+                if (locked) {
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "잠김",
+                        tint = colors.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
             videos.forEach { video ->
+                val selected = video.id == selectedVideoId
                 VideoRow(
                     video = video,
-                    selected = video.id == selectedVideoId,
+                    selected = selected,
                     preparing = video.id == preparingVideoId,
+                    // 잠긴 팩의 영상은 새로 받지 못한다(서버가 막는다). 이미 고른 것은 그대로 보여 준다.
+                    enabled = !locked || selected,
                     onClick = { onVideoSelected(video) },
                 )
             }
@@ -144,6 +167,7 @@ private fun VideoRow(
     selected: Boolean,
     preparing: Boolean,
     onClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val colors = MiyaTheme.colors
     Row(
@@ -151,7 +175,7 @@ private fun VideoRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) colors.primary.copy(alpha = 0.12f) else colors.surfaceMuted)
-            .clickable(enabled = !preparing) { onClick() }
+            .clickable(enabled = enabled && !preparing) { onClick() }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -160,7 +184,11 @@ private fun VideoRow(
                 text = video.name.ifBlank { "이름 없는 영상" },
                 fontSize = 14.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (selected) colors.primary else colors.ink,
+                color = when {
+                    selected -> colors.primary
+                    enabled -> colors.ink
+                    else -> colors.inkMuted
+                },
             )
             Text(
                 text = buildString {
