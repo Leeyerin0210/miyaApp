@@ -1,8 +1,15 @@
 package com.nemuria.miya.ui.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nemuria.miya.data.repository.ChzzkLoginRepository
+import com.nemuria.miya.data.repository.EntitlementRepository
+import com.nemuria.miya.data.repository.LoginStatus
+import com.nemuria.miya.data.repository.MemberUi
+import com.nemuria.miya.data.repository.SessionLostException
 import com.nemuria.miya.domain.model.AppSettings
+import com.nemuria.miya.domain.model.Entitlement
 import com.nemuria.miya.domain.model.BroadcastAlarmSettings
 import com.nemuria.miya.domain.model.DndWindow
 import com.nemuria.miya.domain.model.Theme
@@ -41,6 +48,8 @@ class SettingsViewModel @Inject constructor(
     private val themeManager: ThemeManager,
     private val broadcastAlarmScheduler: BroadcastAlarmScheduler,
     livePushSubscription: com.nemuria.miya.data.push.LivePushSubscription,
+    private val loginRepository: ChzzkLoginRepository,
+    entitlementRepository: EntitlementRepository,
 ) : ViewModel() {
 
     /** 방송 토픽 구독이 원하는 상태에 아직 닿지 못했을 때 true. */
@@ -186,7 +195,78 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    // ---- 계정 ----
+
+    val entitlement: StateFlow<Entitlement> = entitlementRepository.entitlement
+
+    val member: StateFlow<MemberUi?> = loginRepository.observeMember()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val loginStatus: StateFlow<LoginStatus> = loginRepository.loginStatus
+
+    /** "지금 확인"이 알려 준 서버의 마지막 구독 확인 시각(ms). */
+    val lastCheckedAt: StateFlow<Long?> = loginRepository.lastCheckedAt
+
+    /** 빌드에 치지직 클라이언트 id가 없으면 false. 버튼을 "준비 중이에요"로 끈다. */
+    val loginAvailable: Boolean get() = loginRepository.isAvailable
+
+    private val _accountBusy = MutableStateFlow<AccountAction?>(null)
+    val accountBusy: StateFlow<AccountAction?> = _accountBusy.asStateFlow()
+
+    private val _accountMessage = MutableStateFlow<String?>(null)
+    val accountMessage: StateFlow<String?> = _accountMessage.asStateFlow()
+
+    fun startLogin(context: Context) {
+        _accountMessage.value = null
+        loginRepository.start(context)
+    }
+
+    fun dismissLoginFailure() = loginRepository.dismissFailure()
+
+    fun refreshAccount() = runAccountAction(AccountAction.Refreshing) {
+        loginRepository.refreshNow().fold(
+            onSuccess = { if (it.stale) "치지직에서 새로 받아오지 못했어요. 잠시 뒤 다시 확인해 주세요." else null },
+            onFailure = { "지금은 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요." },
+        )
+    }
+
+    fun logout() = runAccountAction(AccountAction.LoggingOut) {
+        loginRepository.logout().fold(
+            onSuccess = { null },
+            onFailure = { SESSION_LOST },
+        )
+    }
+
+    fun deleteMyData() = runAccountAction(AccountAction.Deleting) {
+        // 지우기에 실패하면 로그인은 그대로다. 지웠는데 익명 세션만 못 만들었으면 따로 알린다.
+        loginRepository.deleteMyData().fold(
+            onSuccess = { "내 기록을 지웠어요." },
+            onFailure = {
+                if (it is SessionLostException) SESSION_LOST else "기록을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            },
+        )
+    }
+
+    /** 계정 작업은 한 번에 하나만. 끝나면 [block]이 돌려준 안내를 띄운다. */
+    private fun runAccountAction(action: AccountAction, block: suspend () -> String?) {
+        if (_accountBusy.value != null) return
+        _accountBusy.value = action
+        _accountMessage.value = null
+        viewModelScope.launch {
+            try {
+                _accountMessage.value = block()
+            } finally {
+                _accountBusy.value = null
+            }
+        }
+    }
+
     private fun update(transform: (AppSettings) -> AppSettings) {
         viewModelScope.launch { appSettingsRepository.update(transform) }
     }
 }
+
+/** 계정 화면에서 진행 중인 작업. */
+enum class AccountAction { Refreshing, LoggingOut, Deleting }
+
+private const val SESSION_LOST = "로그아웃했지만 서버에 다시 연결하지 못했어요. 인터넷 연결을 확인하고 앱을 다시 열어 주세요."

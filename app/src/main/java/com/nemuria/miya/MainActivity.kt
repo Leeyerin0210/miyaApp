@@ -1,6 +1,7 @@
 package com.nemuria.miya
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -32,6 +33,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import com.nemuria.miya.data.repository.ChzzkLoginRepository
+import com.nemuria.miya.domain.model.LoginCallback
+import com.nemuria.miya.domain.model.LoginLink
 import com.nemuria.miya.ui.alarm.AlarmScreen
 import com.nemuria.miya.ui.auth.SignInGate
 import com.nemuria.miya.ui.components.MiyaBottomNavigationBar
@@ -68,10 +72,19 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var authRepository: com.nemuria.miya.domain.repository.AuthRepository
 
+    @Inject
+    lateinit var chzzkLoginRepository: ChzzkLoginRepository
+
+    /** 치지직 로그인 콜백을 받았다. 설정 > 계정을 열어 결과를 보여 준다. */
+    private var openAccountRequested by mutableStateOf(false)
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // 화면 회전 등으로 다시 만들어질 때는 같은 인텐트가 또 온다. 이미 처리했다.
+        if (savedInstanceState == null) handleLoginCallback(intent)
 
         // 미야가 고친 영상 초점을 앱을 열 때마다 기기에 맞춘다.
         //
@@ -112,6 +125,10 @@ class MainActivity : ComponentActivity() {
                 var alarmStartEditingTrigger by remember { mutableIntStateOf(0) }
                 // 갤러리에서 "이 목소리로 알람"을 눌렀을 때 넘겨줄 목소리
                 var alarmStartEditingVoiceId by remember { mutableStateOf<String?>(null) }
+
+                LaunchedEffect(openAccountRequested) {
+                    if (openAccountRequested) currentScreen = "profile"
+                }
 
                 // 홈 화면에 들어올 때 원격 적용 테마 동기화
                 LaunchedEffect(currentScreen) {
@@ -217,6 +234,8 @@ class MainActivity : ComponentActivity() {
                                 "profile" -> {
                                     com.nemuria.miya.ui.settings.SettingsHost(
                                         onNavigateToThemes = { currentScreen = "gallery" },
+                                        openAccount = openAccountRequested,
+                                        onAccountOpened = { openAccountRequested = false },
                                     )
                                 }
                             }
@@ -294,6 +313,28 @@ class MainActivity : ComponentActivity() {
                 .toSet()
             videoRepository.pruneToLimit(inUse, limitMb)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleLoginCallback(intent)
+    }
+
+    /**
+     * `miya://auth` 콜백이면 로그인을 앱 스코프에서 마무리하고 계정 화면을 연다.
+     *
+     * 최근 앱 목록에서 다시 열면 처음 인텐트가 그대로 온다. 그 티켓은 이미 썼으므로 무시한다.
+     */
+    private fun handleLoginCallback(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val data = intent.dataString ?: return
+        val callback = LoginLink.parseCallback(data)
+        if (callback == LoginCallback.NotOurs) return
+        chzzkLoginRepository.onCallback(callback)
+        openAccountRequested = true
+        // 같은 인텐트를 다시 읽어도 처리하지 않게 비운다.
+        setIntent(Intent(intent).setData(null))
     }
 
     override fun onStart() {

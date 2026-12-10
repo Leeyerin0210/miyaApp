@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Info
@@ -32,6 +33,12 @@ private data class SettingsEntry(
 )
 
 private val Entries = listOf(
+    SettingsEntry(
+        SettingsRoute.Account,
+        "계정",
+        "치지직 로그인, 구독 확인, 내 기록 지우기",
+        Icons.Outlined.AccountCircle,
+    ),
     SettingsEntry(
         SettingsRoute.Alarm,
         "알람",
@@ -70,7 +77,7 @@ private val Entries = listOf(
     ),
 )
 
-/** 설정 첫 화면. 묶음으로 들어가는 문 여섯 개만 둔다. */
+/** 설정 첫 화면. 묶음으로 들어가는 문 일곱 개만 둔다. */
 @Composable
 fun SettingsScreen(onOpen: (SettingsRoute) -> Unit) {
     val colors = MiyaTheme.colors

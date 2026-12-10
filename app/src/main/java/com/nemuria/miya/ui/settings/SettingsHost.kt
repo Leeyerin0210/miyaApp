@@ -2,6 +2,7 @@ package com.nemuria.miya.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -9,6 +10,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 /** 설정 안의 화면들. 하나의 탭 안에서만 오가므로 앱 전역 라우트로 올리지 않는다. */
 enum class SettingsRoute {
     Main,
+    Account,
     Alarm,
     Broadcast,
     Dnd,
@@ -33,6 +35,8 @@ enum class SettingsRoute {
 @Composable
 fun SettingsHost(
     onNavigateToThemes: () -> Unit,
+    openAccount: Boolean = false,
+    onAccountOpened: () -> Unit = {},
     settingsViewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val stack = remember { mutableStateListOf(SettingsRoute.Main) }
@@ -41,8 +45,20 @@ fun SettingsHost(
 
     BackHandler(enabled = stack.size > 1) { pop() }
 
+    // 치지직 로그인에서 돌아오면 결과를 보여 줄 계정 화면을 연다.
+    LaunchedEffect(openAccount) {
+        if (!openAccount) return@LaunchedEffect
+        if (stack.last() != SettingsRoute.Account) push(SettingsRoute.Account)
+        onAccountOpened()
+    }
+
     when (stack.last()) {
         SettingsRoute.Main -> SettingsScreen(onOpen = { push(it) })
+
+        SettingsRoute.Account -> AccountSettingsScreen(
+            viewModel = settingsViewModel,
+            onBack = { pop() },
+        )
 
         SettingsRoute.Alarm -> AlarmSettingsScreen(
             viewModel = settingsViewModel,

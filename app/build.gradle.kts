@@ -36,6 +36,11 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // 치지직 팬 로그인용 클라이언트 id. 비어 있으면 로그인 버튼이 "준비 중이에요"로 꺼진다.
+        // `-PchzzkFanClientId=…` 또는 gradle.properties로 넣는다.
+        val chzzkFanClientId = (project.findProperty("chzzkFanClientId") as String?).orEmpty()
+        buildConfigField("String", "CHZZK_FAN_CLIENT_ID", "\"$chzzkFanClientId\"")
     }
 
     signingConfigs {
