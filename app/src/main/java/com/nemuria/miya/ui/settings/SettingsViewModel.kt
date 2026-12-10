@@ -206,6 +206,7 @@ class SettingsViewModel @Inject constructor(
 
     /** "지금 확인"이 알려 준 서버의 마지막 구독 확인 시각(ms). */
     val lastCheckedAt: StateFlow<Long?> = loginRepository.lastCheckedAt
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** 빌드에 치지직 클라이언트 id가 없으면 false. 버튼을 "준비 중이에요"로 끈다. */
     val loginAvailable: Boolean get() = loginRepository.isAvailable
@@ -231,14 +232,15 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun logout() = runAccountAction(AccountAction.LoggingOut) {
+        // 실패하면 치지직 세션이 그대로 남는다. 다시 시도하면 된다.
         loginRepository.logout().fold(
             onSuccess = { null },
-            onFailure = { SESSION_LOST },
+            onFailure = { "인터넷에 연결한 뒤 다시 시도해 주세요" },
         )
     }
 
     fun deleteMyData() = runAccountAction(AccountAction.Deleting) {
-        // 지우기에 실패하면 로그인은 그대로다. 지웠는데 익명 세션만 못 만들었으면 따로 알린다.
+        // 지우기에 실패하면 로그인은 그대로다. 지웠는데 익명 세션만 못 만들었으면(드묾) 따로 알린다.
         loginRepository.deleteMyData().fold(
             onSuccess = { "내 기록을 지웠어요." },
             onFailure = {
@@ -269,4 +271,4 @@ class SettingsViewModel @Inject constructor(
 /** 계정 화면에서 진행 중인 작업. */
 enum class AccountAction { Refreshing, LoggingOut, Deleting }
 
-private const val SESSION_LOST = "로그아웃했지만 서버에 다시 연결하지 못했어요. 인터넷 연결을 확인하고 앱을 다시 열어 주세요."
+private const val SESSION_LOST = "인터넷에 연결되면 앱을 다시 열어 주세요"

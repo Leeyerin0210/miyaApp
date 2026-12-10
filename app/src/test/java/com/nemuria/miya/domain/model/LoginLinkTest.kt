@@ -77,4 +77,24 @@ class LoginLinkTest {
         assertEquals("${pkce.nonce}.${pkce.challenge}", pkce.state)
         assertNotEquals(pkce.verifier, LoginLink.newPkce(random).verifier)
     }
+
+    @Test fun `저장한 state가 없으면 Ignore`() {
+        assertEquals(CallbackDecision.Ignore, LoginLink.decideCallback(null, LoginCallback.Ticket(ticket, state)))
+        assertEquals(CallbackDecision.Ignore, LoginLink.decideCallback(null, LoginCallback.Failed(state)))
+    }
+
+    @Test fun `state가 다르면 Ignore`() {
+        assertEquals(CallbackDecision.Ignore, LoginLink.decideCallback("other", LoginCallback.Ticket(ticket, state)))
+        assertEquals(CallbackDecision.Ignore, LoginLink.decideCallback("other", LoginCallback.Failed(state)))
+        assertEquals(CallbackDecision.Ignore, LoginLink.decideCallback(state, LoginCallback.Failed(null)))
+        assertEquals(CallbackDecision.Ignore, LoginLink.decideCallback(state, LoginCallback.NotOurs))
+    }
+
+    @Test fun `state가 같고 티켓이면 Redeem`() {
+        assertEquals(CallbackDecision.Redeem(ticket), LoginLink.decideCallback(state, LoginCallback.Ticket(ticket, state)))
+    }
+
+    @Test fun `state가 같고 실패면 FailOurs`() {
+        assertEquals(CallbackDecision.FailOurs, LoginLink.decideCallback(state, LoginCallback.Failed(state)))
+    }
 }

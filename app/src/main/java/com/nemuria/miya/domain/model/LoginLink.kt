@@ -19,6 +19,18 @@ sealed interface LoginCallback {
     data object NotOurs : LoginCallback
 }
 
+/** 돌아온 콜백을 어떻게 할지. state가 우리가 보낸 값과 같을 때만 우리 로그인이다. */
+sealed interface CallbackDecision {
+    /** 우리 로그인이 티켓을 받았다. 저장한 verifier로 바꾼다. */
+    data class Redeem(val ticket: String) : CallbackDecision
+
+    /** 우리 로그인이 실패로 돌아왔다. */
+    data object FailOurs : CallbackDecision
+
+    /** 우리가 시작하지 않은 콜백이다. 저장한 값을 건드리지 않고 버린다. */
+    data object Ignore : CallbackDecision
+}
+
 /**
  * 한 번의 로그인 시도에 묶는 값들.
  *
@@ -56,6 +68,17 @@ object LoginLink {
         } else {
             LoginCallback.Failed(state)
         }
+    }
+
+    /**
+     * 콜백을 쓸지 정한다. state가 [storedState]와 다르면(또는 저장한 시도가 없으면) 남이 보낸
+     * 링크일 수 있으므로 무시한다 — 그래야 진행 중인 정상 로그인을 망치지 않는다.
+     */
+    fun decideCallback(storedState: String?, cb: LoginCallback): CallbackDecision = when {
+        storedState == null -> CallbackDecision.Ignore
+        cb is LoginCallback.Ticket && cb.state == storedState -> CallbackDecision.Redeem(cb.ticket)
+        cb is LoginCallback.Failed && cb.state == storedState -> CallbackDecision.FailOurs
+        else -> CallbackDecision.Ignore
     }
 
     /** verifier는 32바이트 난수(43자), nonce는 16바이트 난수(22자). 둘 다 base64url, 패딩 없음. */

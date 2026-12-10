@@ -8,9 +8,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import com.nemuria.miya.di.ApplicationScope
+import com.nemuria.miya.domain.model.CallbackDecision
 import com.nemuria.miya.domain.model.LoginCallback
 import com.nemuria.miya.domain.model.LoginLink
-import com.nemuria.miya.domain.repository.AuthRepository
 import com.nemuria.miya.ui.ChzzkLinks
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -48,7 +49,10 @@ data class RefreshResult(
     val stale: Boolean,
 )
 
-/** 로그아웃은 됐지만 익명 세션을 다시 만들지 못했다. 앱을 다시 열면 [AuthRepository]가 다시 만든다. */
+/**
+ * 서버에서 기록을 지웠지만 익명 세션을 만들지 못했다. 서버가 Auth 사용자를 이미 지웠으므로
+ * 이 기기의 치지직 세션은 쓸 수 없다. 앱을 다시 열면 세션 게이트가 익명 세션을 만든다.
+ */
 class SessionLostException(cause: Throwable) : Exception(cause)
 
 /** 딥링크로 돌아온 로그인의 진행 상태. 계정 화면이 보여 준다. */
@@ -67,8 +71,9 @@ sealed interface LoginStatus {
  * 딥링크를 가로챈 다른 앱은 쓰지 못한다(PKCE). state 비교는 우리가 시작하지 않은
  * 콜백을 걸러 낸다(CSRF).
  *
- * 로그아웃하거나 기록을 지우면 [AuthRepository.ensureSignedIn]으로 익명 세션에 돌아간다.
- * 보안 규칙이 모든 읽기에 세션을 요구하기 때문이다.
+ * 로그아웃하거나 기록을 지우면 signOut 없이 곧장 익명 로그인한다. Firebase는 익명이 아닌
+ * 유저를 새 익명 유저로 바로 바꾸므로 세션이 비는 순간이 없다. 보안 규칙이 모든 읽기에
+ * 세션을 요구해서, 세션이 비면 열려 있던 리스너가 닫히고 다시 열리지 않는다.
  */
 @Singleton
 class ChzzkLoginRepository @Inject constructor(
@@ -76,21 +81,20 @@ class ChzzkLoginRepository @Inject constructor(
     private val auth: FirebaseAuth,
     private val functions: FirebaseFunctions,
     private val firestore: FirebaseFirestore,
-    private val authRepository: AuthRepository,
     private val entitlementRepository: EntitlementRepository,
     @ApplicationScope private val appScope: CoroutineScope,
 ) {
-    // 로그인을 마칠 때까지만 두는 값. 백업에서 뺀다(backup_rules.xml).
+    // 로그인 중인 verifier·state와 uid별 마지막 확인 시각. 백업에서 뺀다(backup_rules.xml).
     private val prefs = context.getSharedPreferences("miya_login", Context.MODE_PRIVATE)
     private val random = SecureRandom()
 
     private val _loginStatus = MutableStateFlow<LoginStatus>(LoginStatus.Idle)
     val loginStatus: StateFlow<LoginStatus> = _loginStatus.asStateFlow()
 
-    private val _lastCheckedAt = MutableStateFlow<Long?>(null)
+    private val checkedAtChanged = MutableStateFlow(0)
 
-    /** 마지막 "지금 확인"이 알려 준 서버의 구독 정보 시각. 아직 확인하지 않았으면 null. */
-    val lastCheckedAt: StateFlow<Long?> = _lastCheckedAt.asStateFlow()
+    /** 지금 유저가 마지막 "지금 확인"에서 받은 서버의 구독 정보 시각. 아직 확인하지 않았으면 null. */
+    val lastCheckedAt: Flow<Long?> = combine(currentUid(), checkedAtChanged) { uid, _ -> uid?.let(::checkedAtOf) }
 
     /** 클라이언트 id가 빌드에 들어 있어야 로그인할 수 있다. */
     val isAvailable: Boolean get() = ChzzkLinks.FAN_CLIENT_ID.isNotEmpty()
@@ -111,13 +115,25 @@ class ChzzkLoginRepository @Inject constructor(
         }
     }
 
-    /** 딥링크 콜백을 앱 스코프에서 마무리한다. 화면이 사라져도 끝까지 간다. */
-    fun onCallback(cb: LoginCallback) {
-        if (cb == LoginCallback.NotOurs) return
+    /**
+     * 딥링크 콜백을 받는다. 우리가 시작한 로그인이 아니면 저장한 값을 건드리지 않고 false.
+     * 우리 것이면 저장한 값을 지우고(한 번만 쓴다) 앱 스코프에서 마무리한 뒤 true.
+     */
+    fun onCallback(cb: LoginCallback): Boolean {
+        val decision = LoginLink.decideCallback(prefs.getString(KEY_STATE, null), cb)
+        if (decision == CallbackDecision.Ignore) return false
+        val verifier = prefs.getString(KEY_VERIFIER, null)
+        clearPending()
+        if (decision !is CallbackDecision.Redeem || verifier == null) {
+            _loginStatus.value = LoginStatus.Failed
+            return true
+        }
         _loginStatus.value = LoginStatus.InProgress
         appScope.launch {
-            _loginStatus.value = if (complete(cb).isSuccess) LoginStatus.Idle else LoginStatus.Failed
+            // 화면이 사라져도 끝까지 간다.
+            _loginStatus.value = if (redeem(decision.ticket, verifier).isSuccess) LoginStatus.Idle else LoginStatus.Failed
         }
+        return true
     }
 
     /** 실패 안내를 닫는다. */
@@ -125,48 +141,53 @@ class ChzzkLoginRepository @Inject constructor(
         if (_loginStatus.value == LoginStatus.Failed) _loginStatus.value = LoginStatus.Idle
     }
 
+    /** 티켓을 커스텀 토큰으로 바꿔 로그인하고 클레임을 새로 읽는다. */
+    private suspend fun redeem(ticket: String, verifier: String): Result<Unit> = runCatching {
+        val data = functions.getHttpsCallable("redeemLoginTicket")
+            .call(mapOf("ticket" to ticket, "verifier" to verifier))
+            .await()
+            .getData() as? Map<*, *>
+        val token = data?.get("customToken") as? String ?: error("no custom token")
+        auth.signInWithCustomToken(token).await()
+        entitlementRepository.refreshClaims(force = true)
+        Unit
+    }.onFailure { Log.w(TAG, "치지직 로그인 실패", it) } // 티켓·verifier는 남기지 않는다
+
     /**
-     * state가 저장한 값과 같은지 보고 티켓을 바꿔 로그인한다.
-     * 결과와 상관없이 저장한 verifier·state는 지운다 — 한 번의 시도에만 쓴다.
+     * 익명 세션으로 바꿔 로그아웃한다. 오프라인이라 실패하면 치지직 세션이 그대로 남는다 —
+     * 세션 없는 상태를 만들지 않는다.
      */
-    suspend fun complete(cb: LoginCallback): Result<Unit> {
-        val storedState = prefs.getString(KEY_STATE, null)
-        val verifier = prefs.getString(KEY_VERIFIER, null)
-        clearPending()
-        if (cb !is LoginCallback.Ticket) return Result.failure(IllegalStateException("login failed"))
-        if (storedState == null || verifier == null || storedState != cb.state) {
-            return Result.failure(IllegalStateException("state mismatch"))
+    suspend fun logout(): Result<Unit> = signInAnonymously()
+
+    /**
+     * 서버의 회원 기록과 Auth 사용자를 지우고 익명 세션으로 바꾼다.
+     *
+     * 서버 삭제가 실패하면 아무것도 바뀌지 않는다. 삭제는 됐는데 익명 로그인이 실패하면
+     * 이 기기의 치지직 세션은 이미 죽었으므로 한 번 더 시도하고, 그래도 안 되면
+     * [SessionLostException]을 돌려준다.
+     */
+    suspend fun deleteMyData(): Result<Unit> {
+        val uid = auth.currentUser?.uid
+        runCatching { functions.getHttpsCallable("deleteMyData").call().await() }
+            .onFailure { return Result.failure(it) }
+        if (uid != null) {
+            entitlementRepository.forget(uid)
+            prefs.edit().remove(KEY_CHECKED_AT + uid).apply()
+            checkedAtChanged.value++
         }
-        return runCatching {
-            val data = functions.getHttpsCallable("redeemLoginTicket")
-                .call(mapOf("ticket" to cb.ticket, "verifier" to verifier))
-                .await()
-                .getData() as? Map<*, *>
-            val token = data?.get("customToken") as? String ?: error("no custom token")
-            auth.signInWithCustomToken(token).await()
-            _lastCheckedAt.value = null
-            entitlementRepository.refreshClaims(force = true)
-            Unit
-        }.onFailure { Log.w(TAG, "치지직 로그인 실패", it) } // 티켓·verifier는 남기지 않는다
+        return signInAnonymously()
+            .recoverCatching { signInAnonymously().getOrThrow() }
+            .recoverCatching { throw SessionLostException(it) }
     }
 
-    /** 로그아웃하고 익명 세션으로 돌아간다. 익명 세션을 못 만들면(오프라인) [SessionLostException]. */
-    suspend fun logout(): Result<Unit> {
-        auth.signOut()
-        _lastCheckedAt.value = null
-        return authRepository.ensureSignedIn().recoverCatching { throw SessionLostException(it) }
-    }
-
-    /** 서버의 회원 기록과 Auth 사용자를 지우고 익명 세션으로 돌아간다. */
-    suspend fun deleteMyData(): Result<Unit> = runCatching {
-        functions.getHttpsCallable("deleteMyData").call().await()
-    }.fold(
-        onSuccess = { logout() },
-        onFailure = { Result.failure(it) },
-    )
+    private suspend fun signInAnonymously(): Result<Unit> = runCatching {
+        auth.signInAnonymously().await()
+        Unit
+    }.onFailure { Log.w(TAG, "익명 세션으로 바꾸지 못함", it) }
 
     /** 서버에 구독 정보를 다시 받아 오게 하고, 바뀐 클레임을 읽는다. */
     suspend fun refreshNow(): Result<RefreshResult> = runCatching {
+        val uid = auth.currentUser?.uid
         val data = functions.getHttpsCallable("refreshNow").call().await().getData() as? Map<*, *>
             ?: error("no data")
         val result = RefreshResult(
@@ -175,7 +196,12 @@ class ChzzkLoginRepository @Inject constructor(
             syncedAtMs = (data["syncedAt"] as? Number)?.toLong(),
             stale = data["stale"] as? Boolean ?: false,
         )
-        _lastCheckedAt.value = result.syncedAtMs
+        if (uid != null) {
+            prefs.edit().apply {
+                if (result.syncedAtMs != null) putLong(KEY_CHECKED_AT + uid, result.syncedAtMs) else remove(KEY_CHECKED_AT + uid)
+            }.apply()
+            checkedAtChanged.value++
+        }
         entitlementRepository.refreshClaims(force = true)
         result
     }
@@ -213,6 +239,9 @@ class ChzzkLoginRepository @Inject constructor(
         awaitClose { registration.remove() }
     }
 
+    private fun checkedAtOf(uid: String): Long? =
+        if (prefs.contains(KEY_CHECKED_AT + uid)) prefs.getLong(KEY_CHECKED_AT + uid, 0) else null
+
     private fun clearPending() {
         prefs.edit().remove(KEY_STATE).remove(KEY_VERIFIER).apply()
     }
@@ -221,6 +250,7 @@ class ChzzkLoginRepository @Inject constructor(
         const val TAG = "MiyaLogin"
         const val KEY_STATE = "state"
         const val KEY_VERIFIER = "verifier"
+        const val KEY_CHECKED_AT = "checked_at_"
         const val CHZZK_UID_PREFIX = "chzzk_"
     }
 }

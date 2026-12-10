@@ -116,6 +116,11 @@ class EntitlementRepository @Inject constructor(
         auth.addIdTokenListener(FirebaseAuth.IdTokenListener { appScope.launch { tracker.refresh(false) } })
     }
 
+    /** 이 uid의 구독 개월수 캐시를 지운다. 내 기록 지우기에서 쓴다. */
+    fun forget(uid: String) {
+        prefs.edit().remove(uid).apply()
+    }
+
     /** 토큰을 다시 읽어 상태를 낸다. [force]면 서버에서 새로 받는다. 실패하면 이전 값을 둔다. */
     suspend fun refreshClaims(force: Boolean) = tracker.refresh(force)
 }

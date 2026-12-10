@@ -331,10 +331,10 @@ class MainActivity : ComponentActivity() {
         val data = intent.dataString ?: return
         val callback = LoginLink.parseCallback(data)
         if (callback == LoginCallback.NotOurs) return
-        chzzkLoginRepository.onCallback(callback)
-        openAccountRequested = true
         // 같은 인텐트를 다시 읽어도 처리하지 않게 비운다.
         setIntent(Intent(intent).setData(null))
+        // 우리가 시작하지 않은 로그인의 콜백이면 화면도 옮기지 않는다.
+        if (chzzkLoginRepository.onCallback(callback)) openAccountRequested = true
     }
 
     override fun onStart() {
