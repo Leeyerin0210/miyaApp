@@ -16,18 +16,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
@@ -47,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.nemuria.miya.domain.model.DateSource
 import com.nemuria.miya.ui.components.SoftBadge
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.SoftPillButton
@@ -55,6 +63,8 @@ import com.nemuria.miya.ui.onboarding.OnboardingStep
 import com.nemuria.miya.ui.openChzzkChannel
 import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.ThemeManager
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun HomeScreen(
@@ -71,6 +81,9 @@ fun HomeScreen(
     HomeContent(
         uiState = uiState.copy(isLive = isLive),
         onToggleBroadcastAlarm = viewModel::toggleBroadcastAlarm,
+        onAnswerFollowOffer = viewModel::answerFollowOffer,
+        onUseFollowDate = viewModel::useFollowDate,
+        onPickCustomDate = viewModel::pickCustomDate,
         onNavigate = onNavigate,
         onboardingStep = onboardingStep,
         onOnboardingTargetPositioned = onOnboardingTargetPositioned,
@@ -81,11 +94,53 @@ fun HomeScreen(
 fun HomeContent(
     uiState: HomeUiState,
     onToggleBroadcastAlarm: () -> Unit = {},
+    onAnswerFollowOffer: (Boolean) -> Unit = {},
+    onUseFollowDate: () -> Unit = {},
+    onPickCustomDate: (LocalDate) -> Unit = {},
     onNavigate: (String) -> Unit = {},
     onboardingStep: OnboardingStep? = null,
     onOnboardingTargetPositioned: (Rect) -> Unit = {},
 ) {
     val colors = MiyaTheme.colors
+    var showDateSheet by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    uiState.followOfferDateText?.let { dateText ->
+        AlertDialog(
+            onDismissRequest = { onAnswerFollowOffer(false) },
+            title = { Text("팔로우 날짜($dateText)로 바꿀까요?") },
+            confirmButton = { TextButton(onClick = { onAnswerFollowOffer(true) }) { Text("바꾸기") } },
+            dismissButton = { TextButton(onClick = { onAnswerFollowOffer(false) }) { Text("그대로 두기") } },
+        )
+    }
+    if (showDateSheet) {
+        DateAnchorSheet(
+            canUseFollow = uiState.canUseFollow,
+            onUseFollow = {
+                onUseFollowDate()
+                showDateSheet = false
+            },
+            onPickDate = {
+                showDateSheet = false
+                showDatePicker = true
+            },
+            onDismiss = { showDateSheet = false },
+        )
+    }
+    if (showDatePicker) {
+        val today = remember { LocalDate.now() }
+        CustomDatePickerDialog(
+            initial = uiState.meetingStartText.takeIf { it.isNotEmpty() }
+                ?.let { runCatching { LocalDate.parse(it, DateTimeFormatter.ofPattern("yyyy.MM.dd")) }.getOrNull() }
+                ?: today,
+            today = today,
+            onPicked = {
+                onPickCustomDate(it)
+                showDatePicker = false
+            },
+            onDismiss = { showDatePicker = false },
+        )
+    }
 
     // 스크롤 없이 한 화면에 담기도록: 히어로가 남는 공간을 모두 차지(weight)하고,
     // 나머지 섹션은 고정 높이로 하단에 배치.
@@ -150,6 +205,8 @@ fun HomeContent(
             DaysCounter(
                 daysSinceMeeting = uiState.daysSinceMeeting,
                 meetingStartText = uiState.meetingStartText,
+                dateSource = uiState.dateSource,
+                onDateClick = { showDateSheet = true },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 20.dp, bottom = 16.dp),
@@ -291,6 +348,8 @@ private fun DaysCounter(
     daysSinceMeeting: Long,
     meetingStartText: String,
     modifier: Modifier = Modifier,
+    dateSource: DateSource = DateSource.FIRST_RUN,
+    onDateClick: () -> Unit = {},
 ) {
     val colors = MiyaTheme.colors
     Column(modifier = modifier) {
@@ -315,11 +374,41 @@ private fun DaysCounter(
             )
         }
         if (meetingStartText.isNotEmpty()) {
-            Text(
-                text = "${meetingStartText}부터 함께했어요 📅",
-                fontSize = 13.sp,
-                color = colors.inkMuted,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clickable(onClick = onDateClick)
+                    .padding(vertical = 4.dp),
+            ) {
+                Text(
+                    text = meetingStartText,
+                    fontSize = 13.sp,
+                    color = colors.inkMuted,
+                )
+                when (dateSource) {
+                    DateSource.FOLLOW -> {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Filled.Favorite,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text(text = "팔로우", fontSize = 13.sp, color = colors.primary)
+                    }
+                    DateSource.CUSTOM -> {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = "직접 고른 날짜",
+                            tint = colors.inkMuted,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                    DateSource.FIRST_RUN -> Unit
+                }
+            }
         }
     }
 }
@@ -577,7 +666,7 @@ private fun HomeTopBarPreview() {
 @Composable
 private fun DaysCounterPreview() {
     MiyaTheme {
-        DaysCounter(daysSinceMeeting = 658, meetingStartText = "2024.10.25부터 함께했어요")
+        DaysCounter(daysSinceMeeting = 128, meetingStartText = "2025.08.03", dateSource = DateSource.FOLLOW)
     }
 }
 

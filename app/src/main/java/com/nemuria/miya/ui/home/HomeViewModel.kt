@@ -2,7 +2,15 @@ package com.nemuria.miya.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nemuria.miya.data.local.DateAnchorStore
+import com.nemuria.miya.data.repository.ChzzkLoginRepository
+import com.nemuria.miya.data.repository.EntitlementRepository
 import com.nemuria.miya.domain.model.DDay
+import com.nemuria.miya.domain.model.DateSource
+import com.nemuria.miya.domain.model.daysSince
+import com.nemuria.miya.domain.model.parseFollowDate
+import com.nemuria.miya.domain.model.resolveAnchor
+import com.nemuria.miya.domain.model.shouldOfferFollow
 import com.nemuria.miya.domain.model.LiveBadge
 import com.nemuria.miya.domain.model.StreamSchedule
 import com.nemuria.miya.domain.repository.BroadcastSettingsRepository
@@ -56,6 +64,12 @@ data class HomeUiState(
     val mainImageUrl: String? = null,
     val daysSinceMeeting: Long = 0,
     val meetingStartText: String = "",
+    /** 함께한 날의 출처. 날짜 줄 옆 표시가 이걸 따른다. */
+    val dateSource: DateSource = DateSource.FIRST_RUN,
+    /** 로그인했고 팔로우 날짜를 알 때만 true. 시트의 "팔로우 날짜 쓰기"가 이걸 본다. */
+    val canUseFollow: Boolean = false,
+    /** 팔로우 날짜로 바꿀지 물을 때의 날짜 글자("yyyy.MM.dd"). 묻지 않을 때는 null. */
+    val followOfferDateText: String? = null,
     val nextBroadcast: NextBroadcastUi? = null,
     val broadcastAlarmEnabled: Boolean = false,
     val ddays: List<HomeDDayUi> = emptyList(),
@@ -75,6 +89,9 @@ class HomeViewModel @Inject constructor(
     private val ddayRepository: DDayRepository,
     private val noticeRepository: NoticeRepository,
     private val liveStatusRepository: LiveStatusRepository,
+    private val dateAnchorStore: DateAnchorStore,
+    private val chzzkLoginRepository: ChzzkLoginRepository,
+    private val entitlementRepository: EntitlementRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -99,6 +116,9 @@ class HomeViewModel @Inject constructor(
     ) { snapshot, now -> LiveBadge.isLive(snapshot, now) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(LIVE_STOP_TIMEOUT_MILLIS), false)
 
+    // init보다 먼저 만들어져야 한다(init의 launch가 바로 읽는다).
+    private val anchorPrefs = MutableStateFlow(readAnchorPrefs())
+
     init {
         // 적용 테마의 메인 이미지 반영
         viewModelScope.launch {
@@ -107,13 +127,23 @@ class HomeViewModel @Inject constructor(
             }
         }
 
-        // 함께한 날 (로컬 고정값)
-        val today: LocalDate = dateTimeProvider.nowLocalDate()
-        _uiState.update {
-            it.copy(
-                daysSinceMeeting = DDayCalculator.getDaysSince(HomeDefaults.MEETING_START_DATE, today),
-                meetingStartText = HomeDefaults.MEETING_START_DATE.format(DateTimeFormatter.ofPattern("yyyy.MM.dd")),
-            )
+        // 함께한 날: 기기에 저장한 설정과 치지직 팔로우 날짜로 기준일을 정한다.
+        val firstRun = dateAnchorStore.firstRunDate
+        viewModelScope.launch {
+            combine(anchorPrefs, followDate()) { prefs, follow ->
+                val today = dateTimeProvider.nowLocalDate()
+                val anchor = resolveAnchor(firstRun, prefs.custom, prefs.useFollow, follow)
+                val offer = shouldOfferFollow(prefs.custom, prefs.useFollow, follow, prefs.offerAsked)
+                _uiState.update {
+                    it.copy(
+                        daysSinceMeeting = daysSince(anchor.date, today),
+                        meetingStartText = anchor.date.format(DATE_FORMAT),
+                        dateSource = anchor.source,
+                        canUseFollow = follow != null,
+                        followOfferDateText = if (offer) follow?.format(DATE_FORMAT) else null,
+                    )
+                }
+            }.collect { }
         }
 
         // D-DAY 카드 목록 (Firestore ddays 컬렉션)
@@ -164,6 +194,47 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    private data class AnchorPrefs(
+        val custom: LocalDate?,
+        val useFollow: Boolean,
+        val offerAsked: Boolean,
+    )
+
+    private fun readAnchorPrefs() = AnchorPrefs(
+        custom = dateAnchorStore.customDate,
+        useFollow = dateAnchorStore.useFollow,
+        offerAsked = dateAnchorStore.followOfferAsked,
+    )
+
+    /** 로그인했고 서버가 팔로우 날짜를 알 때만 값이 있다. 로그아웃하면 null로 돌아가 첫 실행일로 되돌아간다. */
+    private fun followDate() = combine(
+        entitlementRepository.entitlement,
+        chzzkLoginRepository.observeMember(),
+    ) { entitlement, member ->
+        if (entitlement.signedIn) parseFollowDate(member?.followDate) else null
+    }
+
+    /** "팔로우 날짜로 바꿀까요?"에 대한 답. 어느 쪽이든 다시 묻지 않는다. */
+    fun answerFollowOffer(accept: Boolean) {
+        dateAnchorStore.followOfferAsked = true
+        if (accept) dateAnchorStore.useFollow = true
+        anchorPrefs.value = readAnchorPrefs()
+    }
+
+    /** 시트의 "팔로우 날짜 쓰기". 직접 고른 날짜는 지운다(방금 한 선택이 이긴다). */
+    fun useFollowDate() {
+        dateAnchorStore.customDate = null
+        dateAnchorStore.useFollow = true
+        anchorPrefs.value = readAnchorPrefs()
+    }
+
+    /** 시트의 "날짜 직접 고르기". 미래 날짜는 받지 않는다. */
+    fun pickCustomDate(date: LocalDate) {
+        if (date.isAfter(dateTimeProvider.nowLocalDate())) return
+        dateAnchorStore.customDate = date
+        anchorPrefs.value = readAnchorPrefs()
+    }
+
     /** 다음 방송 카드의 알림 버튼 = 방송 알림 전역 토글. */
     fun toggleBroadcastAlarm() {
         viewModelScope.launch {
@@ -173,6 +244,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private companion object {
+        val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd")
         const val LIVE_TICK_MILLIS = 60_000L
 
         /** 화면이 잠깐 가려지는 정도(회전, 짧은 전환)로는 리스너를 다시 붙이지 않게 둔다. */
