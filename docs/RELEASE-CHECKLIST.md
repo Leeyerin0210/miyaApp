@@ -215,13 +215,108 @@ LIVE 배지가 그것을 읽는다. **이 순서**로 한다. 앱을 먼저 내�
    재부팅 포함) `BroadcastAlarmScheduler.sync()`가 돌아 남아 있던 편성표 정각 예약을 한 번 지우고,
    방송 알림을 켜 둔 유저라면 토픽을 구독한다. 편성표 화면을 열 필요가 없다.
 
+### 1-11. 치지직 로그인·구독자 테마 배포 (2026-12-10)
+
+**이 순서로 한다.** 앞 단계가 비면 뒤 단계가 조용히 안 된다(특히 3~6). 이 배포는 앱 공개 전에
+끝내고, 8번의 시험을 통과한 뒤에 앱을 낸다. **법률 검토를 받은 문구가 아니다** — 앱 안 처리
+방침(`InfoSettingsScreen.PrivacyInfoScreen`)은 정식 배포 전에 한 번 확인받는 것을 권한다.
+
+0. **(출시 전 필수) 장기 미사용 회원 정리 함수를 만든다.** 설계(spec §8)는 1년 넘게 쓰지 않은
+   회원을 지우기로 했지만 **함수가 아직 없다.** 처리방침은 그래서 "내 기록 지우기 전까지
+   보관"이라고만 적었고 자동 삭제를 약속하지 않는다. 함수를 만들면(`lastSeenAt` 기준, `members`
+   문서와 Auth 사용자 삭제) 처리방침의 보관 문구와 `APP-OVERVIEW` §2.1을 함께 고친다. 늦어도
+   **공개 1년 뒤**까지는 있어야 하고, 만들지 않을 거라면 처리방침의 보유 문구는 지금 그대로 둔다.
+1. **치지직 개발자 센터에 앱을 두 개 등록한다.** 하나로 합치면 팬 로그인 동의 화면에 "내 채널
+   구독자 조회"가 떠서 거부감을 주고, 리디렉션 URL도 하나뿐이라 콜백이 서로 덮는다.
+   | 앱 | 권한 | 리디렉션 URL |
+   |---|---|---|
+   | 팬용 | 유저 정보 조회만 | `https://asia-northeast3-miya-app-42753.cloudfunctions.net/chzzkAuthCallback` |
+   | 미야용 | 유저 정보 + 구독자 + 팔로워 조회 | `chzzkStreamerCallback`의 배포 URL(보통 `https://asia-northeast3-miya-app-42753.cloudfunctions.net/chzzkStreamerCallback`) |
+
+   각 앱의 Client ID와 Client Secret을 받아 둔다. 미야용 리디렉션이 팬 로그인으로 덮이면
+   동기화가 조용히 깨진다.
+2. **비밀 값 세 개를 Secret Manager에 넣는다.**
+   ```bash
+   firebase functions:secrets:set CHZZK_FAN_CLIENT_SECRET
+   firebase functions:secrets:set CHZZK_STREAMER_CLIENT_SECRET
+   openssl rand -base64 32          # 32바이트 키가 나온다
+   firebase functions:secrets:set TOKEN_ENC_KEY   # 위 값을 붙여 넣는다
+   ```
+   `TOKEN_ENC_KEY`는 **미야 토큰을 암호화하는 키(AES-256-GCM)** 이다. 잃거나 바꾸면 저장된 미야
+   토큰을 못 읽어 다시 연동해야 한다. 미야 토큰 자체는 Firestore `private/chzzkStreamer`에 암호화돼
+   있다(일회용 Refresh Token을 트랜잭션 리스로 갱신해야 해서 Secret Manager가 아니라 Firestore에
+   둔다 — `APP-OVERVIEW` §6).
+3. **`functions/.env`를 채운다.**
+   ```bash
+   cp functions/.env.example functions/.env
+   ```
+   | 키 | 값 |
+   |---|---|
+   | `CHZZK_CHANNEL_ID` | 예제에 들어 있는 미야 채널 id |
+   | `CHZZK_FAN_CLIENT_ID` | 팬용 앱의 Client ID |
+   | `CHZZK_STREAMER_CLIENT_ID` | 미야용 앱의 Client ID |
+   | `CHZZK_STREAMER_REDIRECT_URI` | 1번에 등록한 미야용 리디렉션 URL과 **똑같이** |
+   | `ADMIN_WEB_URL` | 관리자 웹 주소(끝에 `/` 없이). 예: `https://miya-admin.web.app` |
+4. **앱에 팬용 Client ID를 넣는다.** `gradle.properties`(또는 `-P`)에 `chzzkFanClientId=<팬용 Client ID>`.
+   `BuildConfig.CHZZK_FAN_CLIENT_ID`로 들어간다. 비어 있으면 로그인 버튼이 동작하지 않는다.
+   Client ID는 비밀이 아니지만 `gradle.properties`가 저장소에 올라가는 파일이면 로컬
+   `~/.gradle/gradle.properties`에 둔다.
+5. **Functions 실행 서비스 계정에 `roles/iam.serviceAccountTokenCreator`를 준다.**
+   `createCustomToken`이 이 권한 없이는 `redeemLoginTicket`에서 실패한다. IAM에서 Functions
+   런타임 서비스 계정(2세대 기본값은 Compute Engine 기본 서비스 계정)에 **자기 자신에 대한**
+   서비스 계정 토큰 생성자 역할을 준다.
+   ```bash
+   gcloud iam service-accounts add-iam-policy-binding <런타임 서비스 계정 이메일> \
+     --member="serviceAccount:<런타임 서비스 계정 이메일>" \
+     --role="roles/iam.serviceAccountTokenCreator"
+   ```
+6. **Firestore TTL 정책 두 개.** 콘솔 Firestore > TTL(또는 gcloud)에서 컬렉션 그룹
+   `loginTickets`의 `expiresAt`, `streamerLinkStates`의 `expiresAt`에 건다. 안 걸면 만료된
+   문서가 쌓일 뿐 동작은 한다(함수가 만료를 직접 검사한다).
+7. **Storage 버킷 CORS에 관리자 웹 주소가 있는지 본다.** 표지 자동 생성이 `getBlob`(XHR)으로
+   원본을 받으므로 CORS가 없으면 실패한다(1-6, `cors.json`). 새 관리자 주소를 쓴다면 추가한다.
+   ```bash
+   gcloud storage buckets update gs://<버킷> --cors-file=cors.json
+   ```
+   **표지 자동 생성은 Chrome/Edge에서만 동작한다**(Safari는 캔버스 흐림 필터를 거부한다).
+8. **규칙·Storage 규칙·Functions를 함께 배포한다.**
+   ```bash
+   firebase deploy --only firestore:rules,storage,functions
+   ```
+   규칙만 먼저 나가고 함수가 늦으면 로그인이 안 되고, 함수만 먼저 나가면 잠금이 서버에서 안
+   걸린다. 한 번에 낸다. 이어서 **관리자 웹을 배포한다**(`cd admin && npm run build`, 이어서
+   `firebase deploy --only hosting`).
+9. **관리자 웹 `/chzzk`에서 미야 계정을 연동한다.** 미야 본인의 치지직 계정으로 인증한다.
+   연동 상태·토큰 만료까지 남은 날·마지막 동기화 시각이 보여야 한다.
+10. **운영자 권한으로 끝까지 시험한다**(spec §10-2). 앱에서 치지직 로그인 → 관리자 웹에서 그
+    회원에게 `grantSubMonth`로 N개월 권한 부여 → 앱에서 "지금 확인" → 잠긴 테마·목소리가 열림
+    → 그 목소리로 알람을 만들어 울려 봄 → 권한 회수 → "지금 확인" → 다시 잠김 → 같은 알람이
+    **기본 알람음으로** 울림. 구독을 열 수 있는 테스트 채널이 있으면 실제 구독으로도 한다.
+    "내 기록 지우기" 뒤 Firestore에서 `members/{uid}`가 사라지는지도 본다.
+11. **Cloud Monitoring 로그 기반 알림 세 개를 건다.** 조회 실패는 사용자 화면에 조용히
+    잠금이 풀리지 않는 것으로만 드러나서, 알림이 없으면 아무도 모른다.
+    | 로그 문구(함수 로그에 이 문구가 있으면) | 의미 | 조치 |
+    |---|---|---|
+    | `streamer token refresh failed` | 미야 토큰 갱신 실패(ERROR) | 30일 안에 관리자 웹에서 다시 연동 |
+    | `subscriber sync stale` | 구독자·팔로워 동기화가 24시간 넘게 멈춤(ERROR) | 치지직 장애인지, 미야 토큰이 죽었는지 확인 |
+    | `streamer token commit failed after refresh; relink required` | 갱신은 됐는데 새 토큰 저장에 실패 — **옛 토큰은 이미 죽었다** | 곧바로 관리자 웹에서 다시 연동 |
+
+    세 문구 모두 심각도 ERROR다. 알림 채널은 운영팀 메일(`nemuriamiya@gmail.com`).
+
+**알려진 한계(출시 판단에 필요)**: 클레임은 최대 1시간 늦게 반영된다("지금 확인"으로 강제).
+알람이 울릴 때의 잠금 판정은 기기에 캐시된 구독 상태를 쓴다. 구독 `month`가 누적인지 연속인지는
+미야 채널 구독을 연 뒤 실제 값으로 확인한다. 커스텀 스킴 딥링크는 앱의 진위를 증명하지 못한다
+(PKCE 결합이 가로채기는 막지만 악의적 앱이 자기 로그인을 시작하는 것은 못 막는다). 이 버전을
+처음 실행하는 기존 유저의 날짜 카운터는 그날부터 다시 센다.
+
 ## 2. 끝난 것 (검증 방법 포함)
 
 | 항목 | 상태 | 확인 방법 |
 |---|---|---|
 | release 빌드 (R8 난독화·리소스 축소) | 통과 | `./gradlew :app:bundleRelease` |
 | lint (전체 / 치명) | 오류 0 | `./gradlew :app:lintRelease` |
-| 단위 테스트 | 172개 통과 | `./gradlew :app:testDebugUnitTest` |
+| 단위 테스트 | 266개 통과 | `./gradlew :app:testDebugUnitTest` |
+| 서버·규칙·관리자 웹 테스트 | functions 162 · 규칙 65 · admin 144개 통과 (2026-12-10) | `cd functions && npm test` / `cd tests && npm test` / `cd admin && npm test` |
 | DB 마이그레이션 전략 | 정해짐 | 파괴적 폴백 제거, 스키마를 `app/schemas/`에 커밋 |
 | 서명 설정 배관 | 준비됨 | `keystore.properties`만 채우면 동작 |
 | 백업에서 민감 파일 제외 | 완료 | `backup_rules.xml`, `data_extraction_rules.xml` |
@@ -293,9 +388,10 @@ QA 중에 확인된, 고치지 않은 동작 하나 — **알람 두 개가 1분
 
 ## 3. 이 앱이 실제로 다루는 데이터 (코드 기준)
 
-**지금 우리 서버에는 개인정보를 저장하지 않는다.** 로그인·회원가입이 없고(§2.1), Analytics를
-의존성에서 걷어냈다. 방송 알림을 켠 유저에 한해 FCM 토큰이 생기고 Google로 가지만, 우리
-서버로는 오지 않는다. 그래서 동의 절차는 없고, 처리방침은 앱 안의 짧은 안내로 둔다(1-2).
+**로그인하지 않은 유저의 개인정보는 우리 서버에 없다. 치지직으로 로그인한 유저는 `members/{uid}`
+한 문서가 생긴다**(2026-12-10~). Analytics는 의존성에서 걷어냈다. 방송 알림을 켠 유저에 한해
+FCM 토큰이 생기고 Google로 가지만, 우리 서버로는 오지 않는다. 로그인은 서비스 제공에 필요한
+처리라 별도 동의 없이 로그인 화면과 앱 안 처리방침(1-2)에서 알린다.
 
 이것은 **지금 기능의 상태이지 넘으면 안 되는 선이 아니다**(2026-12-09 정정). 처리방침을
 피하려던 진짜 이유는 운영자(미야)의 실명·전화번호를 드러내지 않는 것이었고, 처리방침을
@@ -308,10 +404,12 @@ QA 중에 확인된, 고치지 않은 동작 하나 — **알람 두 개가 1분
 |---|---|---|---|
 | 익명 세션 id(uid) | Firebase Auth | 첫 실행 | 보안 규칙이 요구. 설치본에 묶인 난수이고 사람과 연결되지 않는다 |
 | FCM 등록 토큰 + FCM SDK가 붙이는 기기 정보 | **Google**(FCM). 우리 서버로는 오지 않는다 | 방송 알림을 켤 때만. 끄면 구독 해제·`deleteToken()` | 토픽 `miya_live` 구독. 자동 초기화를 매니페스트에서 꺼 두어 알림을 켜기 전에는 토큰이 없다. `onNewToken`은 비어 있다 |
+| 치지직 채널 id, 구독 여부·개월 수·티어, 팔로우 날짜, 동기화·가입·마지막 사용 시각, 운영자 권한(개월·기한·사유), 클레임 값 | **Google(Firebase)** `members/{uid}` | **치지직으로 로그인한 유저만** | 구독자 전용 테마 잠금, 날짜 카운터. 닉네임과 구독자·팔로워 목록 원본은 저장하지 않는다. 지우는 길은 "내 기록 지우기"(`deleteMyData`). 정보 출처는 네이버 치지직 |
+| 미야의 치지직 토큰 | Firestore `private/chzzkStreamer`(AES-256-GCM, 키는 Secret Manager `TOKEN_ENC_KEY`) | 운영자가 관리자 웹에서 연동할 때 | 구독자·팔로워 조회. 앱으로 내려가지 않고 규칙상 아무도 못 읽는다 |
 
-**이것뿐이다.** 앱이 Firestore에 쓰는 문서가 하나도 없다 — 서버에서 읽기만 한다. 그래서
-uid는 Auth에 존재할 뿐 어떤 데이터에도 붙지 않는다. 서버가 쓰는 `liveStatus/miya`는
-미야의 방송 상태 하나뿐이고 유저별 내용이 없다. 방송 알림을 켠 유저 목록도 우리에게
+**로그인하지 않으면 위 표의 앞 두 줄뿐이다.** 앱은 Firestore에 직접 쓰는 문서가 하나도 없다 — 서버에서 읽기만 하고, 로그인 정보는 서버 함수가
+쓴다. 로그인하지 않은 유저의 익명 uid는 Auth에 존재할 뿐 어떤 데이터에도 붙지 않는다.
+`liveStatus/miya`는 미야의 방송 상태 하나뿐이고 유저별 내용이 없다. 방송 알림을 켠 유저 목록도 우리에게
 없다 — 토픽 구독자는 FCM이 관리하고, 메시지는 구독자 전원에게 똑같이 간다. 방송 시작
 알림은 유저가 직접 켠 서비스 알림이라 광고성 정보가 아니다. **이 토픽으로 굿즈·후원 같은
 홍보를 보내면 광고성 정보가 되어**(정보통신망법 §50) 별도 동의·"(광고)" 표기·야간 동의가
@@ -323,6 +421,8 @@ Analytics가 사용 이벤트를 보냈다. 로그인·Analytics를 걷어내고
 2026-12-02 작업에서 모두 빠졌다.
 
 ### 기기에만 있는 것 (서버로 나가지 않음)
+
+- 날짜 기준(`miya_date_anchor`), 구독 상태 캐시(`miya_entitlement`), 로그인 진행 값·마지막 확인 시각(`miya_login`) — SharedPreferences
 
 - 알람 목록, 앱 설정(스누즈·볼륨·진동·자동 종료·다크 모드), 방해금지 시간 — Room DB
 - 다운로드한 목소리·영상 — AES-256/GCM 암호화, 키는 Android Keystore
@@ -343,8 +443,7 @@ Analytics가 사용 이벤트를 보냈다. 로그인·Analytics를 걷어내고
 
 ### 삭제 경로
 
-**서버에 지울 것이 없으므로 앱 안의 삭제 경로도 없다.** (있던 "설정 > 내 데이터"와
-`deleteAccount` 함수는 지울 대상이 사라져 함께 걷어냈다.) 기기에 있는 것은 앱을 삭제하면
+**로그인한 유저는 설정 > 계정 > "내 기록 지우기"(`deleteMyData`)로 `members/{uid}`와 Auth 사용자를 지운다.** 로그아웃만으로는 서버 기록이 남는다. 로그인하지 않은 유저는 서버에 지울 것이 없다. (예전의 "설정 > 내 데이터"와 `deleteAccount`는 한정 테마와 함께 걷어냈다.) 기기에 있는 것은 앱을 삭제하면
 함께 사라지고, 받아 둔 목소리·영상만 지우려면 설정 > 저장 공간에서 한다.
 
 익명 계정 자체는 Firebase Auth에 쌓인다. 아무 데이터에도 묶이지 않은 난수라 개인정보는
@@ -358,7 +457,7 @@ Analytics가 사용 이벤트를 보냈다. 로그인·Analytics를 걷어내고
 
 해당하는 기능:
 
-- **치지직 로그인**(치지직 채널 id·닉네임), 그 위에 얹는 **구독자 전용 콘텐츠·출석 기록**
+- ~~치지직 로그인~~ — 2026-12-10에 더했다(채널 id만, 닉네임 없음). 아래 "함께 해야 할 일"은 1-11과 앱 안 처리방침에 반영했다. 출석 기록은 더하지 않았다
 - 사연·편지 보내기, 앱 안 문의 폼 (닉네임·이메일 입력)
 - **FCM 토큰을 우리 서버에 저장**(개인별 푸시, 토큰 등록 API 따위). 토픽 구독만 쓰는
   지금 방식은 여기 해당하지 않는다

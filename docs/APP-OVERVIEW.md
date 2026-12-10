@@ -1,6 +1,6 @@
 # Miya (미야) 앱 총정리
 
-> 2026-08-26 기준(방송 알림·개인정보 부분은 2026-12-09 갱신). 이 문서 하나로 앱의 컨셉·화면·기능·기술 제약을 파악하고 작업을 시작할 수 있도록 작성됨.
+> 2026-08-26 기준(방송 알림·개인정보·치지직 로그인 부분은 2026-12-09 갱신). 이 문서 하나로 앱의 컨셉·화면·기능·기술 제약을 파악하고 작업을 시작할 수 있도록 작성됨.
 
 ---
 
@@ -37,24 +37,26 @@
 
 내비게이션: Navigation Compose 미사용. `MainActivity`가 문자열 상태(`currentScreen`)로 화면을 직접 전환한다. 하단에 **플로팅 바텀 바** 5탭 — 홈 / 알람 / 테마 / 스케줄 / 설정 (`ui/components/BottomBar.kt`).
 
-### 2.1 로그인은 없다 (`ui/auth/SignInGate.kt`)
+### 2.1 로그인은 선택이다 (`ui/auth/SignInGate.kt`, `ui/settings/AccountSettingsScreen.kt`)
 
-**계정이 없다.** 회원가입도, 로그인 화면도, 아이디도 비밀번호도 없다. 앱을 켜면 바로 홈이다.
+**로그인하지 않아도 앱은 전부 돌아간다.** 앱을 켜면 바로 홈이고, 알람·기본 테마·방송 알림에 계정이 필요 없다. 로그인은 **구독자 전용 테마·목소리를 열고 팔로우 날짜로 날짜를 세는 데만** 쓴다. 설정 > 계정에서 "치지직으로 로그인"을 누르면 된다.
 
-그런데도 세션은 있다. 보안 규칙이 모든 읽기에 `request.auth`를 요구하기 때문이다(§3) — 빼면 테마 이미지와 목소리·영상 파일이 인터넷에 열린다. 그래서 **사람을 알아보지 않는 익명 세션**을 쓴다 — `AuthRepository.ensureSignedIn()`이 세션이 없을 때만 `signInAnonymously()`를 부른다.
+세션은 항상 있다. 보안 규칙이 모든 읽기에 `request.auth`를 요구하기 때문이다(§3) — 빼면 테마 이미지와 목소리·영상 파일이 인터넷에 열린다. 로그인 전에는 **사람을 알아보지 않는 익명 세션**(`AuthRepository.ensureSignedIn()` → `signInAnonymously()`)이다.
 
-- `SignInGate`는 로그인 화면이 아니다. 첫 실행에 세션을 만드는 동안만 덮고, 유저가 할 일은 없다. 두 번째 실행부터는 저장된 세션이 즉시 돌아와 아예 뜨지 않는다. 첫 실행에 네트워크가 없을 때 "왜 비었는지" 말하고 다시 시도할 길을 주는 것이 이 화면의 존재 이유다.
-- **Firebase 콘솔에서 익명 인증 공급자를 켜야 동작한다.** 꺼져 있으면 `signInAnonymously()`가 거부되고 앱이 게이트에서 멈춘다.
-- uid는 설치본에 묶인 난수이고 **서버의 어떤 데이터에도 붙지 않는다.** 유저별 기록(`users` 컬렉션)이 없으므로 앱을 지우거나 기기를 바꿔도 서버 쪽에서 잃는 것이 없다 — 새 설치본은 새 세션으로 같은 테마를 전부 본다. (알람과 받아 둔 파일은 기기 안에만 있으므로 그것은 사라진다.)
-- 지금은 **우리 서버에 개인정보를 저장하지 않는다.** 이메일·이름·사진을 받지 않고 Analytics도 쓰지 않으므로 그 uid에 결합할 식별정보가 서버에 없다.
-- 다만 이것은 지금 기능이 그렇다는 것이지 지켜야 할 선이 아니다(2026-12-09 정정). 처음에 지키려던 것은 **운영자(미야)의 실명과 전화번호를 처리방침에 드러내지 않는 것**이었고, 그것은 처리방침을 "네무리아 미야 운영팀 · nemuriamiya@gmail.com" 이름으로 내는 것으로 해결했다 — 보호책임자 자리에는 담당 부서 이름과 연락처를 적어도 된다(개인정보 보호법 §30, 시행령). 그래서 치지직 로그인·출석처럼 **사람별 기록이 필요한 기능은 더할 수 있다.** 더할 때 따라오는 일은 아래와 `docs/RELEASE-CHECKLIST.md` §3 "식별정보를 저장하게 되면"에 적었다.
-- 방송 알림을 켜면 FCM 푸시 토큰이 생긴다. 토큰은 토픽 구독에만 쓰이고 **우리 서버로 오지 않는다**(`onNewToken`은 비어 있다). 자동 초기화를 꺼 두어 알림을 켤 때만 토큰을 만들고, 끄면 구독 해제와 함께 `deleteToken()`으로 지운다. 다만 토큰과 FCM SDK가 붙이는 기기 정보는 Google로 가므로, 설정 > 정보 > **개인정보 처리 안내**를 짧은 처리방침으로 바꿨다(처리 항목·위탁·국외 이전·보호책임자). 판단 근거는 `docs/superpowers/specs/2026-12-09-chzzk-live-alarm-design.md` §7.
-- **식별정보를 우리 서버에 저장하는 기능**(치지직 로그인, 출석 기록, 사연 보내기, 문의 폼, 토큰 등록)이나 정보를 새로 내보내는 SDK(크래시 리포팅)를 더하면, 앱 안의 짧은 안내를 **제대로 된 처리방침**으로 키우고 지울 길(탈퇴·삭제)을 함께 만들어야 한다. 막는 이유가 아니라 같이 해야 할 일이다. 자세한 사정은 `docs/RELEASE-CHECKLIST.md` §3과 `ui/settings/SettingsLinks.kt` 주석에 적어 뒀다.
+- `SignInGate`는 로그인 화면이 아니다. 첫 실행에 익명 세션을 만드는 동안만 덮는다.
+- **Firebase 콘솔에서 익명 인증 공급자를 켜야 동작한다.**
+- **치지직 로그인 흐름**(`ChzzkLoginRepository`, 서버 `chzzkAuthCallback`·`redeemLoginTicket`): 앱이 PKCE(state·verifier)를 만들어 `miya_login` SharedPreferences에 두고 브라우저로 치지직 인증 화면을 연다 → 치지직이 서버 함수 `chzzkAuthCallback`로 돌려보냄 → 서버가 `code`를 토큰으로 바꾸고 `users/me`로 채널 id만 확인해 일회용 로그인 티켓(`loginTickets`, TTL)을 만들고 앱 딥링크로 돌려보냄 → 앱이 티켓과 verifier로 `redeemLoginTicket`을 불러 `members/{uid}`를 만들고 Firebase 커스텀 토큰(uid = `chzzk_{channelId}`)을 받아 로그인한다. 팬의 치지직 토큰은 저장하지 않고 버린다.
+- **서버에 저장하는 것(로그인한 사람만, `members/{uid}`)**: `channelId`, `subscribed`, `subMonth`, `tier`, `followDate`, `syncedAt`, `grantedSubMonth`, `grantedUntil`, `grantNote`, `claim`, `createdAt`, `lastSeenAt`, `lastRefreshAt`. **닉네임은 저장하지 않는다.** 구독자·팔로워 목록 원본도 저장하지 않는다(로그인한 회원과 겹치는 사람만 반영하고 버린다).
+- **기기에만 있는 것**: 날짜 기준(`miya_date_anchor`), 구독 상태 캐시(`miya_entitlement`), 로그인 진행 중 값과 마지막 확인 시각(`miya_login`).
+- 로그아웃은 서버 기록을 남긴다. **"내 기록 지우기"**(`deleteMyData`)가 `members/{uid}`와 Auth 사용자를 지운다. 둘 다 설정 > 계정에 있다.
+- 방송 알림을 켜면 FCM 푸시 토큰이 생긴다. 토큰은 토픽 구독에만 쓰이고 **우리 서버로 오지 않는다**(`onNewToken`은 비어 있다). 끄면 `deleteToken()`으로 지운다.
+- **개인정보 처리 안내**(설정 > 정보, `InfoSettingsScreen.PrivacyInfoScreen`)가 위 내용을 그대로 밝힌다. 화면의 문구는 코드와 묶여 있으니 저장 필드를 바꾸면 함께 고친다. 근거는 `docs/superpowers/specs/2026-12-09-chzzk-login-subscriber-design.md` §8.
+- **보유 기간**: 지금은 "내 기록 지우기 전까지"다. 설계에 있던 1년 미사용 회원 정리 함수는 **아직 없다** — 출시 전 필수 작업으로 `docs/RELEASE-CHECKLIST.md`에 올려 뒀다. 처리방침에는 자동 삭제를 약속하지 않았다.
 
 ### 2.2 홈 (`ui/home/HomeScreen.kt`)
 
 - 상단: 현재 적용 테마의 미야 메인 이미지.
-- **"미야와 함께한 N일째"** D-Day (Firestore `ddays` 실연동, 관리자 웹에서 관리).
+- **"미야와 함께한 N일째"** 날짜 카운터는 **팬의 날짜로 센다.** 로그인해 팔로우 날짜가 있으면 그 날을, 없으면 앱을 처음 쓴 날(기기의 `miya_date_anchor`)을 기준으로 하고 출처를 작은 아이콘으로 보여 준다. 문구는 어느 쪽이든 같다. **이 버전을 처음 실행하는 기존 유저의 카운터는 그날부터 다시 센다.** 그 밖의 D-Day(`ddays`)는 Firestore에서 읽고 관리자 웹에서 관리한다.
 - **다음 방송 예정** 카드 — 날짜·시간·제목, 없으면 "예정된 방송이 없어요". 우측에 방송 알림 on/off 버튼.
 - 카드의 **`LIVE` 배지는 실제 방송 상태를 따른다**(Firestore `liveStatus/miya`). 서버가 5분 넘게 확인하지 못했으면(`checkedAt`) 모르는 것으로 보고 숨긴다. 방송 중일 때 카드를 누르면 치지직 방송 페이지(`https://chzzk.naver.com/live/0954dd30ea5bb7e75a551b876f9de917`)가 열린다.
 - 편성표 진입.
@@ -68,6 +70,8 @@
   - 적용 중 → "적용 중" / 그 외 → "적용". 받기 단계는 없다.
   - **보이스팩은 적용 버튼이 없다.** 대신 "알람에서 선택할 수 있습니다"와 목소리 개수를 보여준다.
   - 목소리 행마다 **미리듣기(▶)** 와 **"알람"** 버튼. 알람 버튼은 그 목소리가 지정된 새 알람 편집 화면으로 바로 넘긴다.
+- **구독자 잠금**: 테마·보이스팩에 `minSubMonth`(구독 N개월부터)가 있으면 갤러리에 잠금이 보이고, 조건을 채운 로그인 유저만 적용·미리듣기·알람 지정을 할 수 있다. 서버도 막는다 — 잠긴 파일의 Storage 메타데이터 `minSubMonth`를 규칙이 Auth 커스텀 클레임 `subMonth`와 비교한다(§3). 잠긴 스킨은 공개 `cover`(갤러리)와 잠긴 `main`(홈)을 따로 둔다. 설정의 목소리 선택에도 같은 잠금이 걸린다.
+- **구독이 끝난 목소리**: 이미 맞춰 둔 알람이 잠긴 목소리를 쓰고 있으면, 울릴 때 기기에 캐시된 구독 상태로 판정해 잠겼다면 **기본 알람음으로 대신 울린다.** 알람이 안 울리는 일은 없다.
 
 ### 2.4 알람 (`ui/alarm/`)
 
@@ -122,11 +126,16 @@
 | 테마 이미지·목소리·영상 파일 (Storage) | 로그인한 누구나 | 관리자 |
 | `schedules` / `ddays` / `notices` | 누구나(비인증 포함) | 관리자 |
 | `liveStatus/miya` | 로그인한 누구나 | **아무도 못 함**(Cloud Function이 admin SDK로 쓴다) |
+| `members/{uid}` | **본인 문서만** | **아무도 못 함**(Cloud Function만) |
+| 잠긴 Storage 파일(메타데이터 `minSubMonth` > 0) | 클레임 `subMonth` ≥ `minSubMonth`인 로그인 유저, 관리자 | 관리자 |
 | 규칙에 적지 않은 컬렉션·경로 | **아무도 못 함** | 아무도 못 함 |
 
 판정은 "로그인했는가" 하나다. 유저마다 다른 테마를 내보내지 않으므로 규칙이 다른 문서를 짚을 일이 없고, Storage 규칙이 Firestore를 한 번도 조회하지 않는다.
 
 ### 알아 둘 것
+
+- **클레임 반영은 최대 1시간 늦다.** `subMonth` 클레임은 ID 토큰을 새로 받을 때 실린다. "지금 확인" 뒤에는 앱이 토큰을 강제로 새로 받는다. 구독이 끝난 뒤 최대 1시간 더 받을 수 있는 것은 받아들였다.
+- **알람이 울리는 순간의 잠금 판정은 캐시를 쓴다.** 네트워크를 기다리다 알람이 늦으면 안 되므로 기기의 `miya_entitlement` 사본으로 정한다.
 
 - **`draft`는 서버가 가리지 않는다.** 앱(`AccessibleThemes`)과 기본 테마 계산(`ThemeManager`)이 걸러낼 뿐, Firestore를 직접 짚는 사람에게는 보인다. 규칙 테스트가 이 사실을 못박아 두었다(`tests/rules.test.mjs` 4번).
 - 익명 세션은 사람을 알아보는 장치가 아니라 **"앱을 거쳐 왔는가"를 묻는 문턱**이다. API 키가 APK에 실려 나가므로 작정한 사람은 세션을 만들 수 있다. 유출된 파일 URL이 영구히 사는 것을 막는 것이 목적이고, 그 이상은 아니다.
@@ -180,7 +189,7 @@ Firestore → `ThemeManager` → `MiyaTheme`까지 그대로 흐르지만 **읽�
 
 - **UI**: Jetpack Compose + Material 3 (100% Compose)
 - **아키텍처**: MVVM + Clean Architecture, Hilt DI, Coroutines/Flow
-- **백엔드**: Firebase — Auth(익명), Firestore, Storage, Cloud Messaging(토픽). **Cloud Functions가 다시 있다**(`functions/`) — 방송 감지용 `pollChzzkLive` 하나다. 그래서 프로젝트가 **Blaze 요금제**여야 한다. (한정 테마 시절의 `redeemCode`·`deleteAccount`와는 무관하다.)
+- **백엔드**: Firebase — Auth(익명), Firestore, Storage, Cloud Messaging(토픽). **Cloud Functions가 있다**(`functions/`, 전부 asia-northeast3) — 방송 감지 `pollChzzkLive`와 치지직 로그인·구독자 동기화 함수들이다(아래 "서버 함수"). 그래서 프로젝트가 **Blaze 요금제**여야 한다. (한정 테마 시절의 `redeemCode`·`deleteAccount`와는 무관하다.)
 - **로컬**: Room **v15**(`alarms`, `stream_schedules`, `app_settings`, `broadcast_settings`(v15에 게릴라 방송 방식 `guerrillaMode` 추가), `dnd_windows`, `ddays`), SharedPreferences.
   유저 알람은 서버에 사본이 없다 — 파괴적 폴백을 쓰지 않고 스키마를 `app/schemas/`에 커밋하며, 버전을 올릴 때마다 `MiyaDatabase.MIGRATIONS`에 이관을 적고 기기에서 확인한다. (`ddays` 테이블은 쓰이지 않는 잔재다. D-Day는 Firestore에서 읽는다.)
 - **알람**: AlarmManager `setAlarmClock` → BroadcastReceiver → Foreground Service
@@ -228,9 +237,19 @@ notices/{id}        title, body, mainImage, pinned      ← 공지 화면·홈 �
 admins/{uid}        문서가 있으면 관리자
 liveStatus/miya     status("OPEN"|"CLOSE"), liveTitle, openedAt, checkedAt, lastNotifiedAt
                                                ← Cloud Function만 쓴다. 홈 LIVE 배지가 읽는다
+members/{uid}       uid = chzzk_{channelId}. 로그인한 사람만. 본인만 읽고 서버만 쓴다
+                    channelId, subscribed, subMonth, tier, followDate, syncedAt,
+                    grantedSubMonth, grantedUntil, grantNote, claim,
+                    createdAt, lastSeenAt, lastRefreshAt   ← 닉네임·목록 원본은 없다
+themes/voicePacks   + minSubMonth(없으면 모두 공개)
+loginTickets/{id}   일회용 로그인 티켓. expiresAt에 TTL 정책
+streamerLinkStates/{state}  미야 연동 진행용. expiresAt에 TTL 정책
+private/chzzkStreamer       미야의 치지직 토큰(암호화). 규칙상 아무도 못 읽는다
 ```
 
-**유저별 문서가 없다.** 방송 알림을 켠 유저 목록도 우리에게 없다 — 구독자 관리는 FCM 토픽이 한다. 적용 중인 테마도 기기의 SharedPreferences에만 있다. 예전엔 `users/{uid}.appliedThemeId`에 사본을 뒀지만, 익명 세션이라 다른 기기에서 읽힐 수 없어 쓰기만 하고 읽히지 않는 값이었다.
+**미야 토큰은 Firestore에 AES-256-GCM으로 암호화해 둔다**(`private/chzzkStreamer`). 키(`TOKEN_ENC_KEY`)만 Secret Manager에 있다. 설계 초안은 토큰 자체를 Secret Manager에 두는 것이었지만, 치지직 Refresh Token이 **일회용**이라 갱신 순간 두 실행이 겹치면 한쪽이 토큰을 잃는다. 읽기-갱신-쓰기를 **트랜잭션 리스(lease)** 로 묶어야 해서 트랜잭션이 되는 Firestore에 두었다. 앱·관리자 웹에는 내려가지 않는다.
+
+**로그인하지 않은 유저의 문서는 없다.** 방송 알림을 켠 유저 목록도 우리에게 없다 — 구독자 관리는 FCM 토픽이 한다. 적용 중인 테마도 기기의 SharedPreferences에만 있다. 예전엔 `users/{uid}.appliedThemeId`에 사본을 뒀지만, 익명 세션이라 다른 기기에서 읽힐 수 없어 쓰기만 하고 읽히지 않는 값이었다.
 
 **기본 테마는 문서 ID가 아니라 `isDefault: true`로 찾는다.** 관리자 웹으로 만든 테마는 자동 생성 ID를 가지므로 ID를 코드에 박으면 안 된다(실제로 그 불일치로 신규 유저 홈이 비어 있었다). 표시가 없으면 `order`가 가장 앞선 테마를 쓴다.
 
@@ -252,7 +271,7 @@ app/src/main/java/com/nemuria/miya/
 │   ├── AccessibleThemes.kt      # 갤러리 테마 목록 (draft를 거른다)
 │   ├── FirebaseSession.kt       # 세션이 생긴 뒤에 Firestore 리스너를 연다 (첫 실행 경쟁 방지)
 │   └── ThemeDocMapping.kt       # 문서→도메인 순수 변환 (테스트 대상)
-functions/                       # Cloud Functions — pollChzzkLive (치지직 방송 감지 → FCM 토픽)
+functions/                       # Cloud Functions — 방송 감지, 치지직 로그인, 구독자·팔로워 동기화 (§6 서버 함수)
 admin/                           # 관리자 웹 (React + Vite, Firebase Hosting)
 tests/                           # Firestore·Storage 보안 규칙 테스트
 scripts/                         # 시드·정규화 스크립트
@@ -263,13 +282,36 @@ docs/superpowers/specs|plans/    # 설계 문서·구현 플랜
 
 **디자인 작업의 안전 경계**: ViewModel의 public API(uiState 필드, 콜백 시그니처)를 유지하면 화면 Composable 내부는 자유롭게 갈아엎어도 된다.
 
-**관리자 웹(`admin/`) 탭**: 테마 · 목소리 / 방송 스케줄 / 스케줄표 이미지 / D-Day / 공지. **스케줄표 이미지**(`/schedule-image`, `admin/src/schedule-image/`)는 `schedules` 컬렉션을 읽어 주간 편성표 PNG를 만들어 로컬로 내려받기만 한다 — Firestore에도 Storage에도 아무것도 쓰지 않는다. 카드 문구는 화면에서 고칠 수 있지만 그 수정은 이미지에만 반영되고, 실제 일정 데이터는 바뀌지 않는다.
+**관리자 웹(`admin/`) 탭**: 테마 · 목소리 / 방송 스케줄 / 스케줄표 이미지 / D-Day / 공지 / **치지직 연동**(`/chzzk`, 미야 계정 연동·토큰 만료·동기화 상태, 회원 권한 주기). 잠긴 스킨의 미리보기 표지 자동 생성은 브라우저에서 이미지를 흐리게 처리하므로 **Chrome/Edge가 필요하다**(Safari는 거부). **스케줄표 이미지**(`/schedule-image`, `admin/src/schedule-image/`)는 `schedules` 컬렉션을 읽어 주간 편성표 PNG를 만들어 로컬로 내려받기만 한다 — Firestore에도 Storage에도 아무것도 쓰지 않는다. 카드 문구는 화면에서 고칠 수 있지만 그 수정은 이미지에만 반영되고, 실제 일정 데이터는 바뀌지 않는다.
 
 배경·카드 PNG(`admin/src/schedule-image/assets/*.png`, `positions.json`)는 **생성물이다.** PSD에서 `scripts/extract-schedule-assets.mjs`로 뽑아낸 것이라 손으로 고치면 안 된다. 디자인이 바뀌면 PSD를 고친 뒤 스크립트를 다시 돌려서 에셋을 갱신한다(사용법은 `scripts/README.md`). 폰트(`assets/fonts/*.otf`, `*.ttf`)는 woff2로 바꾸지 않고 원본을 그대로 커밋해 뒀다 — 산돌 어그로체 라이선스가 임베딩은 허용해도 폰트 파일 자체의 수정은 금지하기 때문이다.
+
+### 서버 함수 (`functions/src/index.ts`, asia-northeast3)
+
+| 함수 | 종류 | 하는 일 |
+|---|---|---|
+| `pollChzzkLive` | 스케줄 1분 | 방송 감지 → FCM 토픽 `miya_live` |
+| `chzzkAuthCallback` | HTTPS | 팬 로그인 콜백. 채널 id 확인 후 로그인 티켓 발급, 딥링크 복귀 |
+| `redeemLoginTicket` | callable | 티켓(+PKCE) 확인 → `members` 생성 → 커스텀 토큰 |
+| `startStreamerLink` / `chzzkStreamerCallback` | callable / HTTPS | 관리자 웹에서 미야 계정 연동 |
+| `refreshStreamerToken` | 스케줄 매일 04:00 | 미야 Refresh Token 갱신(일회용) |
+| `syncSubscribers` | 스케줄 30분 | 구독자 목록 → 회원 `subMonth`/`tier`/`subscribed`·클레임 |
+| `syncFollowers` | 스케줄 매일 05:00 | 팔로워 목록 → 회원 `followDate` |
+| `refreshNow` | callable | "지금 확인". 유저당·전체 1분 제한 |
+| `grantSubMonth` | callable(관리자) | 운영자 직접 권한(개월·만료·사유) |
+| `deleteMyData` | callable | 내 기록 지우기 |
 
 ---
 
 ## 8. 알려진 상태 / 미완성
+
+- **치지직 로그인·구독자 잠금의 한계**
+  - 구독 상태 변화는 클레임에 **최대 1시간** 늦게 반영된다("지금 확인"을 누르면 강제로 새로 받는다).
+  - **알람이 울리는 순간의 잠금 판정은 기기에 캐시된 구독 상태를 쓴다.** 그 사이 구독이 끝났어도 다음 갱신 전까지는 캐시를 따른다.
+  - 치지직 구독 API의 **`month`가 누적인지 연속인지, 해지 뒤 초기화되는지 아직 확인하지 못했다.** 미야 채널 구독을 연 뒤 실제 값으로 확인한다(spec §10-3). 팔로우 날짜의 형식·시간대와 목록 호출 제한도 같다.
+  - **커스텀 스킴 딥링크는 앱의 진위를 증명하지 못한다.** PKCE 결합이 가로채기는 막지만, 악의적인 앱이 **자기가** 로그인을 시작하는 것은 막지 못한다(막으려면 App Links가 필요하다).
+  - **장기 미사용 회원 정리 함수가 없다.** 보유는 "내 기록 지우기 전까지"이며 출시 체크리스트의 필수 작업이다.
+  - 미야 토큰 갱신이 실패하면 30일 안에 관리자 웹에서 다시 연동해야 한다. 알림 로그 문구는 `docs/RELEASE-CHECKLIST.md` §1-11.
 
 - **방송 알림은 서버 하나에 기대고 있다.** 치지직 API가 바뀌거나 막히면 감지가 멈춘다 — `checkedAt`이 멈춰 홈 LIVE 배지가 숨는 것으로 드러나고, Cloud Monitoring의 `pollChzzkLive` 오류 알림으로 알아챈다. 제조사 절전으로 푸시가 10분 넘게 늦으면 울리지 않는다(앱 쪽 백업 확인은 아직 없다).
 - **방송 알림과 LIVE 배지는 폰 시계에 기댄다.** 앱은 메시지의 `openedAt`(서버 시각)을 폰 시각과 비교해 10분이 지났으면 버린다. 그래서 **폰 시계가 10분 넘게 빠르면 방송 알림이 하나도 울리지 않는다.** 홈 배지도 `checkedAt`을 폰 시각과 비교하므로 **폰 시계가 5분 넘게 빠르면 방송 중에도 LIVE 배지가 숨는다.** 자동 시간 설정을 끈 기기에서만 생긴다.
