@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.sp
+import com.nemuria.miya.domain.model.SubscriberLock
+import com.nemuria.miya.domain.model.VoiceAsset
+import com.nemuria.miya.ui.shop.lockBadgeText
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -28,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -168,6 +173,10 @@ fun <T> SettingsChoiceDialog(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
+    /** 고를 수 없는 항목은 흐리게 두고 눌러도 반응하지 않는다. */
+    enabled: (T) -> Boolean = { true },
+    /** 이름 아래 자물쇠와 함께 붙는 짧은 문구(예: "구독 3개월부터"). 없으면 null. */
+    lockBadge: (T) -> String? = { null },
 ) {
     val colors = MiyaTheme.colors
     AlertDialog(
@@ -177,10 +186,12 @@ fun <T> SettingsChoiceDialog(
         text = {
             Column {
                 options.forEach { option ->
+                    val optionEnabled = enabled(option)
+                    val badge = lockBadge(option)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .clickable(enabled = optionEnabled) {
                                 onSelect(option)
                                 onDismiss()
                             }
@@ -190,12 +201,27 @@ fun <T> SettingsChoiceDialog(
                     ) {
                         RadioButton(
                             selected = option == selected,
+                            enabled = optionEnabled,
                             onClick = {
                                 onSelect(option)
                                 onDismiss()
                             },
                         )
-                        Text(label(option), color = colors.ink)
+                        Column {
+                            Text(label(option), color = if (optionEnabled) colors.ink else colors.inkMuted)
+                            if (badge != null) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = "잠김",
+                                        tint = colors.primary,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(badge, color = colors.primary, fontSize = 12.sp)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -203,6 +229,40 @@ fun <T> SettingsChoiceDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("닫기", color = colors.primary) }
         },
+    )
+}
+
+/**
+ * 목소리 하나를 고르는 다이얼로그. 기본 목소리와 방송 알림 목소리가 함께 쓴다.
+ *
+ * 잠긴 보이스팩의 목소리는 자물쇠와 "구독 N개월부터"를 달고 새로 고를 수 없다. 지금 설정된
+ * 목소리([selected])는 잠겨도 남는다. 잠긴 팩을 아직 모르면([lockedPacks]가 null) 새로 고르는 것을
+ * 모두 막는다 — 판정은 알람 편집과 같은 [SubscriberLock.canPick].
+ */
+@Composable
+fun VoiceChoiceDialog(
+    title: String,
+    voices: List<VoiceAsset>,
+    lockedPacks: Map<String, Int>?,
+    selected: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // 목소리를 아직 하나도 받지 못한 상태에서도 "선택 안 함"은 고를 수 있어야 한다.
+    val options = listOf("") + voices.map { it.id }
+    val byId = voices.associateBy { it.id }
+    SettingsChoiceDialog(
+        title = title,
+        options = options,
+        selected = selected,
+        label = { id -> if (id.isBlank()) "선택 안 함" else byId[id]?.name ?: id },
+        onSelect = onSelect,
+        onDismiss = onDismiss,
+        enabled = { id ->
+            val voice = byId[id]
+            voice == null || SubscriberLock.canPick(voice.packId, id == selected, lockedPacks)
+        },
+        lockBadge = { id -> byId[id]?.let { lockedPacks?.get(it.packId) }?.let(::lockBadgeText) },
     )
 }
 

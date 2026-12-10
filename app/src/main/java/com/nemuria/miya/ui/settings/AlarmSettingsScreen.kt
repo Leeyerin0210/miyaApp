@@ -41,6 +41,7 @@ fun AlarmSettingsScreen(
     val colors = MiyaTheme.colors
     val settings by viewModel.settings.collectAsState()
     val voices by viewModel.voices.collectAsState()
+    val lockedPacks by viewModel.lockedPacks.collectAsState()
 
     var editingSnooze by remember { mutableStateOf(false) }
     var editingAutoStop by remember { mutableStateOf(false) }
@@ -116,13 +117,11 @@ fun AlarmSettingsScreen(
     }
 
     if (editingVoice) {
-        // 목소리를 아직 하나도 받지 못한 상태에서도 "선택 안 함"은 고를 수 있어야 한다.
-        val options = listOf("") + voices.map { it.id }
-        SettingsChoiceDialog(
+        VoiceChoiceDialog(
             title = "기본 목소리",
-            options = options,
+            voices = voices,
+            lockedPacks = lockedPacks,
             selected = settings.defaultVoiceId,
-            label = { id -> if (id.isBlank()) "선택 안 함" else voices.find { it.id == id }?.name ?: id },
             onSelect = { viewModel.setDefaultVoice(it) },
             onDismiss = { editingVoice = false },
         )

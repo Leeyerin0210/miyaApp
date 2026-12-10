@@ -7,6 +7,7 @@ import com.nemuria.miya.data.repository.ChzzkLoginRepository
 import com.nemuria.miya.data.repository.EntitlementRepository
 import com.nemuria.miya.data.repository.LoginStatus
 import com.nemuria.miya.data.repository.MemberUi
+import com.nemuria.miya.data.repository.LockedPacks
 import com.nemuria.miya.data.repository.SessionLostException
 import com.nemuria.miya.domain.model.AppSettings
 import com.nemuria.miya.domain.model.Entitlement
@@ -50,6 +51,7 @@ class SettingsViewModel @Inject constructor(
     livePushSubscription: com.nemuria.miya.data.push.LivePushSubscription,
     private val loginRepository: ChzzkLoginRepository,
     entitlementRepository: EntitlementRepository,
+    packLocks: LockedPacks,
 ) : ViewModel() {
 
     /** 방송 토픽 구독이 원하는 상태에 아직 닿지 못했을 때 true. */
@@ -74,6 +76,13 @@ class SettingsViewModel @Inject constructor(
     /** 목소리 선택 목록. 개방한 테마의 목소리만 들어온다. */
     val voices: StateFlow<List<VoiceAsset>> = voiceRepository.getAllVoices()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * 지금 잠긴 보이스팩(팩 id → 구독 개월수). 이 팩의 목소리는 새로 고를 수 없다.
+     * 아직 모르면 null이고, 그동안은 지금 설정된 목소리 말고는 고르지 못한다.
+     */
+    val lockedPacks: StateFlow<Map<String, Int>?> = packLocks.lockedPacks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _storedVoiceBytes = MutableStateFlow(0L)
     val storedVoiceBytes: StateFlow<Long> = _storedVoiceBytes.asStateFlow()

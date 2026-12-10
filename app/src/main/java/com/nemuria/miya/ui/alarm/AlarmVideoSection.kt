@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nemuria.miya.domain.model.SubscriberLock
 import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.domain.model.VideoAlarmLimits
 import com.nemuria.miya.domain.model.VideoAsset
@@ -91,8 +92,10 @@ fun AlarmVideoSection(
     preparingVideoId: String?,
     errorMessage: String?,
     onVideoSelected: (VideoAsset) -> Unit,
-    /** 지금 잠긴 보이스팩. 이 팩의 영상은 새로 고를 수 없고, 이미 고른 것만 남는다. */
-    lockedPackIds: Set<String> = emptySet(),
+    /** 지금 잠긴 보이스팩(팩 id → 구독 개월수). null이면 아직 몰라서 새로 고르지 못한다. */
+    lockedPacks: Map<String, Int>? = emptyMap(),
+    /** 저장된 알람이 쓰던 영상. 잠긴 팩이어도 이것은 다시 고를 수 있다. */
+    originalVideoId: String? = null,
 ) {
     val colors = MiyaTheme.colors
 
@@ -116,7 +119,7 @@ fun AlarmVideoSection(
         )
 
         packVideosMap.forEach { (pack, videos) ->
-            val locked = pack.id in lockedPackIds
+            val locked = lockedPacks?.containsKey(pack.id) == true
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 6.dp),
@@ -143,8 +146,8 @@ fun AlarmVideoSection(
                     video = video,
                     selected = selected,
                     preparing = video.id == preparingVideoId,
-                    // 잠긴 팩의 영상은 새로 받지 못한다(서버가 막는다). 이미 고른 것은 그대로 보여 준다.
-                    enabled = !locked || selected,
+                    // 잠긴 팩의 영상은 새로 받지 못한다(서버가 막는다). 원래 쓰던 것만 다시 고를 수 있다.
+                    enabled = SubscriberLock.canPick(video.packId, video.id == originalVideoId, lockedPacks),
                     onClick = { onVideoSelected(video) },
                 )
             }

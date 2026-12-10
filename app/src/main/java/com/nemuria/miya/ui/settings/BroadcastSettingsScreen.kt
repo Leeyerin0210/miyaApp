@@ -50,6 +50,7 @@ fun BroadcastSettingsScreen(
     val colors = MiyaTheme.colors
     val broadcast by viewModel.broadcast.collectAsState()
     val voices by viewModel.voices.collectAsState()
+    val lockedPacks by viewModel.lockedPacks.collectAsState()
     val subscriptionPending by viewModel.subscriptionPending.collectAsState()
     var editingVoice by remember { mutableStateOf(false) }
     var editingGuerrilla by remember { mutableStateOf(false) }
@@ -123,12 +124,11 @@ fun BroadcastSettingsScreen(
     }
 
     if (editingVoice) {
-        val options = listOf("") + voices.map { it.id }
-        SettingsChoiceDialog(
+        VoiceChoiceDialog(
             title = "알림 목소리",
-            options = options,
+            voices = voices,
+            lockedPacks = lockedPacks,
             selected = broadcast.voiceId,
-            label = { id -> if (id.isBlank()) "선택 안 함" else voices.find { it.id == id }?.name ?: id },
             onSelect = { viewModel.setBroadcastVoice(it) },
             onDismiss = { editingVoice = false },
         )

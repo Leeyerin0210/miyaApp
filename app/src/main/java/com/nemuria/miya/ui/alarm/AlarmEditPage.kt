@@ -86,6 +86,7 @@ import com.kizitonwose.calendar.core.DayPosition
 import com.kizitonwose.calendar.core.firstDayOfWeekFromLocale
 import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.domain.model.MiyaAlarm
+import com.nemuria.miya.domain.model.SubscriberLock
 import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VoiceAsset
 import com.nemuria.miya.ui.components.SoftCard
@@ -416,8 +417,11 @@ fun AlarmEditPage(
     packVideosMap: Map<VoicePack, List<VideoAsset>> = emptyMap(),
     preparingVideoId: String? = null,
     videoError: String? = null,
-    /** 지금 잠긴 보이스팩. 이 팩의 목소리·영상은 새로 고를 수 없다(이미 고른 것은 남는다). */
-    lockedPackIds: Set<String> = emptySet(),
+    /**
+     * 지금 잠긴 보이스팩(팩 id → 구독 개월수). 이 팩의 목소리·영상은 새로 고를 수 없다.
+     * 저장된 알람이 원래 쓰던 것은 남는다. null이면 아직 몰라서 새로 고르는 것을 모두 막는다.
+     */
+    lockedPacks: Map<String, Int>? = emptyMap(),
     onVideoSelected: (VideoAsset) -> Unit = {},
     onSave: (LocalTime, String, String?, Set<DayOfWeek>, LocalDate?, String?) -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -548,7 +552,9 @@ fun AlarmEditPage(
                         selectedVideoId = videoId?.takeIf { it.isNotBlank() },
                         preparingVideoId = preparingVideoId,
                         errorMessage = videoError,
-                        lockedPackIds = lockedPackIds,
+                        lockedPacks = lockedPacks,
+                        // "이미 쓰던 것"은 편집 중인 값이 아니라 저장된 값으로 정한다.
+                        originalVideoId = alarm.videoId,
                         onVideoSelected = { video ->
                             videoId = video.id
                             onVideoSelected(video)
@@ -557,7 +563,7 @@ fun AlarmEditPage(
                 } else {
                     AlarmVoiceSection(
                         packVoicesMap = packVoicesMap,
-                        lockedPackIds = lockedPackIds,
+                        lockedPacks = lockedPacks,
                         selectedVoiceId = voiceId,
                         playingVoiceId = playingVoiceId,
                         isBuffering = isBuffering,
@@ -627,7 +633,8 @@ fun AlarmEditPage(
         if (showVoiceSelection) {
             VoiceSelectionPage(
                 packVoicesMap = packVoicesMap,
-                lockedPackIds = lockedPackIds,
+                lockedPacks = lockedPacks,
+                originalVoiceId = alarm.voiceId,
                 selectedVoiceId = voiceId,
                 playingVoiceId = playingVoiceId,
                 isBuffering = isBuffering,
@@ -822,7 +829,7 @@ private fun RepeatDayChip(
 @Composable
 private fun AlarmVoiceSection(
     packVoicesMap: Map<VoicePack, List<VoiceAsset>>,
-    lockedPackIds: Set<String>,
+    lockedPacks: Map<String, Int>?,
     selectedVoiceId: String,
     playingVoiceId: String?,
     isBuffering: Boolean,
@@ -835,7 +842,7 @@ private fun AlarmVoiceSection(
     val selectedPack = packVoicesMap.entries.find { (_, voices) -> voices.any { it.id == selectedVoiceId } }?.key
     val selectedVoice = packVoicesMap.values.flatten().find { it.id == selectedVoiceId }
     // 구독이 끝나 잠긴 목소리를 쓰던 알람. 그대로 두되, 잠겼다고 알리고 미리듣기는 뺀다(서버가 막는다).
-    val selectedLocked = selectedPack != null && selectedPack.id in lockedPackIds
+    val selectedLocked = selectedPack != null && lockedPacks?.containsKey(selectedPack.id) == true
 
     SoftCard {
         Row(
@@ -1012,7 +1019,9 @@ fun VoiceSelectionPage(
     onVoiceSelected: (String) -> Unit,
     onPlayToggle: (String, String) -> Unit,
     onClose: () -> Unit,
-    lockedPackIds: Set<String> = emptySet(),
+    lockedPacks: Map<String, Int>? = emptyMap(),
+    /** 저장된 알람이 쓰던 목소리. 잠긴 팩이어도 이것은 다시 고를 수 있다. */
+    originalVoiceId: String = selectedVoiceId,
 ) {
     val colors = MiyaTheme.colors
     var previewVoiceId by remember { mutableStateOf(selectedVoiceId) }
@@ -1119,13 +1128,12 @@ fun VoiceSelectionPage(
                 }
                 items(packs, key = { it.key.id }) { (pack, voices) ->
                     val searching = query.isNotBlank()
-                    val locked = pack.id in lockedPackIds
                     VoicePackSection(
                         pack = pack,
                         voices = voices,
-                        locked = locked,
-                        // 잠긴 팩에서는 이 알람이 원래 쓰던 목소리만 다시 고를 수 있다.
-                        selectableVoiceId = if (locked) selectedVoiceId else null,
+                        locked = lockedPacks?.containsKey(pack.id) == true,
+                        // 잠긴 팩(또는 아직 모를 때)에서는 이 알람이 원래 쓰던 목소리만 고를 수 있다.
+                        canPick = { SubscriberLock.canPick(it.packId, it.id == originalVoiceId, lockedPacks) },
                         expanded = if (searching) pack.id in matchedPackIds else expandedPackId == pack.id,
                         query = query,
                         selectedVoiceId = previewVoiceId,
@@ -1189,10 +1197,10 @@ internal fun packIdsMatching(packVoicesMap: Map<VoicePack, List<VoiceAsset>>, qu
 private fun VoicePackSection(
     pack: VoicePack,
     voices: List<VoiceAsset>,
-    /** 잠긴 팩이면 자물쇠와 "구독 N개월부터"를 달고, 목소리를 새로 고르거나 미리 듣지 못한다. */
+    /** 잠긴 팩이면 자물쇠와 "구독 N개월부터"를 달고, 미리 듣지 못한다. */
     locked: Boolean,
-    /** 잠긴 팩에서도 고를 수 있는 목소리(알람이 원래 쓰던 것). 열린 팩이면 쓰지 않는다. */
-    selectableVoiceId: String?,
+    /** 이 목소리를 고를 수 있는지. 잠긴 팩에서는 알람이 원래 쓰던 것만 된다. */
+    canPick: (VoiceAsset) -> Boolean,
     expanded: Boolean,
     query: String,
     selectedVoiceId: String,
@@ -1259,7 +1267,7 @@ private fun VoicePackSection(
                 )
                 voices.forEach { voice ->
                     val matched = query.isNotBlank() && voice.name.contains(query.trim(), ignoreCase = true)
-                    val enabled = !locked || voice.id == selectableVoiceId
+                    val enabled = canPick(voice)
                     VoiceRow(
                         name = voice.name,
                         subtitle = null,
@@ -1429,7 +1437,7 @@ private fun AlarmVoiceSectionPreview() {
     MiyaTheme {
         AlarmVoiceSection(
             packVoicesMap = mapOf(previewTheme to previewVoices),
-            lockedPackIds = emptySet(),
+            lockedPacks = emptyMap(),
             selectedVoiceId = "v1",
             playingVoiceId = null,
             isBuffering = false,

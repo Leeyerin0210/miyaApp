@@ -33,6 +33,17 @@ object SubscriberLock {
         (entitlement.subMonth ?: 0) == 0 -> LockState.NeedSubscription
         else -> LockState.NeedMonths(required = minSubMonth, current = entitlement.subMonth ?: 0)
     }
+
+    /** 지금 잠긴 보이스팩. 팩 id → 열리는 구독 개월수. */
+    fun lockedPacks(packs: List<VoicePack>, entitlement: Entitlement): Map<String, Int> =
+        packs.filterNot { isUnlocked(it.minSubMonth, entitlement) }.associate { it.id to it.minSubMonth }
+
+    /**
+     * [packId] 팩의 목소리·영상을 고를 수 있는지. 원래 쓰던 것([isOriginal])은 언제나 된다.
+     * 잠긴 팩 목록을 아직 모르면([lockedPacks]가 null) 새로 고르는 것만 막는다 — 재생은 막지 않는다.
+     */
+    fun canPick(packId: String, isOriginal: Boolean, lockedPacks: Map<String, Int>?): Boolean =
+        isOriginal || (lockedPacks != null && packId !in lockedPacks)
 }
 
 /** [SubscriberLock.lockState]의 결과. */
