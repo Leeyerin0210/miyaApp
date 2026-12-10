@@ -62,6 +62,7 @@ class AlarmActivity : ComponentActivity() {
     @Inject lateinit var appSettingsRepository: AppSettingsRepository
     @Inject lateinit var themeManager: com.nemuria.miya.ui.theme.ThemeManager
     @Inject lateinit var alarmSession: com.nemuria.miya.service.AlarmSession
+    @Inject lateinit var lockedVoiceGuard: com.nemuria.miya.util.LockedVoiceGuard
 
     /**
      * 지금 화면이 다루는 알람.
@@ -166,7 +167,8 @@ class AlarmActivity : ComponentActivity() {
             val videoId = args.videoId
             if (videoId.isNullOrBlank()) return@LaunchedEffect
             // 루팅 기기에서는 목소리와 마찬가지로 보호 콘텐츠를 재생하지 않는다.
-            val bytes = if (rootCheckUtil.isDeviceRooted()) {
+            // 구독이 끝나 잠긴 영상도 틀지 않는다. 실패로 알리면 서비스가 소리로 울린다.
+            val bytes = if (rootCheckUtil.isDeviceRooted() || !lockedVoiceGuard.isVideoPlayable(videoId)) {
                 null
             } else {
                 videoRepository.getVideoBytes(videoId)

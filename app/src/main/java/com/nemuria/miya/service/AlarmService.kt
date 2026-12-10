@@ -26,6 +26,7 @@ import com.nemuria.miya.domain.repository.AppSettingsRepository
 import com.nemuria.miya.domain.repository.VoiceRepository
 import com.nemuria.miya.ui.alarm.AlarmActivity
 import com.nemuria.miya.util.AlarmScheduler
+import com.nemuria.miya.util.LockedVoiceGuard
 import com.nemuria.miya.util.RootCheckUtil
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +47,7 @@ class AlarmService : Service() {
     @Inject lateinit var appSettingsRepository: AppSettingsRepository
     @Inject lateinit var alarmScheduler: AlarmScheduler
     @Inject lateinit var alarmSession: AlarmSession
+    @Inject lateinit var lockedVoiceGuard: LockedVoiceGuard
 
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
@@ -199,9 +201,18 @@ class AlarmService : Service() {
             if (!videoId.isNullOrBlank()) {
                 // 소리는 AlarmActivity가 영상과 함께 낸다. 여기서는 화면이 뜨는지만 감시한다.
                 requestAudioFocus()
-                videoWatchdog = VideoPlaybackWatchdog(serviceScope, VIDEO_WATCHDOG_MS) {
-                    serviceScope.launch(Dispatchers.IO) { playSystemAlarmSound() }
+                val watchdog = VideoPlaybackWatchdog(serviceScope, VIDEO_WATCHDOG_MS) {
+                    serviceScope.launch(Dispatchers.IO) { playFallbackSound() }
                 }.also { it.start() }
+                videoWatchdog = watchdog
+                // 구독이 끝나 잠긴 영상이면 영상 없이 목소리(그것도 잠겼으면 대체 알람음)로
+                // 울린다. 알람 화면도 같은 판정으로 영상을 건너뛴다(AlarmActivity).
+                // 판정은 기기 캐시만 보고 오래 기다리지 않는다. 그사이 화면의 신호를
+                // 놓치지 않게 감시자를 먼저 켜 둔다.
+                if (!lockedVoiceGuard.isVideoPlayable(videoId)) {
+                    watchdog.cancel()
+                    playVoice(voiceId) // 포커스는 위에서 이미 받았다
+                }
             } else {
                 requestAudioFocusAndPlay(voiceId)
             }
@@ -268,26 +279,43 @@ class AlarmService : Service() {
         }
     }
 
-    /**
-     * 오디오 포커스를 요청한 후 보이스를 재생합니다.
-     * 루팅된 기기면 시스템 기본 알람음으로 폴백합니다.
-     */
+    /** 오디오 포커스를 요청한 후 보이스를 재생합니다. */
     private fun requestAudioFocusAndPlay(voiceId: String) {
         requestAudioFocus()
+        playVoice(voiceId)
+    }
 
+    /**
+     * 보이스를 재생합니다. 포커스는 부르는 쪽이 이미 받아 두었어야 합니다.
+     * 루팅된 기기, 구독이 끝나 잠긴 목소리, 받아 둔 목소리가 없을 때는 대체 알람음으로 울립니다.
+     *
+     * 잠긴 목소리는 복호화도 하지 않는다. 파일은 지우지 않으므로 다시 구독하면 원래 목소리로 돌아온다.
+     */
+    private fun playVoice(voiceId: String) {
         serviceScope.launch(Dispatchers.IO) {
             if (rootCheckUtil.isDeviceRooted()) {
-                playSystemAlarmSound()
+                playFallbackSound()
+            } else if (!lockedVoiceGuard.isPlayable(voiceId)) {
+                android.util.Log.i("MiyaAlarm", "구독이 끝난 목소리 — 대체 알람음으로 울린다")
+                playFallbackSound()
             } else {
                 val voiceBytes = voiceRepository.getVoiceBytes(voiceId)
                 if (voiceBytes != null) {
                     playVoiceBytes(voiceBytes)
                 } else {
-                    playSystemAlarmSound()
+                    playFallbackSound()
                 }
             }
         }
     }
+
+    /**
+     * 목소리·영상을 낼 수 없을 때 대신 울리는 소리. 대체 소리를 고르는 곳은 여기 한 곳이다.
+     *
+     * 지금은 기기의 시스템 알람음이다. 나중에 앱에 넣어 둘 미야 기본 목소리로 바꿀 예정이다
+     * (구독이 끝난 알람이 "기본 목소리로" 울리게 — 스펙 5.3).
+     */
+    private fun playFallbackSound() = playSystemAlarmSound()
 
     /**
      * 복호화된 ByteArray를 MediaPlayer로 메모리에서 재생합니다.
@@ -315,8 +343,8 @@ class AlarmService : Service() {
             })
         }
         if (player == null) {
-            android.util.Log.e("MiyaAlarm", "목소리 재생 실패 — 시스템 알람음으로 넘어간다")
-            playSystemAlarmSound()
+            android.util.Log.e("MiyaAlarm", "목소리 재생 실패 — 대체 알람음으로 넘어간다")
+            playFallbackSound()
             return
         }
         startPrepared(player)
