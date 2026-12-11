@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore'
 import { db } from '../firebase'
+import type { ThemeDoc } from '../themes/types'
+import { isUnlinked } from './themeLinks'
 import type { VoicePackDoc } from './types'
 
 /**
@@ -12,6 +14,7 @@ export function VoicePackListPage() {
   const [packs, setPacks] = useState<VoicePackDoc[]>([])
   const [voiceCounts, setVoiceCounts] = useState<Record<string, number>>({})
   const [videoCounts, setVideoCounts] = useState<Record<string, number>>({})
+  const [themes, setThemes] = useState<ThemeDoc[]>([])
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
@@ -29,7 +32,11 @@ export function VoicePackListPage() {
     }
     const unsubVoices = onSnapshot(collection(db, 'voices'), countBy(setVoiceCounts))
     const unsubVideos = onSnapshot(collection(db, 'videos'), countBy(setVideoCounts))
+    const unsubThemes = onSnapshot(collection(db, 'themes'), (snap) =>
+      setThemes(snap.docs.map((d) => ({ id: d.id, ...d.data() } as ThemeDoc))),
+    )
     return () => {
+      unsubThemes()
       unsubPacks()
       unsubVoices()
       unsubVideos()
@@ -65,6 +72,9 @@ export function VoicePackListPage() {
               </span>
               <span className="mono">
                 {pack.draft ? '작업 중' : '공개'} · {String(pack.order).padStart(2, '0')}
+                {themes.length > 0 && isUnlinked(pack.themeIds, themes) && (
+                  <span className="error-text"> · 테마 없음</span>
+                )}
               </span>
             </Link>
           ))}
