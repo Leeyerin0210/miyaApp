@@ -43,7 +43,7 @@ private const val VoiceQuotaBytes = 200L * 1024 * 1024
 @Composable
 fun StorageSettingsScreen(
     viewModel: SettingsViewModel,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
 ) {
     val colors = MiyaTheme.colors
     val storedBytes by viewModel.storedVoiceBytes.collectAsState()

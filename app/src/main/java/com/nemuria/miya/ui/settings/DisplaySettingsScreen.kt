@@ -41,7 +41,7 @@ import com.nemuria.miya.ui.theme.toColor
 @Composable
 fun DisplaySettingsScreen(
     viewModel: SettingsViewModel,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onNavigateToThemes: () -> Unit,
 ) {
     val colors = MiyaTheme.colors

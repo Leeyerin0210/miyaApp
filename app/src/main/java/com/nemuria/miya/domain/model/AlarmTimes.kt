@@ -43,4 +43,21 @@ object AlarmTimes {
         }
         return null
     }
+
+    /**
+     * 날짜가 지난 일회성 알람을 다시 켤 때 쓸 날짜로 옮긴다.
+     *
+     * 그 시각이 오늘 아직 남았으면 오늘, 지났으면 내일이다. 지난 날짜 그대로는
+     * 예약이 잡히지 않아, 예전에는 스위치를 켜도 "이미 지난 알람" 안내만 뜨고
+     * 꺼진 채로 남았다. 켜는 사람은 같은 시각에 다시 울리기를 바라는 것이다.
+     *
+     * 아직 울릴 날짜가 남았거나, 요일 반복이거나, 날짜가 없는 알람은 그대로 돌려준다.
+     */
+    fun reviveExpired(alarm: MiyaAlarm, now: LocalDateTime): MiyaAlarm {
+        if (alarm.date == null || alarm.repeatDays.isNotEmpty()) return alarm
+        if (nextTrigger(alarm, now) != null) return alarm
+        val today = LocalDateTime.of(now.toLocalDate(), alarm.time)
+        val date = if (today.isAfter(now)) now.toLocalDate() else now.toLocalDate().plusDays(1)
+        return alarm.copy(date = date)
+    }
 }

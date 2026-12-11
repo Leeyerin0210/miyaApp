@@ -24,7 +24,7 @@ import com.nemuria.miya.ui.theme.MiyaTheme
 
 @Composable
 fun InfoSettingsScreen(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onOpen: (SettingsRoute) -> Unit,
 ) {
     val colors = MiyaTheme.colors

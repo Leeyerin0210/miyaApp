@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -119,7 +120,9 @@ class MainActivity : ComponentActivity() {
                 darkModeOverride = appSettings.darkMode,
             ) {
                 val colors = MiyaTheme.colors
-                var currentScreen by remember { mutableStateOf("home") }
+                // 폴더블을 접고 펴면(회전·다크 모드 전환도) 액티비티가 다시 만들어진다.
+                // remember로만 들고 있으면 그때마다 홈으로 돌아가므로 저장해 둔다.
+                var currentScreen by rememberSaveable { mutableStateOf("home") }
                 var isEditingAlarm by remember { mutableStateOf(false) }
                 var alarmBackTrigger by remember { mutableIntStateOf(0) }
                 var alarmStartEditingTrigger by remember { mutableIntStateOf(0) }

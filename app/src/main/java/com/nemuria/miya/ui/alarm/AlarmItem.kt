@@ -1,5 +1,6 @@
 package com.nemuria.miya.ui.alarm
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,8 @@ fun AlarmItem(
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit,
+    /** 두 칸 배치에서 오른쪽에 열려 있는 알람이면 테두리로 짚어 준다. */
+    selected: Boolean = false,
 ) {
     val colors = MiyaTheme.colors
     val enabled = alarm.isEnabled
@@ -57,7 +60,14 @@ fun AlarmItem(
     val now = remember(alarm) { LocalDateTime.now() }
     val next = remember(alarm, now) { alarm.nextTriggerDateTime(now) }
 
-    SoftCard(modifier = Modifier.fillMaxWidth().clickable { onClick() }) {
+    SoftCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (selected) Modifier.border(1.5.dp, colors.primary, RoundedCornerShape(24.dp)) else Modifier,
+            )
+            .clickable { onClick() },
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

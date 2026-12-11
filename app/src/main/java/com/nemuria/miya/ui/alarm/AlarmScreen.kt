@@ -8,6 +8,10 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.background
+import com.nemuria.miya.ui.components.rememberIsTwoPaneWindow
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -105,8 +109,11 @@ fun AlarmScreen(
     // 권한 확인은 AlarmPermissionGate가 앱 진입 시점에 일괄 처리한다.
     // 예전에는 여기서 설명 없이 시스템 설정으로 튕겨냈다.
 
-    LaunchedEffect(editingAlarm) {
-        onEditingStateChange(editingAlarm != null)
+    // 하단 탭은 한 칸에서 편집할 때만 숨긴다. 두 칸이면 편집기가 옆 칸에 열려
+    // 탭이 가릴 것이 없다. 편 채 편집하다 접으면 다시 숨긴다.
+    val twoPane = rememberIsTwoPaneWindow()
+    LaunchedEffect(editingAlarm, twoPane) {
+        onEditingStateChange(editingAlarm != null && !twoPane)
     }
 
     LaunchedEffect(backTrigger) {
@@ -187,134 +194,187 @@ fun AlarmContent(
     var searchQuery by remember { mutableStateOf("") }
     var isSearching by remember { mutableStateOf(false) }
 
-    Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
-        if (editingAlarm == null) {
+    val twoPane = rememberIsTwoPaneWindow()
+
+    // 알람 목록. 한 칸이면 화면 전체, 두 칸이면 왼쪽 칸이다.
+    val listPane: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
+                .padding(bottom = 64.dp),
+        ) {
+            val onAddAlarmClick = {
+                if (hasAllAlarmPermissions(context)) {
+                    onStartEditing(null)
+                } else {
+                    Toast
+                        .makeText(
+                            context,
+                            "알람 권한이 필요합니다.\n설정 > 앱 > Miya에서 권한을 허용해 주세요.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                }
+            }
+
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding()
-                    .padding(bottom = 64.dp),
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp),
             ) {
-                val onAddAlarmClick = {
-                    if (hasAllAlarmPermissions(context)) {
-                        onStartEditing(null)
-                    } else {
-                        Toast
-                            .makeText(
-                                context,
-                                "알람 권한이 필요합니다.\n설정 > 앱 > Miya에서 권한을 허용해 주세요.",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .padding(horizontal = 20.dp),
-                ) {
-                    MiyaTopBar(title = "알람") {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = "설정",
-                            tint = MiyaTheme.colors.primary,
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { onNavigate("profile") },
-                                ),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(TopBarGap))
-                    BroadcastAlarmCard(
-                        broadcast = nextBroadcast,
-                        enabled = broadcastAlarmEnabled,
-                        onToggle = onToggleBroadcastAlarm,
+                MiyaTopBar(title = "알람") {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "설정",
+                        tint = MiyaTheme.colors.primary,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onNavigate("profile") },
+                            ),
                     )
-                    Spacer(modifier = Modifier.height(20.dp))
-                    AlarmListHeader(
-                        count = alarms.size,
-                        isSearching = isSearching,
-                        onSearchClick = { isSearching = !isSearching },
-                        onAddClick = onAddAlarmClick,
-                        modifier = Modifier.onGloballyPositioned { coordinates ->
-                            if (onboardingStep == OnboardingStep.AlarmVoice) {
-                                onOnboardingTargetPositioned(coordinates.boundsInRoot())
-                            }
-                        },
-                    )
-                    if (isSearching) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("알람 이름으로 검색") },
-                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                            singleLine = true,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
                 }
-
-                val filteredAlarms = remember(alarms, searchQuery) {
-                    if (searchQuery.isBlank()) {
-                        alarms
-                    } else {
-                        alarms.filter { it.title?.contains(searchQuery, ignoreCase = true) == true }
-                    }
-                }
-
-                if (filteredAlarms.isEmpty()) {
-                    AlarmEmptyState(
-                        isSearchResult = searchQuery.isNotBlank(),
-                        onAddClick = onAddAlarmClick,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
-                    ) {
-                        items(filteredAlarms) { alarm ->
-                            AlarmItem(
-                                alarm = alarm,
-                                packVoicesMap = packVoicesMap,
-                                onToggle = { onToggleAlarm(alarm) },
-                                onDelete = { onDeleteAlarm(alarm) },
-                                onClick = { onStartEditing(alarm) },
-                            )
-                        }
-                    }
-                }
-
-                DndRow(
-                    summaryText = dndSummaryText,
-                    onClick = { onNavigate("profile") },
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                Spacer(modifier = Modifier.height(TopBarGap))
+                BroadcastAlarmCard(
+                    broadcast = nextBroadcast,
+                    enabled = broadcastAlarmEnabled,
+                    onToggle = onToggleBroadcastAlarm,
                 )
+                Spacer(modifier = Modifier.height(20.dp))
+                AlarmListHeader(
+                    count = alarms.size,
+                    isSearching = isSearching,
+                    onSearchClick = { isSearching = !isSearching },
+                    onAddClick = onAddAlarmClick,
+                    modifier = Modifier.onGloballyPositioned { coordinates ->
+                        if (onboardingStep == OnboardingStep.AlarmVoice) {
+                            onOnboardingTargetPositioned(coordinates.boundsInRoot())
+                        }
+                    },
+                )
+                if (isSearching) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("알람 이름으로 검색") },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        singleLine = true,
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
             }
-        } else {
-            AlarmEditPage(
-                alarm = editingAlarm,
-                packVoicesMap = packVoicesMap,
-                playingVoiceId = playingVoiceId,
-                isBuffering = isBuffering,
-                isPlaying = isPlaying,
-                packVideosMap = packVideosMap,
-                preparingVideoId = preparingVideoId,
-                videoError = videoError,
-                lockedPacks = lockedPacks,
-                onVideoSelected = onVideoSelected,
-                onSave = onSaveAlarm,
-                onDelete = { onDeleteAlarm(editingAlarm) },
-                onPlayToggle = onPlayToggle,
-                onBack = onCancelEditing,
+
+            val filteredAlarms = remember(alarms, searchQuery) {
+                if (searchQuery.isBlank()) {
+                    alarms
+                } else {
+                    alarms.filter { it.title?.contains(searchQuery, ignoreCase = true) == true }
+                }
+            }
+
+            if (filteredAlarms.isEmpty()) {
+                AlarmEmptyState(
+                    isSearchResult = searchQuery.isNotBlank(),
+                    onAddClick = onAddAlarmClick,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                ) {
+                    items(filteredAlarms) { alarm ->
+                        AlarmItem(
+                            alarm = alarm,
+                            packVoicesMap = packVoicesMap,
+                            onToggle = { onToggleAlarm(alarm) },
+                            onDelete = { onDeleteAlarm(alarm) },
+                            onClick = { onStartEditing(alarm) },
+                            selected = twoPane && alarm.id == editingAlarm?.id,
+                        )
+                    }
+                }
+            }
+
+            DndRow(
+                summaryText = dndSummaryText,
+                onClick = { onNavigate("profile") },
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             )
         }
+    }
+
+    val editPane: @Composable (MiyaAlarm) -> Unit = { alarm ->
+        AlarmEditPage(
+        alarm = alarm,
+        packVoicesMap = packVoicesMap,
+        playingVoiceId = playingVoiceId,
+        isBuffering = isBuffering,
+        isPlaying = isPlaying,
+        packVideosMap = packVideosMap,
+        preparingVideoId = preparingVideoId,
+        videoError = videoError,
+        lockedPacks = lockedPacks,
+        onVideoSelected = onVideoSelected,
+        onSave = onSaveAlarm,
+        onDelete = { onDeleteAlarm(alarm) },
+        onPlayToggle = onPlayToggle,
+        onBack = onCancelEditing,
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
+        when {
+            // 펼친 폴더블: 왼쪽 목록, 오른쪽 편집. 편집 중에도 목록과 하단 탭이 남아
+            // 다른 알람으로 바로 옮겨 갈 수 있다.
+            twoPane -> Row(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.width(AlarmListPaneWidth).fillMaxHeight()) {
+                    listPane()
+                }
+                VerticalDivider(color = colors.surfaceMuted)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        // 하단 탭이 떠 있으니 저장 버튼을 그 위로 올린다. 여기서
+                        // 내비게이션 바 여백을 먹어 두면 편집 화면 안쪽의
+                        // navigationBarsPadding은 0이 되어 두 번 비지 않는다.
+                        .navigationBarsPadding()
+                        .padding(bottom = 64.dp),
+                ) {
+                    if (editingAlarm != null) {
+                        editPane(editingAlarm)
+                    } else {
+                        AlarmPanePlaceholder()
+                    }
+                }
+            }
+
+            editingAlarm == null -> listPane()
+
+            else -> editPane(editingAlarm)
+        }
+    }
+}
+
+/** 두 칸 배치의 왼쪽 알람 목록 폭. 방송 알림 카드와 알람 카드가 폰에서와 같은 모양으로 들어간다. */
+private val AlarmListPaneWidth = 380.dp
+
+/** 두 칸 배치에서 아무 알람도 열지 않았을 때 오른쪽 칸. */
+@Composable
+private fun AlarmPanePlaceholder() {
+    val colors = MiyaTheme.colors
+    Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+        Text(
+            text = "알람을 고르거나 새로 추가하면 여기서 바로 고칠 수 있어요",
+            fontSize = 14.sp,
+            color = colors.inkMuted,
+        )
     }
 }
 

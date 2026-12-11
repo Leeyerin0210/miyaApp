@@ -34,6 +34,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nemuria.miya.ui.theme.MiyaTheme
 
+/**
+ * 하단 탭의 높이. 시스템 내비게이션 바 높이는 빠져 있다. 탭 아래로 콘텐츠를 띄우는 화면은
+ * `navigationBarsPadding()`과 이 값을 함께 써야 3버튼 내비게이션이나 작업 표시줄에서도 가리지 않는다.
+ */
+val BottomNavBarHeight = 64.dp
+
 private data class NavTab(
     val key: String,
     val label: String,
@@ -66,7 +72,7 @@ fun MiyaBottomNavigationBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .height(64.dp)
+                .height(BottomNavBarHeight)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,

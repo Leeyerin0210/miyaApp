@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.nemuria.miya.data.repository.FirebaseSession
 import com.nemuria.miya.data.repository.LockedPacks
 import com.nemuria.miya.domain.model.VoicePack
+import com.nemuria.miya.domain.model.AlarmTimes
 import com.nemuria.miya.domain.model.MiyaAlarm
 import com.nemuria.miya.domain.model.VideoAsset
 import com.nemuria.miya.domain.model.VoiceAsset
@@ -368,18 +369,22 @@ class AlarmViewModel @Inject constructor(
     }
 
     fun toggleAlarm(alarm: MiyaAlarm) {
-        val updated = alarm.copy(isEnabled = !alarm.isEnabled)
+        val toggled = alarm.copy(isEnabled = !alarm.isEnabled)
         viewModelScope.launch {
-            if (!updated.isEnabled) {
-                repository.updateAlarm(updated)
-                scheduler.cancel(updated)
+            if (!toggled.isEnabled) {
+                repository.updateAlarm(toggled)
+                scheduler.cancel(toggled)
                 return@launch
             }
-            // 이미 지난 일회성 알람은 켤 수가 없다. 스위치만 켜진 채로 두면
-            // 울릴 것처럼 보이므로, 예약에 실패하면 꺼진 상태 그대로 남긴다.
+            // 날짜가 지난 일회성 알람을 켜면 같은 시각의 오늘(남았으면) 또는 내일로 옮긴다.
+            val updated = AlarmTimes.reviveExpired(toggled, dateTimeProvider.nowLDT())
+            // 그래도 예약이 안 잡히면 스위치만 켜진 채로 두지 않는다. 울릴 것처럼 보이기 때문이다.
             val scheduled = scheduler.schedule(updated)
             repository.updateAlarm(updated.copy(isEnabled = scheduled))
-            if (!scheduled) _message.emit(PAST_ALARM_MESSAGE)
+            when {
+                !scheduled -> _message.emit(PAST_ALARM_MESSAGE)
+                updated.date != toggled.date -> _message.emit(movedMessage(updated))
+            }
         }
     }
 
@@ -391,6 +396,12 @@ class AlarmViewModel @Inject constructor(
                 stopEditing()
             }
         }
+    }
+
+    /** 지난 알람을 켜서 날짜를 옮겼다는 안내. 몰래 옮기면 언제 울릴지 헷갈린다. */
+    private fun movedMessage(alarm: MiyaAlarm): String {
+        val day = if (alarm.date == dateTimeProvider.nowLocalDate()) "오늘" else "내일"
+        return "$day %02d:%02d 알람으로 다시 맞췄어요".format(alarm.time.hour, alarm.time.minute)
     }
 
     companion object {
