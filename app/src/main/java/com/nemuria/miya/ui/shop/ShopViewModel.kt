@@ -107,13 +107,17 @@ class ShopViewModel @Inject constructor(
                 voiceRepository.getAllVoices(),
             ) { themes, packs, voices -> Triple(themes, packs, voices) }
                 .collectLatest { (themes, packs, voices) ->
+                    // 보고 있던 테마가 사라져 시트가 닫히면 재생 중인 목소리도 멈춘다.
+                    if (_uiState.value.previewThemeId?.let { id -> themes.none { it.id == id } } == true) stopVoice()
                     _uiState.update { state ->
+                        val gone = state.previewThemeId != null && themes.none { it.id == state.previewThemeId }
                         state.copy(
                             themes = themes,
                             filteredThemes = filterByName(themes, state.searchQuery) { it.name },
                             packs = packs,
                             // 보고 있던 테마가 사라졌으면 시트도 닫는다.
                             previewThemeId = state.previewThemeId?.takeIf { id -> themes.any { it.id == id } },
+                            expandedPackId = if (gone) null else state.expandedPackId,
                             // 작업 중인 팩의 목소리도 맵에 들어가지만, 보이는 팩의 행을
                             // 그릴 때만 꺼내 쓰므로 걸러낼 필요가 없다.
                             voicesByPack = voices.groupBy { it.packId },
@@ -187,8 +191,9 @@ class ShopViewModel @Inject constructor(
     }
 
     private fun showLocked(item: LockedItem) {
-        // 시트 두 장이 겹치지 않게 미리보기는 닫는다.
-        _uiState.update { it.copy(lockedItem = item, refreshMessage = null, previewThemeId = null) }
+        // 시트 두 장이 겹치지 않게 미리보기는 닫고, 재생 중인 목소리와 펼침도 정리한다.
+        if (_uiState.value.previewThemeId != null) stopVoice()
+        _uiState.update { it.copy(lockedItem = item, refreshMessage = null, previewThemeId = null, expandedPackId = null) }
     }
 
     fun dismissLocked() {

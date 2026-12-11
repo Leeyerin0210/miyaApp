@@ -56,11 +56,17 @@ class AccessibleThemes @Inject constructor(
 }
 
 /** 구 스키마(primary 단일 필드) 문서도 그대로 읽힌다. */
-internal fun DocumentSnapshot.toTheme(): Theme = Theme(
+internal fun DocumentSnapshot.toTheme(): Theme {
+    val light = getString("primaryLight") ?: getString("primary") ?: DefaultPrimaryLightHex
+    return toTheme(light, getString("primaryDark") ?: light)
+}
+
+private fun DocumentSnapshot.toTheme(light: String, dark: String): Theme = Theme(
     id = id,
     name = getString("name") ?: "미야",
     imageUrl = getString("mainImage"),
-    primaryHex = getString("primaryLight") ?: getString("primary") ?: DefaultPrimaryLightHex,
+    primaryHex = light,
+    primaryDarkHex = dark,
     isDefault = getBoolean("isDefault") ?: false,
     minSubMonth = minSubMonthOf(),
     coverUrl = getString("coverImage"),

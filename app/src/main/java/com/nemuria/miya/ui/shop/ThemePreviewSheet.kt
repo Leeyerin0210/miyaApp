@@ -72,9 +72,10 @@ fun ThemePreviewSheet(
     onDismiss: () -> Unit,
 ) {
     val base = MiyaTheme.colors
-    val accent = remember(theme.primaryHex) { theme.primaryHex.toColor() }
     // 앱이 쓰는 다크 모드 판정(설정 스위치 우선)을 배경색 밝기로 되짚는다.
     val isDark = base.background.luminance() < 0.5f
+    // ThemeManager가 다크 모드에서 primaryDark를 입히므로 시트도 같은 색을 쓴다.
+    val accent = remember(theme, isDark) { theme.primaryHexFor(isDark).toColor() }
     val tinted = remember(accent, isDark, base) {
         val built = buildMiyaColors(accent, isDark)
         base.copy(primary = built.primary, secondary = built.secondary, onPrimary = built.onPrimary)
@@ -213,7 +214,7 @@ private fun ThemePreviewSheetContent(
 
         Button(
             onClick = onApply,
-            enabled = !isApplied,
+            enabled = isLocked || !isApplied,
             shape = RoundedCornerShape(50),
             colors = ButtonDefaults.buttonColors(
                 containerColor = accent,
@@ -257,8 +258,8 @@ private val previewVoices = mapOf(
 
 @Composable
 private fun PreviewContent(theme: Theme, isLocked: Boolean, isApplied: Boolean = false) {
-    val accent = theme.primaryHex.toColor()
     val isDark = isSystemInDarkTheme()
+    val accent = theme.primaryHexFor(isDark).toColor()
     val base = MiyaTheme.colors
     val built = buildMiyaColors(accent, isDark)
     CompositionLocalProvider(
