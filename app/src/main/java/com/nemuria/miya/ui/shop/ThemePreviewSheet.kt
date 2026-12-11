@@ -49,7 +49,8 @@ import com.nemuria.miya.ui.theme.toColor
  * 테마를 꾹 눌렀을 때 뜨는 시트. 그 테마의 메인 컬러로 물들어, 연결된 보이스팩을 보여 주고
  * 바로 들어 보거나 그 목소리로 알람을 만들 수 있다. 맨 아래 버튼이 테마 적용이다.
  *
- * 잠긴 테마는 서버가 메인 이미지를 막으므로 표지(흐린 것)만 보이고, 팩도 같은 잠금 규칙을 따른다.
+ * 잠긴 테마도 똑같이 열린다. 머리 이미지는 표지로 바뀌고, 맨 아래 버튼이 잠금 문구가 되며,
+ * 잠긴 팩은 자물쇠를 달고 눌러도 펼치지 않고 잠금 시트로 이어진다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -177,38 +178,35 @@ private fun ThemePreviewSheetContent(
                 .padding(top = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 잠긴 테마는 표지만 보여 주고 보이스팩 목록은 두지 않는다.
-            if (!isLocked) {
+            Text(
+                text = "보이스팩 ${packs.size}개",
+                style = MaterialTheme.typography.labelLarge,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+            )
+            if (packs.isEmpty()) {
                 Text(
-                    text = "보이스팩 ${packs.size}개",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accent,
-                    fontWeight = FontWeight.Bold,
+                    text = "아직 보이스팩이 없어요",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkMuted,
                 )
-                if (packs.isEmpty()) {
-                    Text(
-                        text = "아직 보이스팩이 없어요",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.inkMuted,
+            } else {
+                packs.forEach { pack ->
+                    val packLocked = isPackLocked(pack)
+                    VoicePackCard(
+                        pack = pack,
+                        voices = voicesByPack[pack.id].orEmpty(),
+                        isLocked = packLocked,
+                        expanded = !packLocked && expandedPackId == pack.id,
+                        playingVoiceId = playingVoiceId,
+                        isBuffering = isBuffering,
+                        isPlaying = isPlaying,
+                        onToggle = { onTogglePack(pack) },
+                        onPlayVoice = onPlayVoice,
+                        onCreateAlarmWithVoice = onCreateAlarmWithVoice,
+                        accent = accent,
+                        accentFilled = true,
                     )
-                } else {
-                    packs.forEach { pack ->
-                        val packLocked = isPackLocked(pack)
-                        VoicePackCard(
-                            pack = pack,
-                            voices = voicesByPack[pack.id].orEmpty(),
-                            isLocked = packLocked,
-                            expanded = !packLocked && expandedPackId == pack.id,
-                            playingVoiceId = playingVoiceId,
-                            isBuffering = isBuffering,
-                            isPlaying = isPlaying,
-                            onToggle = { onTogglePack(pack) },
-                            onPlayVoice = onPlayVoice,
-                            onCreateAlarmWithVoice = onCreateAlarmWithVoice,
-                            accent = accent,
-                            accentFilled = true,
-                        )
-                    }
                 }
             }
         }
@@ -270,11 +268,11 @@ private fun PreviewContent(theme: Theme, isLocked: Boolean, isApplied: Boolean =
             ThemePreviewSheetContent(
                 theme = theme,
                 accent = accent,
-                packs = if (isLocked) emptyList() else previewPacks,
+                packs = previewPacks,
                 voicesByPack = previewVoices,
                 isApplied = isApplied,
                 isLocked = isLocked,
-                isPackLocked = { false },
+                isPackLocked = { it.id == "p2" && isLocked },
                 expandedPackId = "p1",
                 playingVoiceId = "v1",
                 isBuffering = false,

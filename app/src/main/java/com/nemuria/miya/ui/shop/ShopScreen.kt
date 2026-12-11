@@ -97,7 +97,8 @@ fun ShopScreen(
             onTogglePack = viewModel::togglePack,
             onPlayVoice = { voice -> viewModel.playVoice(voice.id, voice.audioUrl) },
             onCreateAlarmWithVoice = { voice ->
-                viewModel.stopVoice()
+                // 돌아왔을 때 시트가 다시 열려 있지 않도록 닫고(재생도 멈춘다) 넘어간다.
+                viewModel.closePreview()
                 onCreateAlarmWithVoice(voice.id)
             },
             onDismiss = viewModel::closePreview,
