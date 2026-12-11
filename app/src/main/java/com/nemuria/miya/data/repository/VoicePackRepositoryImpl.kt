@@ -36,6 +36,7 @@ class VoicePackRepositoryImpl @Inject constructor(
                             id = it.id,
                             name = it.getString("name") ?: "",
                             minSubMonth = it.minSubMonthOf(),
+                            themeIds = (it.get("themeIds") as? List<*>)?.filterIsInstance<String>().orEmpty(),
                         )
                     }
             }

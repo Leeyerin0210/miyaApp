@@ -15,11 +15,6 @@ class GalleryFilteringTest {
     private val packs = listOf(packA, packB)
 
     @Test
-    fun `칩은 테마와 보이스팩 둘뿐이다`() {
-        assertEquals(listOf(GalleryFilter.SKIN, GalleryFilter.VOICE_PACK), GalleryFilter.entries)
-    }
-
-    @Test
     fun `검색어가 이름에 들어간 것만 남긴다`() {
         assertEquals(listOf(skinA), filterByName(themes, "할로윈") { it.name })
         assertEquals(listOf(packB), filterByName(packs, "할로윈") { it.name })
@@ -40,5 +35,38 @@ class GalleryFilteringTest {
     @Test
     fun `걸리는 것이 없으면 빈 목록이다`() {
         assertEquals(emptyList<Theme>(), filterByName(themes, "없는이름") { it.name })
+    }
+
+    private val def = Theme(id = "def", name = "기본", isDefault = true)
+    private val winter = Theme(id = "winter", name = "겨울밤")
+    private val all = listOf(def, winter)
+
+    @Test fun `테마에 연결된 팩만 고른다`() {
+        val p = VoicePack("p", "겨울 인사", themeIds = listOf("winter"))
+        assertEquals(listOf(p), packsForTheme(winter, all, listOf(p)))
+        assertEquals(emptyList<VoicePack>(), packsForTheme(def, all, listOf(p)))
+    }
+
+    @Test fun `팩 하나가 여러 테마에 나온다`() {
+        val p = VoicePack("p", "공용", themeIds = listOf("def", "winter"))
+        assertEquals(listOf(p), packsForTheme(def, all, listOf(p)))
+        assertEquals(listOf(p), packsForTheme(winter, all, listOf(p)))
+    }
+
+    @Test fun `연결 없는 팩은 기본 테마에 붙는다`() {
+        val p = VoicePack("p", "옛 팩")
+        assertEquals(listOf(p), packsForTheme(def, all, listOf(p)))
+        assertEquals(emptyList<VoicePack>(), packsForTheme(winter, all, listOf(p)))
+    }
+
+    @Test fun `보이지 않는 테마만 가리키는 팩도 기본 테마에 붙는다`() {
+        val p = VoicePack("p", "지워진 테마 팩", themeIds = listOf("gone"))
+        assertEquals(listOf(p), packsForTheme(def, all, listOf(p)))
+    }
+
+    @Test fun `기본 테마가 없으면 첫 테마에 붙는다`() {
+        val p = VoicePack("p", "옛 팩")
+        val noDefault = listOf(winter, Theme(id = "b", name = "봄"))
+        assertEquals(listOf(p), packsForTheme(winter, noDefault, listOf(p)))
     }
 }

@@ -115,6 +115,8 @@ data class VoicePack(
     val name: String,
     /** 이 개월수 이상 구독해야 쓸 수 있다. 0이면 공개. */
     val minSubMonth: Int = 0,
+    /** 이 팩이 보일 테마들. 비면 기본 테마에 임시로 보인다. */
+    val themeIds: List<String> = emptyList(),
 )
 
 /**
