@@ -13,6 +13,8 @@ export interface VoicePackDoc {
   order: number
   /** 구독 N개월부터 쓸 수 있다. 없거나 0이면 모두에게 공개. */
   minSubMonth?: number
+  /** 이 팩을 보여 줄 테마. 없거나 비면 연결 없음 — 앱이 임시로 기본 테마에 보인다. */
+  themeIds?: string[]
 }
 
 export const EMPTY_VOICE_PACK: Omit<VoicePackDoc, 'id'> = {

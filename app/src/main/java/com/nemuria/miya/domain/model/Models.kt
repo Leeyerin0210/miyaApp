@@ -97,12 +97,17 @@ data class Theme(
     val name: String,
     val imageUrl: String? = null,
     val primaryHex: String = "#C5A059",
+    /** 다크 모드에서 앱이 실제로 쓰는 강조색(`primaryDark`). 없으면 밝은 모드 색과 같다. */
+    val primaryDarkHex: String = primaryHex,
     val isDefault: Boolean = false,
     /** 이 개월수 이상 구독해야 쓸 수 있다. 0이면 공개 테마. */
     val minSubMonth: Int = 0,
     /** 잠긴 테마를 갤러리에서 미리 보여줄 공개 표지. 없으면 [imageUrl]을 쓴다. */
     val coverUrl: String? = null,
-)
+) {
+    /** 앱이 테마를 입힐 때 고르는 색과 똑같이, 다크 모드면 다크 색을 돌려준다. */
+    fun primaryHexFor(isDark: Boolean): String = if (isDark) primaryDarkHex else primaryHex
+}
 
 /**
  * 목소리와 알람 영상의 묶음. 앱 외형은 바꾸지 않는다.
@@ -115,6 +120,8 @@ data class VoicePack(
     val name: String,
     /** 이 개월수 이상 구독해야 쓸 수 있다. 0이면 공개. */
     val minSubMonth: Int = 0,
+    /** 이 팩이 보일 테마들. 비면 기본 테마에 임시로 보인다. */
+    val themeIds: List<String> = emptyList(),
 )
 
 /**
