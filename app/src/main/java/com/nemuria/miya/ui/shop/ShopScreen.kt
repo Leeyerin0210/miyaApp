@@ -66,6 +66,10 @@ fun ShopScreen(
     val colors = MiyaTheme.colors
     val context = LocalContext.current
 
+    LaunchedEffect(viewModel) {
+        viewModel.message.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
     uiState.lockedItem?.let { item ->
         LockedThemeSheet(
             item = item,
@@ -86,6 +90,7 @@ fun ShopScreen(
             packs = uiState.previewPacks(),
             voicesByPack = uiState.voicesByPack,
             isApplied = theme.id == uiState.appliedThemeId,
+            isApplying = theme.id == uiState.applyingThemeId,
             isLocked = uiState.isLocked(theme.minSubMonth),
             isPackLocked = { pack -> uiState.isLocked(pack.minSubMonth) },
             expandedPackId = uiState.expandedPackId,
@@ -158,6 +163,7 @@ fun ShopScreen(
                     ShopThemeCard(
                         theme = theme,
                         isApplied = theme.id == uiState.appliedThemeId,
+                        isApplying = theme.id == uiState.applyingThemeId,
                         isLocked = uiState.isLocked(theme.minSubMonth),
                         onClick = { viewModel.applyTheme(theme) },
                         onLongClick = { viewModel.openPreview(theme) },
@@ -180,6 +186,8 @@ fun ShopThemeCard(
     /** 꾹 누르면. 갤러리에서는 보이스팩 미리보기 시트를 연다. */
     onLongClick: () -> Unit = {},
     isApplied: Boolean = false,
+    /** 적용하려고 이미지·글꼴을 받는 중이면 카드 가운데에 로딩을 돌린다. */
+    isApplying: Boolean = false,
     /** 구독 개월수가 모자라 잠겼으면 자물쇠와 "구독 N개월부터"를 단다. */
     isLocked: Boolean = false,
 ) {
@@ -224,7 +232,7 @@ fun ShopThemeCard(
                 onSuccess = { isImageLoading = false },
                 onError = { isImageLoading = false },
             )
-            if (isImageLoading) {
+            if (isImageLoading || isApplying) {
                 CircularProgressIndicator(
                     color = colors.primary,
                     strokeWidth = 3.dp,

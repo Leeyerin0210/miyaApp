@@ -80,6 +80,8 @@ fun ThemePreviewSheet(
     onPlayVoice: (VoiceAsset) -> Unit,
     onCreateAlarmWithVoice: (VoiceAsset) -> Unit,
     onDismiss: () -> Unit,
+    /** 적용하려고 이미지·글꼴을 받는 중. 버튼을 막고 "준비하는 중"으로 바꾼다. */
+    isApplying: Boolean = false,
 ) {
     val base = MiyaTheme.colors
     // 앱이 쓰는 다크 모드 판정(설정 스위치 우선)을 배경색 밝기로 되짚는다.
@@ -108,6 +110,7 @@ fun ThemePreviewSheet(
                 packs = packs,
                 voicesByPack = voicesByPack,
                 isApplied = isApplied,
+                isApplying = isApplying,
                 isLocked = isLocked,
                 isPackLocked = isPackLocked,
                 expandedPackId = expandedPackId,
@@ -131,6 +134,7 @@ private fun ThemePreviewSheetContent(
     packs: List<VoicePack>,
     voicesByPack: Map<String, List<VoiceAsset>>,
     isApplied: Boolean,
+    isApplying: Boolean,
     isLocked: Boolean,
     isPackLocked: (VoicePack) -> Boolean,
     expandedPackId: String?,
@@ -227,7 +231,7 @@ private fun ThemePreviewSheetContent(
 
         Button(
             onClick = onApply,
-            enabled = isLocked || !isApplied,
+            enabled = isLocked || (!isApplied && !isApplying),
             shape = RoundedCornerShape(50),
             colors = ButtonDefaults.buttonColors(
                 containerColor = accent,
@@ -244,6 +248,7 @@ private fun ThemePreviewSheetContent(
                 text = when {
                     isLocked -> lockBadgeText(theme.minSubMonth)
                     isApplied -> "적용 중"
+                    isApplying -> "테마를 준비하는 중…"
                     else -> "이 테마 적용하기"
                 },
                 fontWeight = FontWeight.Bold,
@@ -323,6 +328,7 @@ private fun PreviewContent(
                 packs = packs,
                 voicesByPack = previewVoices,
                 isApplied = isApplied,
+                isApplying = false,
                 isLocked = isLocked,
                 isPackLocked = { it.id == "p2" && isLocked },
                 expandedPackId = "p1",

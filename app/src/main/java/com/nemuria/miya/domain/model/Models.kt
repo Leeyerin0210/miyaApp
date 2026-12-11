@@ -104,6 +104,8 @@ data class Theme(
     val minSubMonth: Int = 0,
     /** 잠긴 테마를 갤러리에서 미리 보여줄 공개 표지. 없으면 [imageUrl]을 쓴다. */
     val coverUrl: String? = null,
+    /** 서버에서 받아야 하는 글꼴 파일(보통체, 굵은체). 앱에 든 글꼴이면 비어 있다. */
+    val fontUrls: List<String> = emptyList(),
 ) {
     /** 앱이 테마를 입힐 때 고르는 색과 똑같이, 다크 모드면 다크 색을 돌려준다. */
     fun primaryHexFor(isDark: Boolean): String = if (isDark) primaryDarkHex else primaryHex

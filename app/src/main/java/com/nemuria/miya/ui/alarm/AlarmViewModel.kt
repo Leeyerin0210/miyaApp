@@ -20,10 +20,12 @@ import com.nemuria.miya.domain.repository.VoiceRepository
 import com.nemuria.miya.ui.home.HomeDefaults
 import com.nemuria.miya.util.AlarmScheduler
 import com.nemuria.miya.util.BroadcastAlarmScheduler
+import com.nemuria.miya.util.AlarmVoiceFetcher
 import com.nemuria.miya.util.DateTimeProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -63,6 +65,7 @@ class AlarmViewModel @Inject constructor(
     private val scheduleRepository: ScheduleRepository,
     private val broadcastAlarmScheduler: BroadcastAlarmScheduler,
     private val dateTimeProvider: DateTimeProvider,
+    private val alarmVoiceFetcher: AlarmVoiceFetcher,
     private val session: FirebaseSession,
     packLocks: LockedPacks,
     @ApplicationContext private val context: Context,
@@ -186,12 +189,21 @@ class AlarmViewModel @Inject constructor(
      * 저장 전에 반드시 끝내야 한다. 성공하면 true.
      */
     suspend fun prepareVideo(video: VideoAsset): Boolean {
+        // 앞서 다른 영상을 못 받은 안내가 남아 있으면 저장이 막힌다. 먼저 지운다.
+        _videoError.value = null
         if (videoRepository.isDownloaded(video.id)) return true
         _preparingVideoId.value = video.id
-        _videoError.value = null
         val result = videoRepository.downloadAndStoreVideo(video)
         _preparingVideoId.value = null
-        result.onFailure { _videoError.value = it.message ?: "영상을 준비하지 못했습니다." }
+        // 길이·크기 제한은 우리 문구가 있다. 그 밖의 실패(대개 연결 문제)는 SDK가 영어
+        // 문장을 주므로 그대로 보여 주지 않는다.
+        result.onFailure {
+            _videoError.value = if (it is IllegalArgumentException) {
+                it.message ?: VIDEO_FAILED_MESSAGE
+            } else {
+                VIDEO_FAILED_MESSAGE
+            }
+        }
         return result.isSuccess
     }
 
@@ -223,6 +235,8 @@ class AlarmViewModel @Inject constructor(
                 _currentlyPlayingId.value = null
                 _isPlaying.value = false
                 _isBuffering.value = false
+                // 받아 두지 않은 목소리는 서버에서 바로 튼다. 오프라인이면 여기로 온다.
+                viewModelScope.launch { _message.emit(VOICE_LOAD_FAILED_MESSAGE) }
                 true
             }
         }
@@ -258,16 +272,33 @@ class AlarmViewModel @Inject constructor(
         _isPlaying.value = false
         // 토큰 없는 Storage URL이라 세션 토큰을 헤더로 붙여야 열린다([FirebaseSession.storageHeaders]).
         playJob = viewModelScope.launch {
-            val headers = session.storageHeaders(audioUrl)
+            // 받아 둔 목소리는 기기에서 바로 튼다. 오프라인에서도 들린다.
+            val local = voiceRepository.getVoiceBytes(assetId)
+            val headers = if (local == null) session.storageHeaders(audioUrl) else emptyMap()
             try {
                 mediaPlayer?.apply {
                     reset()
-                    setDataSource(context, Uri.parse(audioUrl), headers)
+                    if (local != null) {
+                        setDataSource(ByteArrayMediaDataSource(local))
+                    } else {
+                        setDataSource(context, Uri.parse(audioUrl), headers)
+                    }
                     prepareAsync()
                 }
             } catch (e: Exception) {
                 _currentlyPlayingId.value = null
                 _isBuffering.value = false
+                _message.emit(VOICE_LOAD_FAILED_MESSAGE)
+                return@launch
+            }
+            // 오프라인에서 스트림을 열면 MediaPlayer가 오류도 내지 않고 오래 붙잡고 있다.
+            // 그동안 버튼은 로딩만 돈다. 일정 시간 안에 준비되지 않으면 접는다.
+            delay(VOICE_PREVIEW_TIMEOUT_MILLIS)
+            if (_currentlyPlayingId.value == assetId && _isBuffering.value) {
+                mediaPlayer?.reset()
+                _currentlyPlayingId.value = null
+                _isBuffering.value = false
+                _message.emit(VOICE_LOAD_FAILED_MESSAGE)
             }
         }
     }
@@ -321,11 +352,18 @@ class AlarmViewModel @Inject constructor(
 
             // 지난 시각으로 저장할 수 있다. 예약이 안 잡히면 목록에서도 꺼진 것으로
             // 보여야 한다. 켜진 채 두면 울릴 줄 알고 잠든다. [toggleAlarm]과 같은 규칙.
-            if (!scheduler.schedule(saved)) {
+            val scheduled = scheduler.schedule(saved)
+            if (!scheduled) {
                 repository.updateAlarm(saved.copy(isEnabled = false))
                 _message.emit(PAST_ALARM_MESSAGE)
             }
             stopEditing()
+
+            // 울릴 때는 네트워크를 쓰지 않는다. 지금 목소리를 못 받으면 연결되기 전까지
+            // 기본 알람음으로 울리므로 미리 알린다. 연결되면 AlarmVoiceFetcher가 받는다.
+            if (scheduled && saved.videoId == null && !alarmVoiceFetcher.ensure(saved.voiceId)) {
+                _message.emit(VOICE_NOT_READY_MESSAGE)
+            }
         }
     }
 
@@ -358,5 +396,10 @@ class AlarmViewModel @Inject constructor(
     companion object {
         /** 예약이 잡히지 않은 이유는 하나뿐이라, 저장과 켜기가 같은 문구를 쓴다. */
         private const val PAST_ALARM_MESSAGE = "이미 지난 알람입니다\n시간을 다시 정해 주세요"
+        private const val VOICE_PREVIEW_TIMEOUT_MILLIS = 10_000L
+        private const val VOICE_LOAD_FAILED_MESSAGE = "목소리를 불러오지 못했어요.\n인터넷 연결을 확인해 주세요."
+        private const val VOICE_NOT_READY_MESSAGE =
+            "목소리를 아직 받지 못했어요.\n인터넷에 연결되기 전까지는 기본 알람음으로 울려요."
+        private const val VIDEO_FAILED_MESSAGE = "영상을 받지 못했어요. 인터넷 연결을 확인해 주세요."
     }
 }

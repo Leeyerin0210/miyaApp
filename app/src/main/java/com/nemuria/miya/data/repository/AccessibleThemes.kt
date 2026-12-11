@@ -5,6 +5,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import com.nemuria.miya.di.ApplicationScope
 import com.nemuria.miya.domain.model.Theme
+import com.nemuria.miya.domain.model.ThemeFont
 import com.nemuria.miya.ui.theme.DefaultPrimaryLightHex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -70,6 +71,10 @@ private fun DocumentSnapshot.toTheme(light: String, dark: String): Theme = Theme
     isDefault = getBoolean("isDefault") ?: false,
     minSubMonth = minSubMonthOf(),
     coverUrl = getString("coverImage"),
+    fontUrls = when (val font = themeFontOf(getString("font"), getString("fontUrl"), getString("fontBoldUrl"))) {
+        is ThemeFont.Remote -> listOfNotNull(font.regularUrl, font.boldUrl)
+        else -> emptyList()
+    },
 )
 
 /** `minSubMonth` 필드. 없거나 음수면 0(공개). Long·Double 어느 쪽으로 저장돼도 읽는다. */

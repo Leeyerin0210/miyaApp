@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 연결이 돌아오면 알람 목소리를 받는다(AlarmVoiceFetcher). 일반 권한이라 묻지 않는다. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 앱 안에서 새 버전 APK를 설치한다(스토어 없이 직접 배포). AppUpdateRepository 참고. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
