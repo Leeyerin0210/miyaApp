@@ -9,13 +9,13 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,10 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
@@ -51,6 +53,7 @@ import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.TopBarGap
 import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
+import com.nemuria.miya.ui.theme.buildMiyaColors
 import com.nemuria.miya.ui.theme.toColor
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,6 +81,29 @@ fun ShopScreen(
         )
     }
 
+    uiState.previewTheme()?.let { theme ->
+        ThemePreviewSheet(
+            theme = theme,
+            packs = uiState.previewPacks(),
+            voicesByPack = uiState.voicesByPack,
+            isApplied = theme.id == uiState.appliedThemeId,
+            isLocked = uiState.isLocked(theme.minSubMonth),
+            isPackLocked = { pack -> uiState.isLocked(pack.minSubMonth) },
+            expandedPackId = uiState.expandedPackId,
+            playingVoiceId = uiState.currentlyPlayingAssetId,
+            isBuffering = uiState.isBuffering,
+            isPlaying = uiState.isPlaying,
+            onApply = { viewModel.applyTheme(theme) },
+            onTogglePack = viewModel::togglePack,
+            onPlayVoice = { voice -> viewModel.playVoice(voice.id, voice.audioUrl) },
+            onCreateAlarmWithVoice = { voice ->
+                viewModel.stopVoice()
+                onCreateAlarmWithVoice(voice.id)
+            },
+            onDismiss = viewModel::closePreview,
+        )
+    }
+
     Scaffold(
         containerColor = colors.background
     ) { paddingValues ->
@@ -93,43 +119,12 @@ fun ShopScreen(
 
             Spacer(modifier = Modifier.height(TopBarGap))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GalleryFilter.entries.forEach { filter ->
-                    val selected = uiState.filter == filter
-                    FilterChip(
-                        selected = selected,
-                        onClick = { viewModel.onFilterChange(filter) },
-                        label = { Text(filter.label) },
-                        shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color.Transparent,
-                            labelColor = colors.primary.copy(alpha = 0.7f),
-                            selectedContainerColor = colors.primary,
-                            selectedLabelColor = colors.onPrimary,
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = colors.primary.copy(alpha = 0.3f),
-                            selectedBorderColor = colors.primary,
-                        ),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = viewModel::onSearchQueryChange,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = {
-                    // 지금 보고 있는 종류를 자리표시자가 그대로 말해준다.
-                    val hint = when (uiState.filter) {
-                        GalleryFilter.SKIN -> "테마 이름으로 검색..."
-                        GalleryFilter.VOICE_PACK -> "보이스팩 이름으로 검색..."
-                    }
-                    Text(hint, color = colors.primary.copy(alpha = 0.5f))
+                    Text("테마 이름으로 검색...", color = colors.primary.copy(alpha = 0.5f))
                 },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.primary) },
                 shape = RoundedCornerShape(16.dp),
@@ -142,96 +137,55 @@ fun ShopScreen(
                 )
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "테마를 꾹 누르면 보이스팩을 볼 수 있어요",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkMuted,
+            )
 
-            // 스킨은 표지를 보고 고르고, 보이스팩은 목소리 개수를 보고 고른다.
-            // 판단 기준이 달라서 본문 자체를 다르게 그린다.
-            when (uiState.filter) {
-                GalleryFilter.SKIN -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3), // 옵션 이미지처럼 썸네일을 작고 많이 보여주게 3열
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(uiState.filteredThemes) { theme ->
-                            // 누르면 바로 적용한다. 예전에는 상세 시트를 띄우고 그 안의
-                            // "적용"을 한 번 더 눌러야 했는데, 스킨 시트에는 고를 것이
-                            // 적용 버튼 하나뿐이라 한 단계를 헛돌게 했다.
-                            // 잠긴 테마를 누르면 적용하지 않고 잠금 시트를 띄운다.
-                            ShopThemeCard(
-                                theme = theme,
-                                isApplied = theme.id == uiState.appliedThemeId,
-                                isLocked = uiState.isLocked(theme.minSubMonth),
-                                onClick = { viewModel.applyTheme(theme) },
-                            )
-                        }
-                        item { Spacer(modifier = Modifier.height(100.dp)) }
-                        item { Spacer(modifier = Modifier.height(100.dp)) }
-                        item { Spacer(modifier = Modifier.height(100.dp)) }
-                    }
-                }
+            Spacer(modifier = Modifier.height(16.dp))
 
-                GalleryFilter.VOICE_PACK -> {
-                    if (uiState.filteredPacks.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = if (uiState.searchQuery.isBlank()) {
-                                    "아직 보이스팩이 없어요"
-                                } else {
-                                    "\"${uiState.searchQuery.trim()}\"와 맞는 보이스팩이 없어요"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.inkMuted,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            // 카드 그림자가 아래로 번질 자리를 남긴다.
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(vertical = 4.dp),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            items(uiState.filteredPacks, key = { it.id }) { pack ->
-                                val locked = uiState.isLocked(pack.minSubMonth)
-                                VoicePackCard(
-                                    pack = pack,
-                                    voices = uiState.voicesByPack[pack.id].orEmpty(),
-                                    isLocked = locked,
-                                    expanded = !locked && uiState.expandedPackId == pack.id,
-                                    playingVoiceId = uiState.currentlyPlayingAssetId,
-                                    isBuffering = uiState.isBuffering,
-                                    isPlaying = uiState.isPlaying,
-                                    onToggle = { viewModel.togglePack(pack) },
-                                    onPlayVoice = { voice -> viewModel.playVoice(voice.id, voice.audioUrl) },
-                                    onCreateAlarmWithVoice = { voice ->
-                                        viewModel.stopVoice()
-                                        onCreateAlarmWithVoice(voice.id)
-                                    },
-                                )
-                            }
-                            // 바텀 탭이 마지막 행을 가리지 않게 띄운다.
-                            item { Spacer(modifier = Modifier.height(100.dp)) }
-                        }
-                    }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3), // 옵션 이미지처럼 썸네일을 작고 많이 보여주게 3열
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(uiState.filteredThemes) { theme ->
+                    // 짧게 누르면 바로 적용하고, 꾹 누르면 그 테마의 보이스팩 시트를 연다.
+                    // 잠긴 테마를 짧게 누르면 적용하지 않고 잠금 시트를 띄운다.
+                    ShopThemeCard(
+                        theme = theme,
+                        isApplied = theme.id == uiState.appliedThemeId,
+                        isLocked = uiState.isLocked(theme.minSubMonth),
+                        onClick = { viewModel.applyTheme(theme) },
+                        onLongClick = { viewModel.openPreview(theme) },
+                    )
                 }
+                item { Spacer(modifier = Modifier.height(100.dp)) }
+                item { Spacer(modifier = Modifier.height(100.dp)) }
+                item { Spacer(modifier = Modifier.height(100.dp)) }
             }
         }
 
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ShopThemeCard(
     theme: Theme,
     onClick: () -> Unit,
+    /** 꾹 누르면. 갤러리에서는 보이스팩 미리보기 시트를 연다. */
+    onLongClick: () -> Unit = {},
     isApplied: Boolean = false,
     /** 구독 개월수가 모자라 잠겼으면 자물쇠와 "구독 N개월부터"를 단다. */
     isLocked: Boolean = false,
 ) {
     val colors = MiyaTheme.colors
     val shape = RoundedCornerShape(20.dp)
+    val haptic = LocalHapticFeedback.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -247,7 +201,13 @@ fun ShopThemeCard(
                     Modifier
                 },
             )
-            .clickable { onClick() }
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                },
+            )
     ) {
         // 잠긴 테마의 메인 이미지는 서버가 막으므로, 공개 표지가 있으면 그것을 쓴다.
         val imageUrl = theme.galleryImageUrl()
@@ -372,8 +332,13 @@ fun VoicePackCard(
     onCreateAlarmWithVoice: (VoiceAsset) -> Unit,
     /** 잠긴 팩은 펼치지 않고, 누르면 [onToggle]이 잠금 시트를 띄운다. */
     isLocked: Boolean = false,
+    /** 아이콘·강조 글자 색. 기본은 적용 테마의 primary이고, 테마 미리보기 시트는 그 테마의 색을 넘긴다. */
+    accent: Color = MiyaTheme.colors.primary,
+    /** true면 아이콘 상자를 [accent]로 꽉 채우고 아이콘을 onAccent 색으로 그린다. */
+    accentFilled: Boolean = false,
 ) {
     val colors = MiyaTheme.colors
+    val onAccent = remember(accent, colors.background) { buildMiyaColors(accent, isDark = colors.background.luminance() < 0.5f).onPrimary }
     val arrowRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "packArrow")
 
     SoftCard(contentPadding = 0.dp, modifier = Modifier.fillMaxWidth()) {
@@ -388,13 +353,13 @@ fun VoicePackCard(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(colors.primary.copy(alpha = 0.12f)),
+                    .background(if (accentFilled) accent else accent.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
-                    tint = colors.primary,
+                    tint = if (accentFilled) onAccent else accent,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -419,7 +384,7 @@ fun VoicePackCard(
                         else -> "목소리 ${voices.size}개"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (isLocked) colors.primary else colors.inkMuted,
+                    color = if (isLocked) accent else colors.inkMuted,
                 )
             }
 
@@ -427,7 +392,7 @@ fun VoicePackCard(
                 Icon(
                     imageVector = Icons.Default.Lock,
                     contentDescription = "잠김",
-                    tint = colors.primary,
+                    tint = accent,
                     modifier = Modifier.size(20.dp),
                 )
             } else if (voices.isNotEmpty()) {
@@ -471,7 +436,7 @@ fun VoicePackCard(
 
 /** 잠긴 테마 카드 모서리의 자물쇠와 "구독 N개월부터". */
 @Composable
-private fun LockBadge(minSubMonth: Int, modifier: Modifier = Modifier) {
+internal fun LockBadge(minSubMonth: Int, modifier: Modifier = Modifier) {
     val colors = MiyaTheme.colors
     Row(
         modifier = modifier
