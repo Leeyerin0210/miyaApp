@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -79,6 +83,7 @@ import com.nemuria.miya.ui.components.BottomNavBarHeight
 import com.nemuria.miya.ui.components.GradientDivider
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.TopBarGap
+import com.nemuria.miya.ui.components.rememberIsTwoPaneWindow
 import com.nemuria.miya.ui.theme.MiyaTheme
 import java.time.LocalDate
 import java.time.LocalTime
@@ -121,6 +126,10 @@ fun ScheduleScreen(
  *    - 달력에서 날짜를 누르면 그날로 스크롤된다.
  * 3. 아래: 다가오는 일정. 목록에 다 보이는 마지막 날 뒤의 일정을 몇 개만. 고정.
  *    주 단위로 자르면 목록 아래로 가려진 그 주의 방송이 어디에도 안 보였다.
+ *
+ * 창이 넓으면(펼친 폴더블, 태블릿. [rememberIsTwoPaneWindow]) 두 칸으로 나눈다. 왼쪽에 늘 펼친
+ * 월간 달력과 다가오는 일정을, 오른쪽에 창 높이를 다 쓰는 일정 목록을 둔다. 달력과 목록이
+ * 서로 따라가는 동작은 같다.
  *
  * [isLoading]인 동안에는 같은 틀에 목록과 다가오는 일정 자리만 빈 판으로 채운다.
  * 달력과 칸 높이는 그대로라서 불러오기가 끝나도 화면이 튀지 않는다.
@@ -215,45 +224,10 @@ fun ScheduleContent(
     }
     val upcoming = upcomingAfter(schedules, lastSeenDate ?: selectedDate, UPCOMING_COUNT)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .statusBarsPadding()
-            // 바텀 탭이 아래 칸을 가리지 않게 띄운다. 탭은 시스템 내비게이션 바 위에 얹히므로
-            // 그 높이도 더해야 한다. 3버튼 내비게이션에서는 고정값 96dp로는 아래 일정이 잘렸다.
-            .navigationBarsPadding()
-            // 탭에 딱 붙으면 답답해서 다가오는 일정 아래로 숨 쉴 틈을 둔다.
-            .padding(bottom = BottomNavBarHeight + UpcomingBottomGap),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-            MiyaTopBar(title = "스케줄")
-            Spacer(Modifier.height(TopBarGap))
-            CalendarArea(
-                isExpanded = isCalendarExpanded,
-                onToggleExpanded = { isCalendarExpanded = !isCalendarExpanded },
-                weekDays = weekDays,
-                monthDays = monthDays,
-                currentMonth = currentMonth,
-                selectedDate = selectedDate,
-                scheduleDatesInWeek = scheduleDates,
-                scheduleDatesInMonth = scheduleDates,
-                onPrevWeek = { jumpTo(selectedDate.minusWeeks(1)) },
-                onNextWeek = { jumpTo(selectedDate.plusWeeks(1)) },
-                onPrevMonth = { currentMonth = currentMonth.minusMonths(1) },
-                onNextMonth = { currentMonth = currentMonth.plusMonths(1) },
-                onDateSelect = { jumpTo(it) },
-            )
-        }
-
-        HorizontalDivider(color = colors.ink.copy(alpha = 0.06f))
-
+    // 두 배치가 같이 쓰는 조각. 놓이는 자리만 다르고 내용과 상태는 같다.
+    val scheduleList: @Composable (Modifier) -> Unit = { modifier ->
         // 일정 목록. 남은 높이를 다 쓰고, 이 칸 안에서만 스크롤된다.
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) {
+        Box(modifier = modifier) {
             if (isLoading) {
                 // 목록의 상태(listState)는 붙이지 않는다. 붙이면 몇 줄짜리 빈 판에 맞춰
                 // 위치가 0으로 당겨져, 불러온 뒤 오늘이 아니라 5년 전에서 시작한다.
@@ -290,65 +264,164 @@ fun ScheduleContent(
                     ),
             )
         }
-
-        // 이번 주와 다가오는 일정을 가르는 줄.
+    }
+    val upcomingSection: @Composable () -> Unit = {
+        // 다가오는 일정 칸은 늘 두 줄 높이로 비워 둔다. 일정 수에 따라 위 칸이
+        // 늘었다 줄었다 하면 주를 넘길 때마다 화면이 출렁인다.
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            Spacer(Modifier.height(14.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Schedule,
+                    contentDescription = null,
+                    tint = colors.secondary,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = "다가오는 일정",
+                    fontSize = 13.sp,
+                    color = colors.ink,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(modifier = Modifier.fillMaxWidth().height(UpcomingAreaHeight)) {
+                if (isLoading) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        repeat(UPCOMING_COUNT) { SkeletonUpcomingItem(Modifier.weight(1f)) }
+                    }
+                } else if (upcoming.isEmpty()) {
+                    EmptyNotice(
+                        text = "다가오는 일정이 없어요",
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    // 칸을 똑같이 나눠 한 줄씩 채운다. 하나뿐이면 아래 칸은 빈 채로 둔다.
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        repeat(UPCOMING_COUNT) { i ->
+                            val schedule = upcoming.getOrNull(i)
+                            if (schedule != null) {
+                                UpcomingItem(schedule = schedule, modifier = Modifier.weight(1f))
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    val upcomingDivider: @Composable () -> Unit = {
+        // 일정 목록과 다가오는 일정을 가르는 줄.
         GradientDivider(
             gradientColors = listOf(Color.Transparent, colors.primary, Color.Transparent),
             thickness = 2.dp,
             modifier = Modifier.padding(horizontal = 20.dp),
         )
+    }
 
-        // 다가오는 일정 칸은 늘 두 줄 높이로 비워 둔다. 일정 수에 따라 위 칸이
-        // 늘었다 줄었다 하면 주를 넘길 때마다 화면이 출렁인다.
-        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    val screenModifier = Modifier
+        .fillMaxSize()
+        .background(colors.background)
+        .statusBarsPadding()
+        // 바텀 탭이 아래 칸을 가리지 않게 띄운다. 탭은 시스템 내비게이션 바 위에 얹히므로
+        // 그 높이도 더해야 한다. 3버튼 내비게이션에서는 고정값 96dp로는 아래 일정이 잘렸다.
+        .navigationBarsPadding()
+        // 탭에 딱 붙으면 답답해서 다가오는 일정 아래로 숨 쉴 틈을 둔다.
+        .padding(bottom = BottomNavBarHeight + UpcomingBottomGap)
+
+    if (rememberIsTwoPaneWindow()) {
+        Row(modifier = screenModifier) {
+            // 왼쪽: 늘 펼친 월간 달력과 다가오는 일정. 달력은 위에, 다가오는 일정은 아래에 붙인다.
+            // 창 높이가 모자라면 겹치지 않고 이 칸만 스크롤된다.
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(TWO_PANE_LEFT_WEIGHT)
+                    .fillMaxHeight(),
+            ) {
+                val paneHeight = maxHeight
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Schedule,
-                        contentDescription = null,
-                        tint = colors.secondary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = "다가오는 일정",
-                        fontSize = 13.sp,
-                        color = colors.ink,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Box(modifier = Modifier.fillMaxWidth().height(UpcomingAreaHeight)) {
-                    if (isLoading) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            repeat(UPCOMING_COUNT) { SkeletonUpcomingItem(Modifier.weight(1f)) }
+                    Column(
+                        modifier = Modifier.heightIn(min = paneHeight),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            MiyaTopBar(title = "스케줄")
+                            Spacer(Modifier.height(TopBarGap))
+                            MonthCalendar(
+                                monthDays = monthDays,
+                                currentMonth = currentMonth,
+                                selectedDate = selectedDate,
+                                scheduleDates = scheduleDates,
+                                onPrevMonth = { currentMonth = currentMonth.minusMonths(1) },
+                                onNextMonth = { currentMonth = currentMonth.plusMonths(1) },
+                                onDateSelect = { jumpTo(it) },
+                            )
                         }
-                    } else if (upcoming.isEmpty()) {
-                        EmptyNotice(
-                            text = "다가오는 일정이 없어요",
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        // 칸을 똑같이 나눠 한 줄씩 채운다. 하나뿐이면 아래 칸은 빈 채로 둔다.
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            repeat(UPCOMING_COUNT) { i ->
-                                val schedule = upcoming.getOrNull(i)
-                                if (schedule != null) {
-                                    UpcomingItem(schedule = schedule, modifier = Modifier.weight(1f))
-                                } else {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
+                        Column {
+                            Spacer(Modifier.height(16.dp))
+                            upcomingDivider()
+                            upcomingSection()
                         }
                     }
                 }
+            }
+            VerticalDivider(color = colors.ink.copy(alpha = 0.06f))
+            // 오른쪽: 일정 목록. 창 높이를 다 써서 한 번에 여러 날이 보인다.
+            scheduleList(
+                Modifier
+                    .weight(1f - TWO_PANE_LEFT_WEIGHT)
+                    .fillMaxHeight(),
+            )
         }
+        return
+    }
+
+    Column(modifier = screenModifier) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            MiyaTopBar(title = "스케줄")
+            Spacer(Modifier.height(TopBarGap))
+            CalendarArea(
+                isExpanded = isCalendarExpanded,
+                onToggleExpanded = { isCalendarExpanded = !isCalendarExpanded },
+                weekDays = weekDays,
+                monthDays = monthDays,
+                currentMonth = currentMonth,
+                selectedDate = selectedDate,
+                scheduleDatesInWeek = scheduleDates,
+                scheduleDatesInMonth = scheduleDates,
+                onPrevWeek = { jumpTo(selectedDate.minusWeeks(1)) },
+                onNextWeek = { jumpTo(selectedDate.plusWeeks(1)) },
+                onPrevMonth = { currentMonth = currentMonth.minusMonths(1) },
+                onNextMonth = { currentMonth = currentMonth.plusMonths(1) },
+                onDateSelect = { jumpTo(it) },
+            )
+        }
+
+        HorizontalDivider(color = colors.ink.copy(alpha = 0.06f))
+
+        // 일정 목록. 남은 높이를 다 쓰고, 이 칸 안에서만 스크롤된다.
+        scheduleList(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        )
+        upcomingDivider()
+        upcomingSection()
     }
 }
 
 private const val UPCOMING_COUNT = 2
+
+// 두 칸 배치에서 왼쪽(달력·다가오는 일정) 칸이 차지하는 폭의 비율.
+private const val TWO_PANE_LEFT_WEIGHT = 0.45f
 
 // 목록이 오늘 앞뒤로 품는 주 수. 5년씩이면 사실상 끝이 없다.
 private const val WEEK_RANGE = 260L
