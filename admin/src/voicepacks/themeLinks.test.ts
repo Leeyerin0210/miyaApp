@@ -11,4 +11,16 @@ describe('themeLinks', () => {
     expect(isUnlinked([], themes)).toBe(true)
     expect(isUnlinked(['b'], themes)).toBe(false)
   })
+  it('작업 중 테마에만 연결되면 연결 없음', () => {
+    const withDraft = [{ id: 'a' }, { id: 'd', draft: true }]
+    expect(isUnlinked(['d'], withDraft)).toBe(true)
+    expect(isUnlinked(['d', 'a'], withDraft)).toBe(false)
+  })
+  it('작업 중 테마 연결은 저장 때 남긴다', () =>
+    expect(liveThemeIds(['d'], [{ id: 'd', draft: true }])).toEqual(['d']))
+  it('옛 보이스팩 문서는 테마로 치지 않는다', () => {
+    const legacy = [{ id: 'a' }, { id: 'old', kind: 'voicePack' }]
+    expect(liveThemeIds(['old', 'a'], legacy)).toEqual(['a'])
+    expect(isUnlinked(['old'], legacy)).toBe(true)
+  })
 })

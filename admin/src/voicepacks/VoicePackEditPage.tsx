@@ -8,7 +8,6 @@ import {
   doc,
   getDoc,
   getDocs,
-  orderBy,
   query,
   setDoc,
   where,
@@ -23,7 +22,7 @@ import { VideoFocusModal } from '../components/VideoFocusModal'
 import { StorageMedia } from '../components/StorageMedia'
 import { useToast } from '../components/Toast'
 import type { ThemeDoc } from '../themes/types'
-import { liveThemeIds } from './themeLinks'
+import { isLegacyVoicePackDoc, liveThemeIds } from './themeLinks'
 import { EMPTY_VOICE_PACK, type VideoDoc, type VoiceDoc, type VoicePackDoc } from './types'
 
 /**
@@ -42,10 +41,11 @@ export function VoicePackEditPage() {
   const [newVoiceName, setNewVoiceName] = useState('')
   const [saving, setSaving] = useState(false)
   const [themes, setThemes] = useState<ThemeDoc[]>([])
+  const [themesLoaded, setThemesLoaded] = useState(false)
   /** 문서에 있던 그대로의 값. 체크 상태는 여기서 지금 있는 테마만 걸러 쓴다. */
   const [rawThemeIds, setRawThemeIds] = useState<string[]>([])
   const themeIds = liveThemeIds(rawThemeIds, themes)
-  const noTheme = themeIds.length === 0
+  const noTheme = themesLoaded && themeIds.length === 0
   /** 입력칸 문자열. 저장할 때 normalizeMinSubMonth로 검증한다. */
   const [minText, setMinText] = useState('')
   /** 문서에 기록돼 있는 값. 새로 올리는 파일은 이 값으로 찍어 문서와 맞춘다. */
@@ -79,9 +79,17 @@ export function VoicePackEditPage() {
   }
 
   useEffect(() => {
-    getDocs(query(collection(db, 'themes'), orderBy('order'))).then((snap) =>
-      setThemes(snap.docs.map((d) => ({ id: d.id, ...d.data() } as ThemeDoc))),
-    )
+    // orderBy('order')는 order 없는 문서를 빼 버려 저장 때 그 연결이 지워지므로 전부 받아 직접 정렬한다.
+    getDocs(collection(db, 'themes'))
+      .then((snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as ThemeDoc & { kind?: string }))
+          .filter((t) => !isLegacyVoicePackDoc(t))
+          .sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER))
+        setThemes(list)
+        setThemesLoaded(true)
+      })
+      .catch(() => showToast('테마 목록을 불러오지 못했습니다'))
   }, [])
 
   useEffect(() => {
@@ -297,7 +305,7 @@ export function VoicePackEditPage() {
               삭제
             </button>
           )}
-          <button className="btn btn--primary" onClick={handleSave} disabled={saving || busy || noTheme}>
+          <button className="btn btn--primary" onClick={handleSave} disabled={saving || busy || !themesLoaded || noTheme}>
             {saving ? '저장 중' : isNew ? '만들기' : '저장'}
           </button>
           {noTheme && <span className="error-text">테마를 하나 이상 골라야 저장할 수 있습니다</span>}
@@ -346,6 +354,7 @@ export function VoicePackEditPage() {
           </label>
           <div className="field span-2">
             <span>연결할 테마</span>
+            {themesLoaded && themes.length === 0 && <span className="hint-text">테마가 없습니다</span>}
             {themes.map((t) => (
               <label key={t.id}>
                 <input
