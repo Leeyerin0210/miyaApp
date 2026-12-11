@@ -62,7 +62,7 @@ data class HomeNoticeUi(
 
 data class HomeUiState(
     val mainImageUrl: String? = null,
-    val daysSinceMeeting: Long = 0,
+    val daysSinceMeeting: Long = 1,
     val meetingStartText: String = "",
     /** 함께한 날의 출처. 날짜 줄 옆 표시가 이걸 따른다. */
     val dateSource: DateSource = DateSource.FIRST_RUN,

@@ -33,8 +33,8 @@ fun shouldOfferFollow(
     alreadyAsked: Boolean,
 ): Boolean = custom == null && !useFollow && followDate != null && !alreadyAsked
 
-/** 기준일에서 오늘까지 지난 날수. 기준일 당일이 0일째다. */
-fun daysSince(anchor: LocalDate, today: LocalDate): Long = ChronoUnit.DAYS.between(anchor, today)
+/** 기준일부터 오늘까지 함께한 날수. 기준일 당일이 1일째다. */
+fun daysSince(anchor: LocalDate, today: LocalDate): Long = ChronoUnit.DAYS.between(anchor, today) + 1
 
 private val KST: ZoneId = ZoneId.of("Asia/Seoul")
 private val SPACE_DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")

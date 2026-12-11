@@ -73,12 +73,24 @@ fun AlarmItem(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = String.format("%02d:%02d", alarm.time.hour, alarm.time.minute),
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.ink.copy(alpha = contentAlpha),
-                )
+                // 편집 휠과 같은 12시간제로 보인다.
+                val timeText = alarmTimeText(alarm.time)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = timeText.amPm,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.ink.copy(alpha = contentAlpha * 0.7f),
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                    Text(
+                        text = timeText.clock,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.ink.copy(alpha = contentAlpha),
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                }
                 if (!alarm.title.isNullOrEmpty()) {
                     Text(
                         text = alarm.title,

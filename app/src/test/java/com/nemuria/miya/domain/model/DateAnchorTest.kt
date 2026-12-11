@@ -67,9 +67,10 @@ class DateAnchorTest {
         assertFalse(shouldOfferFollow(null, useFollow = true, followDate = follow, alreadyAsked = false))
     }
 
-    @Test fun `첫 실행한 날은 0일째`() {
-        assertEquals(0L, daysSince(firstRun, firstRun))
-        assertEquals(128L, daysSince(LocalDate.of(2025, 8, 3), LocalDate.of(2025, 12, 9)))
+    @Test fun `첫 실행한 날은 1일째`() {
+        assertEquals(1L, daysSince(firstRun, firstRun))
+        assertEquals(2L, daysSince(firstRun, firstRun.plusDays(1)))
+        assertEquals(129L, daysSince(LocalDate.of(2025, 8, 3), LocalDate.of(2025, 12, 9)))
     }
 
     @Test fun `공백 날짜시간 형식`() {
