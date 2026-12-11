@@ -59,3 +59,41 @@ class DayRowsTest {
         )
     }
 }
+
+class UpcomingAfterTest {
+
+    private val day = LocalDate.of(2026, 12, 18)
+
+    private fun schedule(id: String, date: LocalDate, time: LocalTime? = LocalTime.of(20, 0)) =
+        StreamSchedule(id = id, date = date, startTime = time, title = id)
+
+    @Test
+    fun `목록에 보인 날 뒤의 일정만 고른다 - 같은 주라도`() {
+        // 목록은 금요일(18일)까지 보이고 일요일(20일) 방송은 아래로 가려졌다.
+        // 예전에는 주가 끝난 뒤만 찾아서 20일 방송이 어디에도 안 보였다.
+        val seen = schedule("seen", day)
+        val hidden = schedule("hidden", day.plusDays(2))
+        val nextWeek = schedule("next", day.plusDays(5))
+
+        val result = upcomingAfter(listOf(nextWeek, seen, hidden), lastSeenDate = day, count = 2)
+
+        assertEquals(listOf(hidden, nextWeek), result)
+    }
+
+    @Test
+    fun `같은 날은 시간 순이고 개수를 넘기지 않는다`() {
+        val late = schedule("late", day.plusDays(1), LocalTime.of(22, 0))
+        val early = schedule("early", day.plusDays(1), LocalTime.of(9, 0))
+        val later = schedule("later", day.plusDays(3))
+
+        val result = upcomingAfter(listOf(later, late, early), lastSeenDate = day, count = 2)
+
+        assertEquals(listOf(early, late), result)
+    }
+
+    @Test
+    fun `보인 날 뒤에 일정이 없으면 비어 있다`() {
+        val past = schedule("past", day.minusDays(1))
+        assertTrue(upcomingAfter(listOf(past, schedule("seen", day)), lastSeenDate = day, count = 2).isEmpty())
+    }
+}

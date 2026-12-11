@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
@@ -118,7 +119,8 @@ fun ScheduleScreen(
  *    아래 끝은 배경색으로 흐려져 다음 날이 점점 드러난다.
  *    - 스크롤하면 맨 위에 걸린 날이 달력에서 강조된다.
  *    - 달력에서 날짜를 누르면 그날로 스크롤된다.
- * 3. 아래: 다가오는 일정. 그 주가 끝난 뒤의 일정을 몇 개만. 고정.
+ * 3. 아래: 다가오는 일정. 목록에 다 보이는 마지막 날 뒤의 일정을 몇 개만. 고정.
+ *    주 단위로 자르면 목록 아래로 가려진 그 주의 방송이 어디에도 안 보였다.
  *
  * [isLoading]인 동안에는 같은 틀에 목록과 다가오는 일정 자리만 빈 판으로 채운다.
  * 달력과 칸 높이는 그대로라서 불러오기가 끝나도 화면이 튀지 않는다.
@@ -138,7 +140,6 @@ fun ScheduleContent(
 
     val weekStart = selectedDate.minusDays(selectedDate.dayOfWeek.value.toLong() - 1)
     val weekDays = remember(weekStart) { (0..6).map { weekStart.plusDays(it.toLong()) } }
-    val weekEnd = weekDays.last()
 
     // 오늘 앞뒤로 [WEEK_RANGE]주씩. 사실상 끝없이 스크롤된다.
     val days = remember(today, schedulesByDate) {
@@ -201,11 +202,18 @@ fun ScheduleContent(
     }
     val scheduleDates = schedulesByDate.keys
 
-    // 그 주가 끝난 뒤의 일정.
-    val upcoming = schedules
-        .filter { it.date.isAfter(weekEnd) }
-        .sortedWith(compareBy({ it.date }, { it.startTime }))
-        .take(UPCOMING_COUNT)
+    // 목록에 끝까지 다 보이는 마지막 날. 아래가 잘린 날은 안 보인 것으로 친다.
+    // 목록을 그리기 전(불러오는 중)에는 고른 날로 둔다.
+    val lastSeenDate by remember(listState, days) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val visible = info.visibleItemsInfo
+            val lastFull = visible.lastOrNull { it.offset + it.size <= info.viewportEndOffset }
+                ?: visible.firstOrNull()
+            lastFull?.let { days.getOrNull(it.index)?.date }
+        }
+    }
+    val upcoming = upcomingAfter(schedules, lastSeenDate ?: selectedDate, UPCOMING_COUNT)
 
     Column(
         modifier = Modifier
@@ -366,6 +374,16 @@ internal fun buildDayRows(
     val date = firstDay.plusDays(offset.toLong())
     DayRow(date, schedulesByDate[date].orEmpty())
 }
+
+/** [lastSeenDate] 뒤의 일정을 날짜·시간 순으로 [count]개까지. 목록에 다 보인 날은 뺀다. */
+internal fun upcomingAfter(
+    schedules: List<StreamSchedule>,
+    lastSeenDate: LocalDate,
+    count: Int,
+): List<StreamSchedule> = schedules
+    .filter { it.date.isAfter(lastSeenDate) }
+    .sortedWith(compareBy({ it.date }, { it.startTime }))
+    .take(count)
 
 /** 빈 칸 안내. 아이콘과 문구를 가운데에 둔다. 다가오는 일정과 방송 없는 날이 같이 쓴다. */
 @Composable
