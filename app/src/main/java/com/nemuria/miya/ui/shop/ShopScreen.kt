@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -34,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,6 +56,17 @@ import com.nemuria.miya.ui.theme.MiyaTheme
 import com.nemuria.miya.ui.theme.toColor
 
 @OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 테마 썸네일 열 수.
+ *
+ * 폰에서는 썸네일을 작고 많이 보여 주려고 3열이다. 그대로 두면 펼친 폴더블에서
+ * 한 장이 250dp를 넘게 커져 한 화면에 여섯 장밖에 안 보인다. 폭이 600dp를
+ * 넘으면 한 장이 대략 150dp가 되도록 열을 늘린다(갤럭시 폴드 4열, 픽셀 폴드 5열).
+ * 높이는 보지 않는다. 폰을 가로로 눕혀도 썸네일이 커지는 건 같아서다.
+ */
+internal fun themeGridColumns(widthDp: Int): Int =
+    if (widthDp < 600) 3 else ((widthDp - 40) / 150).coerceIn(4, 6)
+
 @Composable
 fun ShopScreen(
     viewModel: ShopViewModel = hiltViewModel(),
@@ -149,7 +162,7 @@ fun ShopScreen(
             when (uiState.filter) {
                 GalleryFilter.SKIN -> {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(3), // 옵션 이미지처럼 썸네일을 작고 많이 보여주게 3열
+                        columns = GridCells.Fixed(themeGridColumns(LocalConfiguration.current.screenWidthDp)),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize()
@@ -166,9 +179,11 @@ fun ShopScreen(
                                 onClick = { viewModel.applyTheme(theme) },
                             )
                         }
-                        item { Spacer(modifier = Modifier.height(100.dp)) }
-                        item { Spacer(modifier = Modifier.height(100.dp)) }
-                        item { Spacer(modifier = Modifier.height(100.dp)) }
+                        // 바텀 탭이 마지막 줄을 가리지 않게 띄운다. 열 수가 바뀌어도
+                        // 한 줄을 통째로 쓰도록 폭 전체에 걸친다.
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Spacer(modifier = Modifier.height(100.dp))
+                        }
                     }
                 }
 

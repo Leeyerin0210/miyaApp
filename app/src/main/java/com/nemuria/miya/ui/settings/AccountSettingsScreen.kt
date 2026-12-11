@@ -46,7 +46,7 @@ private const val LoginFailedText = "로그인하지 못했어요. 다시 시도
 @Composable
 fun AccountSettingsScreen(
     viewModel: SettingsViewModel,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val entitlement by viewModel.entitlement.collectAsState()
@@ -91,7 +91,7 @@ private data class AccountState(
 @Composable
 private fun AccountContent(
     state: AccountState,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onLogin: () -> Unit,
     onRefresh: () -> Unit,
     onLogout: () -> Unit,

@@ -44,7 +44,7 @@ import com.nemuria.miya.ui.theme.MiyaTheme
 @Composable
 fun BroadcastSettingsScreen(
     viewModel: SettingsViewModel,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onOpenDnd: () -> Unit,
 ) {
     val colors = MiyaTheme.colors

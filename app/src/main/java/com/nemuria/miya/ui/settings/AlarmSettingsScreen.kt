@@ -36,7 +36,7 @@ import com.nemuria.miya.ui.theme.MiyaTheme
 @Composable
 fun AlarmSettingsScreen(
     viewModel: SettingsViewModel,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
 ) {
     val colors = MiyaTheme.colors
     val settings by viewModel.settings.collectAsState()
