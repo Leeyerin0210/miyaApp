@@ -1,0 +1,32 @@
+name: tmp-relock
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  relock:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm -v
+      - name: 기존 lock으로 install
+        run: npm install --no-audit --no-fund
+      - name: npm ci 검증 (1)
+        id: v1
+        continue-on-error: true
+        run: rm -rf node_modules && npm ci --no-audit --no-fund
+      - name: 안 되면 lock을 처음부터
+        if: steps.v1.outcome == 'failure'
+        run: rm -rf node_modules package-lock.json && npm install --no-audit --no-fund
+      - name: npm ci 검증 (2)
+        run: rm -rf node_modules && npm ci --no-audit --no-fund
+      - run: git diff --stat
+      - uses: actions/upload-artifact@v4
+        with:
+          name: admin-lock
+          path: admin/package-lock.json
