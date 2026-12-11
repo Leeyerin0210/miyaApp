@@ -36,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -94,7 +93,9 @@ fun ThemePreviewSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = lerp(base.surface, accent, 0.08f),
+        // 바탕은 테마 색을 섞지 않고 지금 앱의 배경 그대로 둔다. 바탕까지 물들이면
+        // 그 테마를 적용하면 배경도 바뀌는 것처럼 읽힌다(테마가 바꾸는 건 강조색뿐이다).
+        containerColor = base.background,
         contentColor = base.ink,
         scrimColor = base.ink.copy(alpha = 0.32f),
         dragHandle = null,
@@ -314,7 +315,7 @@ private fun PreviewContent(
     CompositionLocalProvider(
         LocalMiyaColors provides base.copy(primary = built.primary, secondary = built.secondary, onPrimary = built.onPrimary),
     ) {
-        Column(modifier = Modifier.background(lerp(base.surface, accent, 0.08f))) {
+        Column(modifier = Modifier.background(base.background)) {
             ThemePreviewSheetContent(
                 modifier = Modifier.height(440.dp),
                 theme = theme,
