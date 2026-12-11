@@ -17,7 +17,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nemuria.miya.domain.model.StreamSchedule
+import com.nemuria.miya.ui.components.BottomNavBarHeight
 import com.nemuria.miya.ui.components.GradientDivider
 import com.nemuria.miya.ui.components.MiyaTopBar
 import com.nemuria.miya.ui.components.TopBarGap
@@ -99,105 +101,7 @@ fun ScheduleScreen(
 
     BackHandler(onBack = onBack)
 
-    if (isLoading) {
-        ScheduleSkeleton()
-    } else {
-        ScheduleContent(schedules = schedules)
-    }
-}
-
-@Composable
-private fun ScheduleSkeleton() {
-    val colors = MiyaTheme.colors
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.33f)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(colors.secondary.copy(alpha = 0.15f), Color.Transparent),
-                    ),
-                ),
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(top = 40.dp)
-                .padding(horizontal = 16.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(180.dp)
-                    .height(28.dp)
-                    .background(colors.inkMuted.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
-            )
-            Spacer(Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .width(120.dp)
-                    .height(20.dp)
-                    .background(colors.inkMuted.copy(alpha = 0.2f), RoundedCornerShape(4.dp)),
-            )
-
-            Spacer(Modifier.height(16.dp))
-            GradientDivider(
-                gradientColors = listOf(Color.Transparent, colors.inkMuted.copy(alpha = 0.3f), Color.Transparent),
-                thickness = 2.dp,
-            )
-            Spacer(Modifier.height(16.dp))
-
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-                userScrollEnabled = false,
-                contentPadding = PaddingValues(bottom = 140.dp),
-            ) {
-                items(7) {
-                    Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-                        Column(
-                            modifier = Modifier.width(44.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(32.dp)
-                                    .height(16.dp)
-                                    .background(colors.inkMuted.copy(alpha = 0.2f), RoundedCornerShape(2.dp)),
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .background(colors.inkMuted.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
-                            )
-                        }
-                        Spacer(Modifier.width(16.dp))
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(56.dp)
-                                .background(colors.inkMuted.copy(alpha = 0.15f), RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.4f)
-                                    .height(12.dp)
-                                    .background(colors.inkMuted.copy(alpha = 0.2f), RoundedCornerShape(2.dp)),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    ScheduleContent(schedules = schedules, isLoading = isLoading)
 }
 
 /**
@@ -209,15 +113,20 @@ private fun ScheduleSkeleton() {
  * 1. 위: 주간(펼치면 월간) 달력. 고정.
  * 2. 가운데: 날마다 이어 붙인 일정. **이 칸만 스크롤되고**, 전주·다음주로 끝없이 넘어간다.
  *    방송은 대개 하루에 하나라서 날마다 이어 붙였고, 달력과 서로 따라간다.
- *    방송이 없는 날이 이어지면 한 묶음으로 줄이되, 주가 바뀌는 월요일에서는 끊는다.
+ *    방송이 없는 날도 하루에 한 줄씩 방송 줄과 같은 높이로 그린다. 예전에는 이어진 빈 날을
+ *    한 줄로 접었는데, 그러면 한 주가 한두 줄로 줄어 스크롤 한 번에 여러 주가 지나갔다.
  *    아래 끝은 배경색으로 흐려져 다음 날이 점점 드러난다.
- *    - 스크롤하면 맨 위에 걸린 묶음이 달력에서 강조된다.
- *    - 달력에서 날짜를 누르면 그날이 든 묶음으로 스크롤된다.
+ *    - 스크롤하면 맨 위에 걸린 날이 달력에서 강조된다.
+ *    - 달력에서 날짜를 누르면 그날로 스크롤된다.
  * 3. 아래: 다가오는 일정. 그 주가 끝난 뒤의 일정을 몇 개만. 고정.
+ *
+ * [isLoading]인 동안에는 같은 틀에 목록과 다가오는 일정 자리만 빈 판으로 채운다.
+ * 달력과 칸 높이는 그대로라서 불러오기가 끝나도 화면이 튀지 않는다.
  */
 @Composable
 fun ScheduleContent(
     schedules: List<StreamSchedule>,
+    isLoading: Boolean = false,
 ) {
     val colors = MiyaTheme.colors
     val today = remember { LocalDate.now() }
@@ -232,32 +141,29 @@ fun ScheduleContent(
     val weekEnd = weekDays.last()
 
     // 오늘 앞뒤로 [WEEK_RANGE]주씩. 사실상 끝없이 스크롤된다.
-    val groups = remember(today, schedulesByDate) {
+    val days = remember(today, schedulesByDate) {
         val firstMonday = today.minusDays(today.dayOfWeek.value.toLong() - 1).minusWeeks(WEEK_RANGE)
-        (0 until WEEK_RANGE * 2 + 1).flatMap { w ->
-            val monday = firstMonday.plusWeeks(w)
-            groupWeek((0..6).map { monday.plusDays(it.toLong()) }, schedulesByDate)
-        }
+        buildDayRows(firstMonday, ((WEEK_RANGE * 2 + 1) * 7).toInt(), schedulesByDate)
     }
 
+    // 날마다 한 줄이라 일정이 들어와도 줄 수가 같다. 오늘의 위치도 그대로다.
     val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = groups.indexOfFirst { today in it }.coerceAtLeast(0),
+        initialFirstVisibleItemIndex = days.indexOfFirst { it.date == today }.coerceAtLeast(0),
     )
     val scope = rememberCoroutineScope()
-    // 달력을 눌러 스크롤하는 동안에는 지나가는 묶음으로 선택이 흔들리지 않게 막는다.
+    // 달력을 눌러 스크롤하는 동안에는 지나가는 날로 선택이 흔들리지 않게 막는다.
     var isJumping by remember { mutableStateOf(false) }
 
-    // 목록 → 달력: 맨 위에 반 넘게 걸린 묶음을 고른다. 이미 그 묶음 안의 날을
-    // 골라 두었다면(방송 없는 날을 달력에서 누른 경우) 그대로 둔다.
-    LaunchedEffect(listState, groups) {
+    // 목록 → 달력: 맨 위에 반 넘게 걸린 날을 고른다.
+    LaunchedEffect(listState, days) {
         snapshotFlow {
             val visible = listState.layoutInfo.visibleItemsInfo
             val top = visible.firstOrNull { it.offset + it.size / 2 > 0 } ?: visible.firstOrNull()
             top?.index
         }.collect { index ->
             if (isJumping || index == null) return@collect
-            val group = groups.getOrNull(index) ?: return@collect
-            if (selectedDate !in group) selectedDate = group.start
+            val day = days.getOrNull(index) ?: return@collect
+            selectedDate = day.date
         }
     }
 
@@ -268,7 +174,7 @@ fun ScheduleContent(
 
     // 달력 → 목록.
     fun jumpTo(date: LocalDate) {
-        val target = groups.indexOfFirst { date in it }
+        val target = days.indexOfFirst { it.date == date }
         if (target < 0) return
         isJumping = true
         selectedDate = date
@@ -306,8 +212,10 @@ fun ScheduleContent(
             .fillMaxSize()
             .background(colors.background)
             .statusBarsPadding()
-            // 바텀 탭이 아래 칸을 가리지 않게 띄운다.
-            .padding(bottom = 96.dp),
+            // 바텀 탭이 아래 칸을 가리지 않게 띄운다. 탭은 시스템 내비게이션 바 위에 얹히므로
+            // 그 높이도 더해야 한다. 3버튼 내비게이션에서는 고정값 96dp로는 아래 일정이 잘렸다.
+            .navigationBarsPadding()
+            .padding(bottom = BottomNavBarHeight),
     ) {
         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             MiyaTopBar(title = "스케줄")
@@ -337,18 +245,29 @@ fun ScheduleContent(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                // 좌우 여백을 contentPadding으로 두어야 카드 그림자가 가장자리에서 잘리지 않는다.
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp),
-            ) {
-                itemsIndexed(groups, key = { _, group -> group.start.toEpochDay() }) { i, group ->
-                    DaySection(
-                        group = group,
-                        isSelected = selectedDate in group,
-                        prevHasBroadcast = groups.getOrNull(i - 1)?.schedules?.isNotEmpty() == true,
-                    )
+            if (isLoading) {
+                // 목록의 상태(listState)는 붙이지 않는다. 붙이면 몇 줄짜리 빈 판에 맞춰
+                // 위치가 0으로 당겨져, 불러온 뒤 오늘이 아니라 5년 전에서 시작한다.
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = ListContentPadding,
+                    userScrollEnabled = false,
+                ) {
+                    items(SKELETON_ROW_COUNT) { SkeletonDayRow() }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = ListContentPadding,
+                ) {
+                    itemsIndexed(days, key = { _, day -> day.date.toEpochDay() }) { i, day ->
+                        DaySection(
+                            day = day,
+                            isSelected = day.date == selectedDate,
+                            prevHasBroadcast = days.getOrNull(i - 1)?.schedules?.isNotEmpty() == true,
+                        )
+                    }
                 }
             }
             // 구분선 바로 위를 배경색으로 흐린다. 다음 날이 툭 잘리지 않고 점점 드러난다.
@@ -393,7 +312,11 @@ fun ScheduleContent(
                 }
                 Spacer(Modifier.height(6.dp))
                 Box(modifier = Modifier.fillMaxWidth().height(UpcomingAreaHeight)) {
-                    if (upcoming.isEmpty()) {
+                    if (isLoading) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            repeat(UPCOMING_COUNT) { SkeletonUpcomingItem(Modifier.weight(1f)) }
+                        }
+                    } else if (upcoming.isEmpty()) {
                         EmptyNotice(
                             text = "다가오는 일정이 없어요",
                             modifier = Modifier.fillMaxSize(),
@@ -424,33 +347,20 @@ private const val WEEK_RANGE = 260L
 // 한 줄에 88dp씩 두 줄. 앱 글꼴은 줄 높이가 커서 72dp로 잡으면 두 번째 줄이 잘린다.
 private val UpcomingAreaHeight = 176.dp
 
-/**
- * 목록의 한 칸. 방송이 있는 날은 하루 하나씩, 방송이 없는 날은 이어진 만큼 묶는다.
- * [schedules]가 비어 있으면 방송 없는 묶음이다.
- */
-private data class DayGroup(
-    val start: LocalDate,
-    val end: LocalDate,
+/** 목록의 한 줄. 하루에 하나다. [schedules]가 비어 있으면 방송 없는 날이다. */
+internal data class DayRow(
+    val date: LocalDate,
     val schedules: List<StreamSchedule>,
-) {
-    operator fun contains(date: LocalDate): Boolean = !date.isBefore(start) && !date.isAfter(end)
-}
+)
 
-private fun groupWeek(
-    weekDays: List<LocalDate>,
+/** [firstDay]부터 [dayCount]일을 하루 한 줄씩 만든다. 방송 없는 날도 빼거나 묶지 않는다. */
+internal fun buildDayRows(
+    firstDay: LocalDate,
+    dayCount: Int,
     schedulesByDate: Map<LocalDate, List<StreamSchedule>>,
-): List<DayGroup> {
-    val groups = mutableListOf<DayGroup>()
-    for (day in weekDays) {
-        val daySchedules = schedulesByDate[day].orEmpty()
-        val last = groups.lastOrNull()
-        if (daySchedules.isEmpty() && last != null && last.schedules.isEmpty()) {
-            groups[groups.lastIndex] = last.copy(end = day)
-        } else {
-            groups += DayGroup(day, day, daySchedules)
-        }
-    }
-    return groups
+): List<DayRow> = (0 until dayCount).map { offset ->
+    val date = firstDay.plusDays(offset.toLong())
+    DayRow(date, schedulesByDate[date].orEmpty())
 }
 
 /** 빈 칸 안내. 아이콘과 문구를 가운데에 둔다. 다가오는 일정과 방송 없는 날이 같이 쓴다. */
@@ -481,70 +391,58 @@ private fun EmptyNotice(text: String, modifier: Modifier = Modifier, showIcon: B
 }
 
 /**
- * 한 묶음. 방송이 있는 날은 그날 일정을 타임라인으로 늘어놓고, 첫 줄 시간 위에 날짜를 적는다.
- * 방송 없는 묶음은 왼쪽에 날짜(범위)를, 오른쪽 가운데에 안내를 둔다. 선은 여기서 끊긴다.
+ * 하루. 방송이 있는 날은 그날 일정을 타임라인으로 늘어놓고, 첫 줄 시간 위에 날짜를 적는다.
+ * 방송 없는 날은 방송 줄과 같은 높이에, 날짜는 같은 자리에 두고 오른쪽 가운데에 안내를 둔다.
+ * 선은 여기서 끊긴다.
  *
- * [prevHasBroadcast]는 바로 위 묶음이 방송인지. 그래야 날을 넘어서도 세로선이 이어진다.
+ * [prevHasBroadcast]는 바로 위 날이 방송인지. 그래야 날을 넘어서도 세로선이 이어진다.
  * 아래쪽 선은 늘 그어서, 방송 없는 날이 뒤따라도 점으로 끝나 보이지 않게 한다.
  */
 @Composable
 private fun DaySection(
-    group: DayGroup,
+    day: DayRow,
     isSelected: Boolean,
     prevHasBroadcast: Boolean,
 ) {
     val colors = MiyaTheme.colors
-    if (group.schedules.isEmpty()) {
+    if (day.schedules.isEmpty()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .heightIn(min = DayRowHeight),
         ) {
-            Column(
-                modifier = Modifier.width(TimeColumnWidth),
-                horizontalAlignment = Alignment.Start,
-            ) {
-                val dateColor = if (isSelected) colors.primary else colors.inkMuted
-                val weight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                Text(
-                    text = group.start.format(DateLabelFormatter),
-                    fontSize = 11.sp,
-                    color = dateColor,
-                    fontWeight = weight,
-                    maxLines = 1,
-                )
-                if (group.end != group.start) {
-                    Text(
-                        text = "~ ${group.end.format(DateLabelFormatter)}",
-                        fontSize = 11.sp,
-                        color = dateColor,
-                        fontWeight = weight,
-                        maxLines = 1,
-                    )
-                }
-            }
+            Text(
+                text = day.date.format(DateLabelFormatter),
+                fontSize = 11.sp,
+                color = if (isSelected) colors.primary else colors.inkMuted,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                // 방송 줄의 날짜와 같은 자리.
+                modifier = Modifier
+                    .width(TimeColumnWidth)
+                    .padding(top = 16.dp),
+            )
             EmptyNotice(
                 text = "방송이 없어요",
                 // 방송 없는 날은 자주 나와서 아이콘까지 달면 목록이 시끄럽다. 글자만 둔다.
                 showIcon = false,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 18.dp),
+                    .heightIn(min = DayRowHeight),
             )
         }
         return
     }
 
-    val items = group.schedules.filter { it.startTime == null } +
-        group.schedules.filter { it.startTime != null }.sortedBy { it.startTime }
+    val items = day.schedules.filter { it.startTime == null } +
+        day.schedules.filter { it.startTime != null }.sortedBy { it.startTime }
     Column(modifier = Modifier.fillMaxWidth()) {
         items.forEachIndexed { i, schedule ->
             TimelineItem(
                 schedule = schedule,
                 isUntimed = schedule.startTime == null,
                 // 날짜는 그날 첫 줄에만.
-                dateLabel = if (i == 0) group.start.format(DateLabelFormatter) else null,
+                dateLabel = if (i == 0) day.date.format(DateLabelFormatter) else null,
                 isSelected = isSelected,
                 connectTop = i > 0 || prevHasBroadcast,
                 // 다음 날 방송이 없어도 그날 선은 끝까지 긋는다. 점으로 끝나 보이지 않게.
@@ -899,6 +797,8 @@ private fun TimelineItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // 설명이 없는 카드도 방송 없는 날·불러오는 중 줄과 같은 높이를 갖게 한다.
+            .heightIn(min = DayRowHeight)
             .drawBehind {
                 val x = (TimeColumnWidth + RailGap + RailWidth / 2).toPx()
                 val dotY = RailDotCenter.toPx()
@@ -988,6 +888,59 @@ private val RailGap = 10.dp
 private val RailWidth = 8.dp
 // 점의 세로 위치. 왼쪽 칸 첫 줄(날짜) 가운데쯤.
 private val RailDotCenter = 24.dp
+// 하루 한 줄의 높이. 제목과 설명 두 줄이 든 방송 카드(위아래 여백 6dp 포함)에 맞췄다.
+// 방송 없는 날과 불러오는 중인 줄도 이 높이라서, 한 주가 늘 같은 길이를 갖는다.
+private val DayRowHeight = 76.dp
+
+private val ListContentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp)
+// 불러오는 중 목록에 깔 줄 수. 큰 화면에서도 칸을 다 채울 만큼.
+private const val SKELETON_ROW_COUNT = 10
+
+/** 불러오는 중인 하루. [TimelineItem]과 같은 자리에 날짜·시간 막대, 점, 카드 판을 둔다. */
+@Composable
+private fun SkeletonDayRow() {
+    val colors = MiyaTheme.colors
+    val block = colors.ink.copy(alpha = 0.06f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(DayRowHeight)
+            .drawBehind {
+                val x = (TimeColumnWidth + RailGap + RailWidth / 2).toPx()
+                drawCircle(block, radius = 4.dp.toPx(), center = Offset(x, RailDotCenter.toPx()))
+            },
+    ) {
+        Column(
+            modifier = Modifier
+                .width(TimeColumnWidth)
+                .padding(top = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.width(64.dp).height(10.dp).background(block, RoundedCornerShape(3.dp)))
+            Box(Modifier.width(44.dp).height(10.dp).background(block, RoundedCornerShape(3.dp)))
+        }
+        Spacer(Modifier.width(RailGap + RailWidth + RailGap))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(vertical = 6.dp)
+                .background(block, RoundedCornerShape(16.dp)),
+        )
+    }
+}
+
+/** 불러오는 중인 다가오는 일정 한 줄. [UpcomingItem]과 같은 판. */
+@Composable
+private fun SkeletonUpcomingItem(modifier: Modifier = Modifier) {
+    val colors = MiyaTheme.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .background(colors.ink.copy(alpha = 0.06f), RoundedCornerShape(16.dp)),
+    )
+}
 
 private val DateLabelFormatter = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREAN)
 
@@ -1153,7 +1106,7 @@ private fun UpcomingItemPreview() {
 @Preview(showBackground = true, name = "불러오는 중", heightDp = 480)
 @Composable
 private fun ScheduleSkeletonPreview() {
-    MiyaTheme { ScheduleSkeleton() }
+    MiyaTheme { ScheduleContent(schedules = emptyList(), isLoading = true) }
 }
 
 @Preview(showBackground = true, name = "일정 없음", heightDp = 480)
