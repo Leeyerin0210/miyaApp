@@ -888,9 +888,10 @@ private val RailGap = 10.dp
 private val RailWidth = 8.dp
 // 점의 세로 위치. 왼쪽 칸 첫 줄(날짜) 가운데쯤.
 private val RailDotCenter = 24.dp
-// 하루 한 줄의 높이. 제목과 설명 두 줄이 든 방송 카드(위아래 여백 6dp 포함)에 맞췄다.
+// 하루 한 줄의 높이. 제목과 설명 두 줄이 든 방송 카드(위아래 여백 6dp 포함)가 기기에서
+// 약 85dp로 재여서 그보다 조금 크게 잡았다.
 // 방송 없는 날과 불러오는 중인 줄도 이 높이라서, 한 주가 늘 같은 길이를 갖는다.
-private val DayRowHeight = 76.dp
+private val DayRowHeight = 86.dp
 
 private val ListContentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp)
 // 불러오는 중 목록에 깔 줄 수. 큰 화면에서도 칸을 다 채울 만큼.
