@@ -2,6 +2,8 @@ package com.nemuria.miya.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +60,7 @@ import com.nemuria.miya.domain.model.DateSource
 import com.nemuria.miya.ui.components.SoftBadge
 import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.SoftPillButton
+import com.nemuria.miya.ui.components.rememberIsTwoPaneWindow
 import com.nemuria.miya.ui.components.SoftSectionHeader
 import com.nemuria.miya.ui.onboarding.OnboardingStep
 import com.nemuria.miya.ui.openChzzkChannel
@@ -142,22 +145,13 @@ fun HomeContent(
         )
     }
 
-    // 스크롤 없이 한 화면에 담기도록: 히어로가 남는 공간을 모두 차지(weight)하고,
-    // 나머지 섹션은 고정 높이로 하단에 배치.
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            // 하단바(BottomBar.kt: navigationBarsPadding() + height(64.dp))와 정확히 같은 만큼 띄워서
-            // 기기의 제스처바 높이가 달라도 절대 가려지지 않게 한다.
-            .navigationBarsPadding()
-            .padding(bottom = 64.dp),
-    ) {
-        // 1. 히어로 영역: 캐릭터 이미지 + 상단 바 + 함께한 날 카운터
+    val context = LocalContext.current
+    val twoPane = rememberIsTwoPaneWindow()
+
+    // 1. 히어로 영역: 캐릭터 이미지 + 상단 바 + 함께한 날 카운터
+    val hero: @Composable (Modifier) -> Unit = { modifier ->
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
+            modifier = modifier
                 .onGloballyPositioned { coordinates ->
                     if (onboardingStep == OnboardingStep.HomeIntro) {
                         onOnboardingTargetPositioned(coordinates.boundsInRoot())
@@ -212,9 +206,10 @@ fun HomeContent(
                     .padding(start = 20.dp, bottom = 16.dp),
             )
         }
+    }
 
-        // 2. 다음 방송 카드
-        val context = LocalContext.current
+    // 2. 다음 방송 카드
+    val broadcastCard: @Composable (Modifier) -> Unit = { modifier ->
         NextBroadcastCard(
             nextBroadcast = uiState.nextBroadcast,
             alarmEnabled = uiState.broadcastAlarmEnabled,
@@ -223,14 +218,78 @@ fun HomeContent(
             onClick = {
                 if (uiState.isLive) context.openChzzkChannel() else onNavigate("schedule")
             },
-            modifier = Modifier
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .fillMaxWidth()
+            modifier = modifier
                 .onGloballyPositioned { coordinates ->
                     if (onboardingStep == OnboardingStep.HomeBroadcast) {
                         onOnboardingTargetPositioned(coordinates.boundsInRoot())
                     }
                 },
+        )
+    }
+
+    // 펼친 폴더블: 히어로는 한 칸처럼 위에 넓게 두고, 아래 카드 세 장을 한 줄에 놓는다.
+    // 기념일·공지는 정사각형보다 살짝 넓게, 다음 방송이 남는 폭을 갖는다([SquareTailRow]).
+    // 한 칸 배치를 그대로 쓰면 카드가 창 폭만큼 늘어나 빈 흰 판이 되고 두 줄을 차지해
+    // 히어로가 줄어든다. 히어로를 왼쪽 칸에 세로로 세워 보기도 했는데, 이미지가
+    // 좁고 긴 칸에 맞춰 잘리면서 얼굴만 크게 확대돼 버렸다(2026-12-11 에뮬레이터).
+    if (twoPane) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                // 하단바 높이만큼 띄우는 이유는 한 칸 배치와 같다.
+                .navigationBarsPadding()
+                .padding(bottom = 64.dp),
+        ) {
+            hero(Modifier.fillMaxWidth().weight(1f))
+            SquareTailRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 12.dp, bottom = 16.dp),
+                spacing = 14.dp,
+                minSquare = 150.dp,
+                tailAspect = 1.2f,
+                main = { cardModifier -> broadcastCard(cardModifier) },
+                squares = listOf(
+                    { cardModifier ->
+                        val dday = uiState.ddays.firstOrNull()
+                        if (dday != null) {
+                            DDayCard(dday = dday, modifier = cardModifier)
+                        } else {
+                            Spacer(modifier = cardModifier)
+                        }
+                    },
+                    { cardModifier ->
+                        NoticeCard(
+                            notice = uiState.latestNotice,
+                            onClick = { onNavigate("notice") },
+                            modifier = cardModifier,
+                        )
+                    },
+                ),
+            )
+        }
+        return
+    }
+
+    // 스크롤 없이 한 화면에 담기도록: 히어로가 남는 공간을 모두 차지(weight)하고,
+    // 나머지 섹션은 고정 높이로 하단에 배치.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            // 하단바(BottomBar.kt: navigationBarsPadding() + height(64.dp))와 정확히 같은 만큼 띄워서
+            // 기기의 제스처바 높이가 달라도 절대 가려지지 않게 한다.
+            .navigationBarsPadding()
+            .padding(bottom = 64.dp),
+    ) {
+        hero(Modifier.fillMaxWidth().weight(1f))
+
+        broadcastCard(
+            Modifier
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .fillMaxWidth(),
         )
 
         // 3. 기념일 한 장 + 공지 한 장
@@ -298,6 +357,61 @@ private fun EqualHeightRow(
         layout(constraints.maxWidth, height) {
             left.forEach { it.place(0, 0) }
             right.forEach { it.place(cellWidth + gap, 0) }
+        }
+    }
+}
+
+/**
+ * 맨 앞 칸이 남는 폭을 다 갖고, 뒤 칸들은 높이에 [tailAspect]를 곱한 폭으로 세운다.
+ *
+ * 펼친 폴더블의 홈 카드 줄이다. 기념일·공지는 내용이 짧아 정사각형이면 충분하고,
+ * 다음 방송은 시각·제목·알림 버튼이 가로로 늘어서므로 남는 폭을 준다. 딱 정사각형이면
+ * "아직 공지가 없어요"가 두 줄로 꺾여 조금 옆으로 늘린다.
+ *
+ * 정사각형 한 변은 [minSquare]에서 시작해, 그 폭으로 쟀을 때 내용이 더 길면
+ * 그 높이로 넓힌다. 폭이 바뀌면 줄바꿈이 바뀌니 몇 번 다시 잰다. 방송 카드가
+ * 그보다 높아지면 줄 높이는 그쪽을 따르고, 그때만 뒤 칸이 세로로 길어진다.
+ * 고유 높이(IntrinsicSize)에 기대지 않는 이유는 [HomeContent]의 주석에 있다.
+ */
+@Composable
+private fun SquareTailRow(
+    spacing: androidx.compose.ui.unit.Dp,
+    minSquare: androidx.compose.ui.unit.Dp,
+    tailAspect: Float,
+    main: @Composable (Modifier) -> Unit,
+    squares: List<@Composable (Modifier) -> Unit>,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.ui.layout.SubcomposeLayout(modifier) { constraints ->
+        val gap = spacing.roundToPx()
+        val maxSide = ((constraints.maxWidth - gap * squares.size) / (squares.size * tailAspect + 1)).toInt().coerceAtLeast(0)
+        var side = minSquare.roundToPx().coerceAtMost(maxSide)
+        fun tailWidth(side: Int) = (side * tailAspect).toInt()
+        repeat(3) { pass ->
+            val loose = androidx.compose.ui.unit.Constraints(maxWidth = tailWidth(side))
+            val needed = squares.mapIndexed { index, cell ->
+                subcompose("measure$pass-$index") { cell(Modifier) }.maxOfOrNull { it.measure(loose).height } ?: 0
+            }.maxOrNull() ?: 0
+            side = maxOf(side, needed).coerceAtMost(maxSide)
+        }
+        val tail = tailWidth(side)
+        val mainWidth = (constraints.maxWidth - (tail + gap) * squares.size).coerceAtLeast(0)
+        val mainHeight = subcompose("measureMain") { main(Modifier) }
+            .maxOfOrNull { it.measure(androidx.compose.ui.unit.Constraints(maxWidth = mainWidth)).height } ?: 0
+        val height = maxOf(side, mainHeight)
+        val mainPlaceables = subcompose("main") { main(Modifier.fillMaxSize()) }
+            .map { it.measure(androidx.compose.ui.unit.Constraints.fixed(mainWidth, height)) }
+        val squarePlaceables = squares.mapIndexed { index, cell ->
+            subcompose("square$index") { cell(Modifier.fillMaxSize()) }
+                .map { it.measure(androidx.compose.ui.unit.Constraints.fixed(tail, height)) }
+        }
+        layout(constraints.maxWidth, height) {
+            mainPlaceables.forEach { it.place(0, 0) }
+            var x = mainWidth + gap
+            squarePlaceables.forEach { cell ->
+                cell.forEach { it.place(x, 0) }
+                x += tail + gap
+            }
         }
     }
 }
@@ -446,10 +560,15 @@ private fun NextBroadcastCard(
                         color = colors.ink,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
+                    // 제목이 길면 두 줄에서 자른다. 펼친 폴더블에서는 이 카드가 기념일·공지와
+                    // 한 줄에 서므로, 제목이 늘어나면 세 카드가 함께 커지고 위 이미지가 줄어든다.
+                    // 전체 제목은 카드를 눌러 가는 스케줄에서 본다.
                     Text(
                         text = nextBroadcast.title,
                         fontSize = 13.sp,
                         color = colors.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 } else {
                     Text(

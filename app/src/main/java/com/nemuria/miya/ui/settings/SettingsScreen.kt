@@ -77,9 +77,17 @@ private val Entries = listOf(
     ),
 )
 
-/** 설정 첫 화면. 묶음으로 들어가는 문 일곱 개만 둔다. */
+/**
+ * 설정 첫 화면. 묶음으로 들어가는 문 일곱 개만 둔다.
+ *
+ * [selected]가 있으면 두 칸 배치의 왼쪽 칸이다. 오른쪽에 열린 묶음을 칠해 두고,
+ * 눌러도 옆 칸이 바뀔 뿐 넘어가지 않으니 화살표는 그리지 않는다.
+ */
 @Composable
-fun SettingsScreen(onOpen: (SettingsRoute) -> Unit) {
+fun SettingsScreen(
+    onOpen: (SettingsRoute) -> Unit,
+    selected: SettingsRoute? = null,
+) {
     val colors = MiyaTheme.colors
     LazyColumn(
         modifier = Modifier
@@ -98,8 +106,13 @@ fun SettingsScreen(onOpen: (SettingsRoute) -> Unit) {
                 title = entry.title,
                 description = entry.description,
                 icon = entry.icon,
-                showArrow = true,
+                showArrow = selected == null,
                 onClick = { onOpen(entry.route) },
+                modifier = if (entry.route == selected) {
+                    Modifier.background(colors.primary.copy(alpha = 0.12f))
+                } else {
+                    Modifier
+                },
             )
         }
 
@@ -116,4 +129,10 @@ fun SettingsScreen(onOpen: (SettingsRoute) -> Unit) {
 @Composable
 private fun SettingsScreenPreview() {
     MiyaTheme { SettingsScreen(onOpen = {}) }
+}
+
+@Preview(showBackground = true, name = "설정 목록 — 두 칸 왼쪽", widthDp = 360, heightDp = 640)
+@Composable
+private fun SettingsScreenSelectedPreview() {
+    MiyaTheme { SettingsScreen(onOpen = {}, selected = SettingsRoute.Alarm) }
 }

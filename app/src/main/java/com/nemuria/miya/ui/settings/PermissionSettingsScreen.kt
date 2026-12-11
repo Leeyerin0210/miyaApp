@@ -41,7 +41,7 @@ import com.nemuria.miya.ui.theme.MiyaTheme
  * 진입점이다 — 정확한 알람 권한이 있어도 제조사 절전이 서비스를 죽이면 알람은 안 울린다.
  */
 @Composable
-fun PermissionSettingsScreen(onBack: () -> Unit) {
+fun PermissionSettingsScreen(onBack: (() -> Unit)?) {
     val colors = MiyaTheme.colors
     val context = LocalContext.current
 
