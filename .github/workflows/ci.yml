@@ -126,11 +126,9 @@ jobs:
       VITE_FIREBASE_APP_ID: 1:000000000000:web:0000000000000000
     steps:
       - uses: actions/checkout@v4
-      # admin/package-lock.json은 npm 11(Node 24)로 만들었다. Node 22에 딸린 npm 10은
-      # 선택 의존성(@emnapi/runtime)을 다르게 풀어 npm ci가 "lock 불일치"로 멈춘다.
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '22'
           cache: npm
           cache-dependency-path: admin/package-lock.json
       - run: npm ci
