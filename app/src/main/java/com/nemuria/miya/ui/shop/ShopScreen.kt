@@ -49,7 +49,6 @@ import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.domain.model.galleryImageUrl
 import com.nemuria.miya.ui.openChzzkChannel
 import com.nemuria.miya.ui.components.MiyaTopBar
-import com.nemuria.miya.ui.components.SoftCard
 import com.nemuria.miya.ui.components.TopBarGap
 import androidx.compose.ui.tooling.preview.Preview
 import com.nemuria.miya.ui.theme.MiyaTheme
@@ -313,9 +312,9 @@ fun ShopThemeCard(
 /**
  * 보이스팩 한 장. 누르면 아래로 목소리 목록이 펼쳐지고, 목소리마다 따로 들어 볼 수 있다.
  *
- * 홈 화면과 같은 흰 카드와 그림자([SoftCard])를 쓴다. 예전에는 회색 판에 팩의
- * "첫 목소리"만 재생하는 버튼을 달았고, 나머지 목소리는 아래에서 올라오는 시트를
- * 열어야 볼 수 있었다.
+ * 테마 미리보기 시트 안에 놓이므로 카드·그림자 없이 납작한 행으로 그린다. 시트가 이미
+ * 한 장의 판이라, 그 안에 그림자 카드를 또 겹치면 무겁고 복잡해 보였다.
+ * 팩 사이 구분선은 시트가 긋는다.
  *
  * 색은 모두 적용 중인 테마의 primary에서 나온다. 팩마다 다른 강조색을 쓰면
  * 테마를 바꿨을 때 이 화면만 따로 논다.
@@ -342,18 +341,19 @@ fun VoicePackCard(
     val onAccent = remember(accent, colors.background) { buildMiyaColors(accent, isDark = colors.background.luminance() < 0.5f).onPrimary }
     val arrowRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "packArrow")
 
-    SoftCard(contentPadding = 0.dp, modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
                 .clickable(enabled = isLocked || voices.isNotEmpty()) { onToggle() }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 4.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(if (accentFilled) accent else accent.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -361,7 +361,7 @@ fun VoicePackCard(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
                     tint = if (accentFilled) onAccent else accent,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
 
@@ -412,12 +412,9 @@ fun VoicePackCard(
             exit = shrinkVertically() + fadeOut(),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                HorizontalDivider(
-                    color = colors.ink.copy(alpha = 0.06f),
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
+                // 목소리 행을 팩 이름 시작선(아이콘 40 + 간격 14 + 행 여백 4)에 맞춰 들인다.
                 Column(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                    modifier = Modifier.padding(start = 58.dp, end = 4.dp, bottom = 8.dp),
                 ) {
                     voices.forEach { voice ->
                         val isThis = playingVoiceId == voice.id

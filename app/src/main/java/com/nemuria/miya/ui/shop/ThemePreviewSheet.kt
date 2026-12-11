@@ -5,18 +5,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -28,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
@@ -51,6 +59,9 @@ import com.nemuria.miya.ui.theme.toColor
  *
  * 잠긴 테마도 똑같이 열린다. 머리 이미지는 표지로 바뀌고, 맨 아래 버튼이 잠금 문구가 되며,
  * 잠긴 팩은 자물쇠를 달고 눌러도 펼치지 않고 잠금 시트로 이어진다.
+ *
+ * 높이는 팩 개수와 상관없이 화면의 절반으로 고정한다. 팩이 적으면 시트가 짧게 떴다가
+ * 많으면 화면을 다 덮어 들쭉날쭉했다. 팩 목록만 안에서 스크롤하고 적용 버튼은 늘 보인다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,6 +117,7 @@ fun ThemePreviewSheet(
                 onTogglePack = onTogglePack,
                 onPlayVoice = onPlayVoice,
                 onCreateAlarmWithVoice = onCreateAlarmWithVoice,
+                modifier = Modifier.fillMaxHeight(0.5f),
             )
         }
     }
@@ -128,11 +140,12 @@ private fun ThemePreviewSheetContent(
     onTogglePack: (VoicePack) -> Unit,
     onPlayVoice: (VoiceAsset) -> Unit,
     onCreateAlarmWithVoice: (VoiceAsset) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MiyaTheme.colors
-    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-        // 머리: 표지와 이름
-        Box(modifier = Modifier.fillMaxWidth().height(160.dp)) {
+    Column(modifier = modifier.fillMaxWidth().navigationBarsPadding()) {
+        // 머리: 표지와 이름. 절반 높이 안에 목록 자리를 남기려고 낮게 둔다.
+        Box(modifier = Modifier.fillMaxWidth().height(120.dp)) {
             val imageUrl = theme.sheetImageUrl(isLocked)
             if (imageUrl != null) {
                 AsyncImage(
@@ -171,28 +184,27 @@ private fun ThemePreviewSheetContent(
         }
         Box(modifier = Modifier.fillMaxWidth().height(6.dp).background(accent))
 
-        Column(
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = "보이스팩 ${packs.size}개",
-                style = MaterialTheme.typography.labelLarge,
-                color = accent,
-                fontWeight = FontWeight.Bold,
-            )
-            if (packs.isEmpty()) {
+        if (packs.isEmpty()) {
+            EmptyVoicePacks(accent = accent, modifier = Modifier.weight(1f))
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 16.dp),
+            ) {
                 Text(
-                    text = "아직 보이스팩이 없어요",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.inkMuted,
+                    text = "보이스팩 ${packs.size}개",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = accent,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 4.dp),
                 )
-            } else {
-                packs.forEach { pack ->
+                packs.forEachIndexed { index, pack ->
+                    if (index > 0) {
+                        HorizontalDivider(color = colors.ink.copy(alpha = 0.06f))
+                    }
                     val packLocked = isPackLocked(pack)
                     VoicePackCard(
                         pack = pack,
@@ -239,6 +251,38 @@ private fun ThemePreviewSheetContent(
     }
 }
 
+/** 연결된 보이스팩이 없을 때 목록 자리에 가운데로 띄우는 빈 화면. */
+@Composable
+private fun EmptyVoicePacks(accent: Color, modifier: Modifier = Modifier) {
+    val colors = MiyaTheme.colors
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.LibraryMusic,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "아직 보이스팩이 없어요",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.inkMuted,
+        )
+    }
+}
+
 // =================================================================
 // 프리뷰 — 시트 창은 프리뷰에 안 뜨므로 내용만 본다.
 // =================================================================
@@ -257,7 +301,12 @@ private val previewVoices = mapOf(
 )
 
 @Composable
-private fun PreviewContent(theme: Theme, isLocked: Boolean, isApplied: Boolean = false) {
+private fun PreviewContent(
+    theme: Theme,
+    isLocked: Boolean,
+    isApplied: Boolean = false,
+    packs: List<VoicePack> = previewPacks,
+) {
     val isDark = isSystemInDarkTheme()
     val accent = theme.primaryHexFor(isDark).toColor()
     val base = MiyaTheme.colors
@@ -267,9 +316,10 @@ private fun PreviewContent(theme: Theme, isLocked: Boolean, isApplied: Boolean =
     ) {
         Column(modifier = Modifier.background(lerp(base.surface, accent, 0.08f))) {
             ThemePreviewSheetContent(
+                modifier = Modifier.height(440.dp),
                 theme = theme,
                 accent = accent,
-                packs = previewPacks,
+                packs = packs,
                 voicesByPack = previewVoices,
                 isApplied = isApplied,
                 isLocked = isLocked,
@@ -305,4 +355,10 @@ private fun ThemePreviewSheetLockedPreview() {
 @Composable
 private fun ThemePreviewSheetLightAccentPreview() {
     MiyaTheme { PreviewContent(Theme(id = "t4", name = "크림 스킨", primaryHex = "#FFF5E0"), isLocked = false, isApplied = true) }
+}
+
+@Preview(showBackground = true, name = "보이스팩 없음")
+@Composable
+private fun ThemePreviewSheetEmptyPreview() {
+    MiyaTheme { PreviewContent(Theme(id = "t5", name = "기본 테마", primaryHex = "#C5A059"), isLocked = false, packs = emptyList()) }
 }
