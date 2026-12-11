@@ -215,7 +215,8 @@ fun ScheduleContent(
             // 바텀 탭이 아래 칸을 가리지 않게 띄운다. 탭은 시스템 내비게이션 바 위에 얹히므로
             // 그 높이도 더해야 한다. 3버튼 내비게이션에서는 고정값 96dp로는 아래 일정이 잘렸다.
             .navigationBarsPadding()
-            .padding(bottom = BottomNavBarHeight),
+            // 탭에 딱 붙으면 답답해서 다가오는 일정 아래로 숨 쉴 틈을 둔다.
+            .padding(bottom = BottomNavBarHeight + UpcomingBottomGap),
     ) {
         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             MiyaTopBar(title = "스케줄")
@@ -346,6 +347,9 @@ private const val WEEK_RANGE = 260L
 
 // 한 줄에 88dp씩 두 줄. 앱 글꼴은 줄 높이가 커서 72dp로 잡으면 두 번째 줄이 잘린다.
 private val UpcomingAreaHeight = 176.dp
+
+// 다가오는 일정 칸과 하단 탭 사이 여백.
+private val UpcomingBottomGap = 20.dp
 
 /** 목록의 한 줄. 하루에 하나다. [schedules]가 비어 있으면 방송 없는 날이다. */
 internal data class DayRow(
