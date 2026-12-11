@@ -99,4 +99,41 @@ class AlarmTimesTest {
         )
         assertEquals(LocalDateTime.of(monday.plusDays(1), sevenAm), next)
     }
+
+    @Test
+    fun `지난 일회성 알람을 켜면 시각이 남았을 때 오늘로 옮긴다`() {
+        val expired = alarm(date = monday.minusDays(3))
+        val now = LocalDateTime.of(monday, LocalTime.of(6, 0))
+        assertEquals(monday, AlarmTimes.reviveExpired(expired, now).date)
+    }
+
+    @Test
+    fun `지난 일회성 알람을 켜면 시각이 지났을 때 내일로 옮긴다`() {
+        val expired = alarm(date = monday.minusDays(3))
+        val now = LocalDateTime.of(monday, LocalTime.of(8, 0))
+        assertEquals(monday.plusDays(1), AlarmTimes.reviveExpired(expired, now).date)
+    }
+
+    @Test
+    fun `딱 그 시각에 켜면 이미 지난 것으로 보고 내일로 옮긴다`() {
+        val expired = alarm(date = monday.minusDays(1))
+        val now = LocalDateTime.of(monday, sevenAm)
+        assertEquals(monday.plusDays(1), AlarmTimes.reviveExpired(expired, now).date)
+    }
+
+    @Test
+    fun `아직 울릴 날짜가 남은 알람은 그대로 둔다`() {
+        val upcoming = alarm(date = monday.plusDays(2))
+        val now = LocalDateTime.of(monday, LocalTime.of(8, 0))
+        assertEquals(upcoming, AlarmTimes.reviveExpired(upcoming, now))
+    }
+
+    @Test
+    fun `반복 알람과 날짜 없는 옛 알람은 건드리지 않는다`() {
+        val now = LocalDateTime.of(monday, LocalTime.of(8, 0))
+        val repeating = alarm(repeatDays = setOf(DayOfWeek.MONDAY))
+        val legacy = alarm()
+        assertEquals(repeating, AlarmTimes.reviveExpired(repeating, now))
+        assertEquals(legacy, AlarmTimes.reviveExpired(legacy, now))
+    }
 }
