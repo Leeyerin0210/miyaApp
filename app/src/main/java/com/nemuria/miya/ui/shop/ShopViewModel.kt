@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.nemuria.miya.data.repository.ChzzkLoginRepository
 import com.nemuria.miya.data.repository.EntitlementRepository
 import com.nemuria.miya.data.repository.FirebaseSession
+import com.nemuria.miya.data.repository.ThemeAssetPreloader
 import com.nemuria.miya.domain.model.Entitlement
 import com.nemuria.miya.domain.model.SubscriberLock
 import com.nemuria.miya.domain.model.Theme
@@ -16,11 +17,16 @@ import com.nemuria.miya.domain.model.VoicePack
 import com.nemuria.miya.domain.repository.ThemeRepository
 import com.nemuria.miya.domain.repository.VoicePackRepository
 import com.nemuria.miya.domain.repository.VoiceRepository
+import com.nemuria.miya.ui.alarm.ByteArrayMediaDataSource
 import com.nemuria.miya.ui.theme.ThemeManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -52,6 +58,8 @@ data class GalleryUiState(
     val refreshing: Boolean = false,
     /** 시트의 "지금 확인" 결과 안내. */
     val refreshMessage: String? = null,
+    /** 적용하려고 이미지·글꼴을 받는 중인 테마. 받는 동안 카드와 시트 버튼에 로딩을 띄운다. */
+    val applyingThemeId: String? = null,
 ) {
     /** 이 개월수부터 열리는 것이 지금 잠겨 있는지. */
     fun isLocked(minSubMonth: Int): Boolean = !SubscriberLock.isUnlocked(minSubMonth, entitlement)
@@ -73,8 +81,13 @@ class ShopViewModel @Inject constructor(
     private val session: FirebaseSession,
     private val entitlementRepository: EntitlementRepository,
     private val loginRepository: ChzzkLoginRepository,
+    private val themeAssetPreloader: ThemeAssetPreloader,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+
+    /** 화면에 토스트로 띄울 한 줄 안내. */
+    private val _message = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val message: SharedFlow<String> = _message.asSharedFlow()
 
     private val _uiState = MutableStateFlow(GalleryUiState())
     val uiState: StateFlow<GalleryUiState> = _uiState
@@ -93,6 +106,9 @@ class ShopViewModel @Inject constructor(
             }
             setOnErrorListener { _, _, _ ->
                 _uiState.update { it.copy(currentlyPlayingAssetId = null, isPlaying = false, isBuffering = false) }
+                // 받아 두지 않은 목소리는 서버에서 바로 튼다. 오프라인이면 여기로 온다.
+                // 조용히 멈추면 버튼이 고장 난 것처럼 보인다.
+                _message.tryEmit(VOICE_LOAD_FAILED_MESSAGE)
                 true
             }
         }
@@ -187,7 +203,20 @@ class ShopViewModel @Inject constructor(
             showLocked(LockedItem(theme.name, theme.minSubMonth))
             return
         }
-        viewModelScope.launch { themeManager.setAppliedTheme(theme.id) }
+        if (theme.id == _uiState.value.appliedThemeId) return
+        if (_uiState.value.applyingThemeId != null) return
+        // 이미지·글꼴을 다 받은 뒤에만 적용한다([ThemeAssetPreloader] 참고). 못 받으면
+        // 지금 테마를 그대로 두고 알린다. 반쯤 바뀐 화면보다 안 바뀐 화면이 낫다.
+        _uiState.update { it.copy(applyingThemeId = theme.id) }
+        viewModelScope.launch {
+            val ready = themeAssetPreloader.preload(theme)
+            _uiState.update { it.copy(applyingThemeId = null) }
+            if (ready) {
+                themeManager.setAppliedTheme(theme.id)
+            } else {
+                _message.emit(THEME_ASSETS_FAILED_MESSAGE)
+            }
+        }
     }
 
     private fun showLocked(item: LockedItem) {
@@ -239,15 +268,32 @@ class ShopViewModel @Inject constructor(
         _uiState.update { it.copy(currentlyPlayingAssetId = assetId, isBuffering = true, isPlaying = false) }
         // 토큰 없는 Storage URL이라 세션 토큰을 헤더로 붙여야 열린다([FirebaseSession.storageHeaders]).
         playJob = viewModelScope.launch {
-            val headers = session.storageHeaders(audioUrl)
+            // 알람용으로 받아 둔 목소리는 기기에서 바로 튼다. 오프라인에서도 들린다.
+            val local = voiceRepository.getVoiceBytes(assetId)
+            val headers = if (local == null) session.storageHeaders(audioUrl) else emptyMap()
             try {
                 mediaPlayer?.apply {
                     reset()
-                    setDataSource(context, Uri.parse(audioUrl), headers)
+                    if (local != null) {
+                        setDataSource(ByteArrayMediaDataSource(local))
+                    } else {
+                        setDataSource(context, Uri.parse(audioUrl), headers)
+                    }
                     prepareAsync()
                 }
             } catch (e: Exception) {
                 _uiState.update { it.copy(currentlyPlayingAssetId = null, isBuffering = false, isPlaying = false) }
+                _message.emit(VOICE_LOAD_FAILED_MESSAGE)
+                return@launch
+            }
+            // 오프라인에서 스트림을 열면 MediaPlayer가 오류도 내지 않고 오래 붙잡고 있다.
+            // 그동안 버튼은 로딩만 돈다. 일정 시간 안에 준비되지 않으면 접는다.
+            delay(VOICE_PREVIEW_TIMEOUT_MILLIS)
+            val st = _uiState.value
+            if (st.currentlyPlayingAssetId == assetId && st.isBuffering) {
+                mediaPlayer?.reset()
+                _uiState.update { it.copy(currentlyPlayingAssetId = null, isBuffering = false, isPlaying = false) }
+                _message.emit(VOICE_LOAD_FAILED_MESSAGE)
             }
         }
     }
@@ -258,6 +304,12 @@ class ShopViewModel @Inject constructor(
         if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
         mediaPlayer?.reset()
         _uiState.update { it.copy(currentlyPlayingAssetId = null, isPlaying = false, isBuffering = false) }
+    }
+
+    private companion object {
+        const val THEME_ASSETS_FAILED_MESSAGE = "테마 이미지를 받지 못했어요.\n인터넷에 연결되면 다시 적용해 주세요."
+        const val VOICE_PREVIEW_TIMEOUT_MILLIS = 10_000L
+        const val VOICE_LOAD_FAILED_MESSAGE = "목소리를 불러오지 못했어요.\n인터넷 연결을 확인해 주세요."
     }
 
     override fun onCleared() {

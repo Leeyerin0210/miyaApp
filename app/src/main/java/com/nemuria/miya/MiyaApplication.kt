@@ -10,6 +10,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.nemuria.miya.util.FirebaseStorageAuthInterceptor
 import android.util.Log
 import com.nemuria.miya.di.ApplicationScope
+import com.nemuria.miya.util.AlarmVoiceFetcher
 import com.nemuria.miya.util.BroadcastAlarmScheduler
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -22,9 +23,12 @@ class MiyaApplication : Application(), ImageLoaderFactory {
 
     @Inject lateinit var broadcastAlarmScheduler: BroadcastAlarmScheduler
     @Inject @ApplicationScope lateinit var appScope: CoroutineScope
+    @Inject lateinit var alarmVoiceFetcher: AlarmVoiceFetcher
 
     override fun onCreate() {
         super.onCreate()
+        // 오프라인에서 저장한 알람의 목소리를 연결되는 대로 받는다. 연결돼 있으면 바로 한 번 돈다.
+        alarmVoiceFetcher.watchNetwork()
         // 업데이트 직후나 오프라인이었던 기기도 앱을 켜면 방송 알림 구독과 옛 정각
         // 예약 정리가 맞춰지도록, 프로세스가 시작될 때마다 한 번 동기화한다.
         appScope.launch {

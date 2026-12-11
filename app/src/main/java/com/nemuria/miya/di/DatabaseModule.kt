@@ -14,6 +14,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
+/** 받기 실패 뒤 다시 시도하는 최대 시간. 오프라인이면 이만큼 기다린 뒤 실패를 알린다. */
+private const val STORAGE_RETRY_MILLIS = 15_000L
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -34,7 +37,13 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideFirebaseStorage(): FirebaseStorage {
-        return FirebaseStorage.getInstance()
+        // SDK 기본값은 받기 실패 후 다시 시도하는 시간이 10분이다. 오프라인에서 영상을
+        // 고르면 10분 동안 "준비 중"만 돌고, 테마 글꼴·목소리 받기도 그만큼 매달린다.
+        // 연결이 없으면 금방 실패하고 이유를 알려 주는 편이 낫다.
+        return FirebaseStorage.getInstance().apply {
+            maxDownloadRetryTimeMillis = STORAGE_RETRY_MILLIS
+            maxOperationRetryTimeMillis = STORAGE_RETRY_MILLIS
+        }
     }
 
     /**

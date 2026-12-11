@@ -618,6 +618,13 @@ fun AlarmEditPage(
                         "영상을 준비하는 중입니다. 잠시만 기다려 주세요.",
                         Toast.LENGTH_SHORT,
                     ).show()
+                    // 고른 영상을 받지 못했다(대개 오프라인). 그대로 저장하면 울릴 때 영상이
+                    // 없어 다른 소리로 대신 울린다. 다시 받을 때까지 저장을 막는다.
+                    !videoId.isNullOrBlank() && videoError != null -> Toast.makeText(
+                        context,
+                        videoError,
+                        Toast.LENGTH_SHORT,
+                    ).show()
                     else -> onSave(
                         time,
                         voiceId,
