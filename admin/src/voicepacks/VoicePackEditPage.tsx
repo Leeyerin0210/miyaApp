@@ -21,6 +21,8 @@ import { VideoUploader } from '../components/VideoUploader'
 import { VideoFocusModal } from '../components/VideoFocusModal'
 import { StorageMedia } from '../components/StorageMedia'
 import { useToast } from '../components/Toast'
+import type { ThemeDoc } from '../themes/types'
+import { isLegacyVoicePackDoc, liveThemeIds } from './themeLinks'
 import { EMPTY_VOICE_PACK, type VideoDoc, type VoiceDoc, type VoicePackDoc } from './types'
 
 /**
@@ -38,6 +40,12 @@ export function VoicePackEditPage() {
   const [newVideoName, setNewVideoName] = useState('')
   const [newVoiceName, setNewVoiceName] = useState('')
   const [saving, setSaving] = useState(false)
+  const [themes, setThemes] = useState<ThemeDoc[]>([])
+  const [themesLoaded, setThemesLoaded] = useState(false)
+  /** 문서에 있던 그대로의 값. 체크 상태는 여기서 지금 있는 테마만 걸러 쓴다. */
+  const [rawThemeIds, setRawThemeIds] = useState<string[]>([])
+  const themeIds = liveThemeIds(rawThemeIds, themes)
+  const noTheme = themesLoaded && themeIds.length === 0
   /** 입력칸 문자열. 저장할 때 normalizeMinSubMonth로 검증한다. */
   const [minText, setMinText] = useState('')
   /** 문서에 기록돼 있는 값. 새로 올리는 파일은 이 값으로 찍어 문서와 맞춘다. */
@@ -71,10 +79,26 @@ export function VoicePackEditPage() {
   }
 
   useEffect(() => {
+    // orderBy('order')는 order 없는 문서를 빼 버려 저장 때 그 연결이 지워지므로 전부 받아 직접 정렬한다.
+    getDocs(collection(db, 'themes'))
+      .then((snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as ThemeDoc & { kind?: string }))
+          .filter((t) => !isLegacyVoicePackDoc(t))
+          .sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER))
+        setThemes(list)
+        setThemesLoaded(true)
+      })
+      .catch(() => showToast('테마 목록을 불러오지 못했습니다'))
+  }, [])
+
+  useEffect(() => {
     if (!packId) return
     getDoc(doc(db, 'voicePacks', packId)).then((snap) => {
       if (!snap.exists()) return
       setPack({ ...EMPTY_VOICE_PACK, ...(snap.data() as Partial<VoicePackDoc>) })
+      const t = snap.data().themeIds
+      setRawThemeIds(Array.isArray(t) ? (t as string[]) : [])
       const m = snap.data().minSubMonth
       const loaded = typeof m === 'number' && m > 0 ? m : null
       updateSavedMin(loaded)
@@ -102,7 +126,15 @@ export function VoicePackEditPage() {
     }
   }
 
+  function toggleTheme(id: string, on: boolean) {
+    setRawThemeIds(on ? [...themeIds, id] : themeIds.filter((t) => t !== id))
+  }
+
   async function handleSave() {
+    if (noTheme) {
+      showToast('테마를 하나 이상 골라야 저장할 수 있습니다')
+      return
+    }
     let min: number | null
     try {
       min = normalizeMinSubMonth(minText)
@@ -113,7 +145,8 @@ export function VoicePackEditPage() {
     setSaving(true)
     try {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { minSubMonth: _old, ...rest } = pack
+      const { minSubMonth: _old, themeIds: _oldThemes, ...base } = pack
+      const rest = { ...base, themeIds }
       if (isNew) {
         const created = await addDoc(collection(db, 'voicePacks'), min ? { ...rest, minSubMonth: min } : rest)
         navigate(`/voice-packs/${created.id}`)
@@ -272,9 +305,10 @@ export function VoicePackEditPage() {
               삭제
             </button>
           )}
-          <button className="btn btn--primary" onClick={handleSave} disabled={saving || busy}>
+          <button className="btn btn--primary" onClick={handleSave} disabled={saving || busy || !themesLoaded || noTheme}>
             {saving ? '저장 중' : isNew ? '만들기' : '저장'}
           </button>
+          {noTheme && <span className="error-text">테마를 하나 이상 골라야 저장할 수 있습니다</span>}
         </div>
       </div>
 
@@ -318,6 +352,21 @@ export function VoicePackEditPage() {
             />
             <span className="hint-text">비우면 모두에게 공개</span>
           </label>
+          <div className="field span-2">
+            <span>연결할 테마</span>
+            {themesLoaded && themes.length === 0 && <span className="hint-text">테마가 없습니다</span>}
+            {themes.map((t) => (
+              <label key={t.id}>
+                <input
+                  type="checkbox"
+                  checked={themeIds.includes(t.id)}
+                  onChange={(e) => toggleTheme(t.id, e.target.checked)}
+                />{' '}
+                {t.name || '(이름 없음)'}
+                {t.draft ? ' (작업 중)' : ''}
+              </label>
+            ))}
+          </div>
         </div>
         {stampFailed !== 0 && (
           <p className="hint">

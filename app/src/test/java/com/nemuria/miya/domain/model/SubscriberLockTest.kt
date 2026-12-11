@@ -2,6 +2,7 @@ package com.nemuria.miya.domain.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,5 +37,15 @@ class SubscriberLockResolvedTest {
     @Test fun `상태를 알면 개월수로 판정한다`() {
         assertFalse(SubscriberLock.isUnlocked(3, Entitlement(true, 1, "c")))
         assertTrue(SubscriberLock.isUnlocked(3, Entitlement(true, 3, "c")))
+    }
+
+    @Test fun `잠긴 테마 시트는 표지만 쓴다`() {
+        assertEquals("c", Theme("t", "t", imageUrl = "m", coverUrl = "c").sheetImageUrl(isLocked = true))
+        assertNull(Theme("t", "t", imageUrl = "m").sheetImageUrl(isLocked = true))
+    }
+
+    @Test fun `열린 테마 시트는 메인 이미지를 먼저 쓴다`() {
+        assertEquals("m", Theme("t", "t", imageUrl = "m", coverUrl = "c").sheetImageUrl(isLocked = false))
+        assertEquals("c", Theme("t", "t", coverUrl = "c").sheetImageUrl(isLocked = false))
     }
 }

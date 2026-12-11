@@ -32,10 +32,9 @@ data class GalleryUiState(
     val themes: List<Theme> = emptyList(),
     val filteredThemes: List<Theme> = emptyList(),
     val packs: List<VoicePack> = emptyList(),
-    val filteredPacks: List<VoicePack> = emptyList(),
     val searchQuery: String = "",
-    // 화면 제목과 하단 탭 이름이 모두 "테마"라, 첫 화면이 보이스팩이면 어긋난다.
-    val filter: GalleryFilter = GalleryFilter.SKIN,
+    /** 꾹 눌러 연 미리보기 시트의 테마 id. 없으면 null. */
+    val previewThemeId: String? = null,
     /** 펼쳐 둔 보이스팩. 한 번에 하나만 펼친다. 여럿 펼치면 목록이 길어져 어디를 보는지 잃는다. */
     val expandedPackId: String? = null,
     /** 보이스팩 행의 `목소리 N개`와 미리듣기에 쓰는, packId로 묶은 목소리. */
@@ -56,6 +55,13 @@ data class GalleryUiState(
 ) {
     /** 이 개월수부터 열리는 것이 지금 잠겨 있는지. */
     fun isLocked(minSubMonth: Int): Boolean = !SubscriberLock.isUnlocked(minSubMonth, entitlement)
+
+    /** 미리보기 시트에 띄울 테마. 열려 있지 않거나 목록에서 사라졌으면 null. */
+    fun previewTheme(): Theme? = previewThemeId?.let { id -> themes.firstOrNull { it.id == id } }
+
+    /** 미리보기 테마에 걸린 보이스팩. 미리보기가 없으면 빈 목록. */
+    fun previewPacks(): List<VoicePack> =
+        previewTheme()?.let { packsForTheme(it, themes, packs) }.orEmpty()
 }
 
 @HiltViewModel
@@ -101,12 +107,17 @@ class ShopViewModel @Inject constructor(
                 voiceRepository.getAllVoices(),
             ) { themes, packs, voices -> Triple(themes, packs, voices) }
                 .collectLatest { (themes, packs, voices) ->
+                    // 보고 있던 테마가 사라져 시트가 닫히면 재생 중인 목소리도 멈춘다.
+                    if (_uiState.value.previewThemeId?.let { id -> themes.none { it.id == id } } == true) stopVoice()
                     _uiState.update { state ->
+                        val gone = state.previewThemeId != null && themes.none { it.id == state.previewThemeId }
                         state.copy(
                             themes = themes,
                             filteredThemes = filterByName(themes, state.searchQuery) { it.name },
                             packs = packs,
-                            filteredPacks = filterByName(packs, state.searchQuery) { it.name },
+                            // 보고 있던 테마가 사라졌으면 시트도 닫는다.
+                            previewThemeId = state.previewThemeId?.takeIf { id -> themes.any { it.id == id } },
+                            expandedPackId = if (gone) null else state.expandedPackId,
                             // 작업 중인 팩의 목소리도 맵에 들어가지만, 보이는 팩의 행을
                             // 그릴 때만 꺼내 쓰므로 걸러낼 필요가 없다.
                             voicesByPack = voices.groupBy { it.packId },
@@ -140,18 +151,19 @@ class ShopViewModel @Inject constructor(
             it.copy(
                 searchQuery = query,
                 filteredThemes = filterByName(it.themes, query) { theme -> theme.name },
-                filteredPacks = filterByName(it.packs, query) { pack -> pack.name },
             )
         }
     }
 
-    fun onFilterChange(filter: GalleryFilter) {
-        // 보이스팩 목록에서 재생 중에 테마 칩으로 넘어가면 소리만 남고 멈출 버튼이
-        // 사라진다. 칩을 바꿀 때는 무조건 멈춘다.
+    /** 테마를 꾹 눌러 보이스팩 미리보기 시트를 연다. 이전 재생과 펼침은 비운다. */
+    fun openPreview(theme: Theme) {
         stopVoice()
-        _uiState.update {
-            it.copy(filter = filter)
-        }
+        _uiState.update { it.copy(previewThemeId = theme.id, expandedPackId = null) }
+    }
+
+    fun closePreview() {
+        stopVoice()
+        _uiState.update { it.copy(previewThemeId = null, expandedPackId = null) }
     }
 
     /**
@@ -179,7 +191,9 @@ class ShopViewModel @Inject constructor(
     }
 
     private fun showLocked(item: LockedItem) {
-        _uiState.update { it.copy(lockedItem = item, refreshMessage = null) }
+        // 시트 두 장이 겹치지 않게 미리보기는 닫고, 재생 중인 목소리와 펼침도 정리한다.
+        if (_uiState.value.previewThemeId != null) stopVoice()
+        _uiState.update { it.copy(lockedItem = item, refreshMessage = null, previewThemeId = null, expandedPackId = null) }
     }
 
     fun dismissLocked() {

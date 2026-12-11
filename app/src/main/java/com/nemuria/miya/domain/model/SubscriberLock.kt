@@ -56,3 +56,10 @@ sealed interface LockState {
 
 /** 갤러리에 보여줄 이미지. 공개 표지가 있으면 그것을, 없으면 메인 이미지를 쓴다. */
 fun Theme.galleryImageUrl(): String? = coverUrl ?: imageUrl
+
+/**
+ * 테마 시트에 보여줄 이미지. 잠겼으면 공개 표지만 쓴다(메인 이미지는 잠긴 내용이라 드러내지 않는다).
+ * 열렸으면 메인 이미지를 먼저, 없으면 표지를 쓴다.
+ */
+fun Theme.sheetImageUrl(isLocked: Boolean): String? =
+    if (isLocked) coverUrl else imageUrl ?: coverUrl
