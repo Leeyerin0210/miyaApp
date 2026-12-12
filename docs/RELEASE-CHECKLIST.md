@@ -58,6 +58,9 @@ unzip -l app/build/outputs/bundle/release/app-release.aab | grep "META-INF/.*\.R
 방법·보호책임자를 밝힌다. 판단 근거는 `docs/superpowers/specs/2026-12-09-chzzk-live-alarm-design.md` §7.
 법률 자문을 받은 문구가 아니므로 정식 배포 전에 한 번 확인받는 것을 권한다.
 
+**지금 문구는 2026.4. 작성지침에 비해 빠진 것이 많다.** 명칭부터 "개인정보 처리 안내"라 지침의 표준 명칭
+("개인정보 처리방침")과 다르다. 항목별 비교와 고칠 순서는 `docs/PRIVACY-POLICY-GUIDE.md` 5절에 있다.
+
 이용약관·Analytics 안내 주소는 여전히 필요 없다. Play에 올리기로 방향이 바뀌면 방침을
 웹 URL로 내야 한다 — 앱 안 화면 내용을 그대로 옮기면 된다. 데이터 표는 아래 3절에 코드
 기준으로 정리해 뒀다.
