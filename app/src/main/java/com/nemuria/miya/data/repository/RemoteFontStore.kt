@@ -25,7 +25,6 @@ import javax.inject.Singleton
 class RemoteFontStore @Inject constructor(
     @ApplicationContext private val context: Context,
     private val storage: FirebaseStorage,
-    private val session: FirebaseSession,
 ) {
     private val fontDir: File
         get() = File(context.filesDir, "fonts").also { it.mkdirs() }
@@ -44,7 +43,6 @@ class RemoteFontStore @Inject constructor(
         val target = fileFor(url)
         val part = File(fontDir, "${target.name}.part")
         runCatching {
-            session.await()
             storage.getReferenceFromUrl(url).getFile(part).await()
             check(Typeface.Builder(part).build() != null) { "글꼴로 읽히지 않는 파일" }
             check(part.renameTo(target)) { "이름을 바꾸지 못함" }

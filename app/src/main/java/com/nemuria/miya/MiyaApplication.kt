@@ -27,6 +27,11 @@ class MiyaApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // 예전 버전이 만든 익명 세션을 버린다. 로그인하지 않은 이용자에게는 세션을 만들지
+        // 않기로 했다(2026-12-12, 처리방침 참고). 치지직 로그인 세션은 그대로 둔다.
+        FirebaseAuth.getInstance().let { auth ->
+            if (auth.currentUser?.isAnonymous == true) auth.signOut()
+        }
         // 오프라인에서 저장한 알람의 목소리를 연결되는 대로 받는다. 연결돼 있으면 바로 한 번 돈다.
         alarmVoiceFetcher.watchNetwork()
         // 업데이트 직후나 오프라인이었던 기기도 앱을 켜면 방송 알림 구독과 옛 정각

@@ -28,7 +28,6 @@ import javax.inject.Singleton
 @Singleton
 class AccessibleThemes @Inject constructor(
     private val firestore: FirebaseFirestore,
-    private val session: FirebaseSession,
     @ApplicationScope private val appScope: CoroutineScope,
 ) {
 
@@ -42,7 +41,7 @@ class AccessibleThemes @Inject constructor(
      * 것이라서 이 수준으로 둔다.
      */
     val visibleThemes: Flow<List<Theme>> =
-        session.after { firestore.collection("themes").snapshots() }
+        firestore.collection("themes").snapshots()
             .map { snapshot ->
                 snapshot.documents
                     .filterNot { it.getBoolean("draft") == true }

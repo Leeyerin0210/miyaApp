@@ -72,8 +72,8 @@ describe("관리자 웹 접근", () => {
     assert.equal(snap.size, 3);
   });
 
-  it("비인증은 막힌다", async () => {
-    await assertFails(getDocs(collection(anon(), "themes")));
+  it("비인증도 같은 조회가 통과한다", async () => {
+    await assertSucceeds(getDocs(collection(anon(), "themes")));
   });
 
   it("관리자가 아니면 쓰기가 막힌다", async () => {

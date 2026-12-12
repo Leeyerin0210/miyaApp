@@ -26,7 +26,6 @@ class VoiceRepositoryImpl @Inject constructor(
     private val encryptionUtil: MediaEncryptionUtil,
     private val firestore: FirebaseFirestore,
     private val storage: FirebaseStorage,
-    private val session: FirebaseSession,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : VoiceRepository {
 
@@ -45,7 +44,7 @@ class VoiceRepositoryImpl @Inject constructor(
      * 구독자가 없으면 5초 후 Firestore 연결 자동 해제.
      */
     private val allVoicesShared: Flow<List<VoiceAsset>> =
-        session.after { firestore.collection("voices").snapshots() }
+        firestore.collection("voices").snapshots()
             .map { snapshot ->
                 snapshot.documents.map { doc ->
                     VoiceAsset(

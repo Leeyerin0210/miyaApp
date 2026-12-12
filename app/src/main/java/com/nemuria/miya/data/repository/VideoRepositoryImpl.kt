@@ -40,7 +40,6 @@ class VideoRepositoryImpl @Inject constructor(
     private val encryptionUtil: MediaEncryptionUtil,
     private val firestore: FirebaseFirestore,
     private val storage: FirebaseStorage,
-    private val session: FirebaseSession,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : VideoRepository {
 
@@ -67,7 +66,7 @@ class VideoRepositoryImpl @Inject constructor(
      * 하나로 끝난다.
      */
     private val allVideosShared: Flow<List<VideoAsset>> =
-        session.after { firestore.collection("videos").snapshots() }
+        firestore.collection("videos").snapshots()
             .map { snapshot -> snapshot.documents.map { toVideoAsset(it) } }
             .catch { emit(emptyList()) }
             .onEach { videos ->
@@ -115,7 +114,6 @@ class VideoRepositoryImpl @Inject constructor(
         if (downloaded.isEmpty()) return
 
         // 실패해도 조용히 넘긴다. 초점이 옛 값으로 남을 뿐이고, 알람은 울린다.
-        session.await()
         runCatching {
             firestore.collection("videos")
                 .get()

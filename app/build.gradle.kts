@@ -134,8 +134,8 @@ dependencies {
     // 배포되고, Analytics는 기기정보·사용 이벤트를 자동으로 보내 그 전제를 깬다.
     // 다시 넣으려면 수집 동의와 처리방침부터 갖춰야 한다.
     //
-    // firebase-auth는 남는다. 사람을 알아보기 위한 것이 아니라 보안 규칙이 요구하는
-    // 익명 세션 때문이다(AuthRepository 주석 참고).
+    // firebase-auth는 치지직 로그인(커스텀 토큰)에만 쓴다. 로그인하지 않은 이용자에게는
+    // 세션을 만들지 않는다(2026-12-12).
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)

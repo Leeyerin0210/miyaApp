@@ -124,11 +124,11 @@ class LockedAlarmNoticeViewModel @Inject constructor(
     }
 }
 
-/** 구독 종료 안내. [enabled]는 세션이 생겼는지다. */
+/** 구독 종료 안내. */
 @Composable
-fun LockedAlarmNoticePrompt(enabled: Boolean, viewModel: LockedAlarmNoticeViewModel = hiltViewModel()) {
+fun LockedAlarmNoticePrompt(viewModel: LockedAlarmNoticeViewModel = hiltViewModel()) {
     val pending by viewModel.pending.collectAsState()
-    LaunchedEffect(enabled) { if (enabled) viewModel.startWatching() }
+    LaunchedEffect(Unit) { viewModel.startWatching() }
     if (pending == null) return
     LockedAlarmNoticeDialog(onDismiss = viewModel::dismiss)
 }

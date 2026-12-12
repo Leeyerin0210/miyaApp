@@ -61,12 +61,6 @@ data class RefreshResult(
     val stale: Boolean,
 )
 
-/**
- * 서버에서 기록을 지웠지만 익명 세션을 만들지 못했다. 서버가 Auth 사용자를 이미 지웠으므로
- * 이 기기의 치지직 세션은 쓸 수 없다. 앱을 다시 열면 세션 게이트가 익명 세션을 만든다.
- */
-class SessionLostException(cause: Throwable) : Exception(cause)
-
 /** 딥링크로 돌아온 로그인의 진행 상태. 계정 화면이 보여 준다. */
 sealed interface LoginStatus {
     data object Idle : LoginStatus
@@ -83,9 +77,8 @@ sealed interface LoginStatus {
  * 딥링크를 가로챈 다른 앱은 쓰지 못한다(PKCE). state 비교는 우리가 시작하지 않은
  * 콜백을 걸러 낸다(CSRF).
  *
- * 로그아웃하거나 기록을 지우면 signOut 없이 곧장 익명 로그인한다. Firebase는 익명이 아닌
- * 유저를 새 익명 유저로 바로 바꾸므로 세션이 비는 순간이 없다. 보안 규칙이 모든 읽기에
- * 세션을 요구해서, 세션이 비면 열려 있던 리스너가 닫히고 다시 열리지 않는다.
+ * 로그아웃하거나 기록을 지우면 세션 없는 상태로 돌아간다. 잠기지 않은 콘텐츠는 보안
+ * 규칙이 누구에게나 열어 두므로 열려 있던 리스너도 그대로 읽힌다.
  */
 @Singleton
 class ChzzkLoginRepository @Inject constructor(
@@ -169,17 +162,17 @@ class ChzzkLoginRepository @Inject constructor(
     }.onFailure { Log.w(TAG, "치지직 로그인 실패", it) } // 티켓·verifier는 남기지 않는다
 
     /**
-     * 익명 세션으로 바꿔 로그아웃한다. 오프라인이라 실패하면 치지직 세션이 그대로 남는다 —
-     * 세션 없는 상태를 만들지 않는다.
+     * 로그아웃한다. 로그인하지 않은 이용자에게는 세션을 만들지 않으므로(2026-12-12)
+     * 세션 없는 상태로 돌아간다. 기기 안에서 끝나는 일이라 오프라인에서도 된다.
      */
-    suspend fun logout(): Result<Unit> = signInAnonymously()
+    fun logout() {
+        auth.signOut()
+    }
 
     /**
-     * 서버의 회원 기록과 Auth 사용자를 지우고 익명 세션으로 바꾼다.
+     * 서버의 회원 기록과 Auth 사용자를 지우고 로그아웃한다.
      *
-     * 서버 삭제가 실패하면 아무것도 바뀌지 않는다. 삭제는 됐는데 익명 로그인이 실패하면
-     * 이 기기의 치지직 세션은 이미 죽었으므로 한 번 더 시도하고, 그래도 안 되면
-     * [SessionLostException]을 돌려준다.
+     * 서버 삭제가 실패하면 아무것도 바뀌지 않는다.
      */
     suspend fun deleteMyData(): Result<Unit> {
         val uid = auth.currentUser?.uid
@@ -190,15 +183,9 @@ class ChzzkLoginRepository @Inject constructor(
             prefs.edit().remove(KEY_CHECKED_AT + uid).apply()
             checkedAtChanged.value++
         }
-        return signInAnonymously()
-            .recoverCatching { signInAnonymously().getOrThrow() }
-            .recoverCatching { throw SessionLostException(it) }
+        auth.signOut()
+        return Result.success(Unit)
     }
-
-    private suspend fun signInAnonymously(): Result<Unit> = runCatching {
-        auth.signInAnonymously().await()
-        Unit
-    }.onFailure { Log.w(TAG, "익명 세션으로 바꾸지 못함", it) }
 
     /** 서버에 구독 정보를 다시 받아 오게 하고, 바뀐 클레임을 읽는다. */
     suspend fun refreshNow(): Result<RefreshResult> = runCatching {
@@ -221,7 +208,7 @@ class ChzzkLoginRepository @Inject constructor(
         result
     }
 
-    /** 지금 로그인한 치지직 회원의 문서. 익명이거나 문서가 없으면 null. */
+    /** 지금 로그인한 치지직 회원의 문서. 로그인하지 않았거나 문서가 없으면 null. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeMember(): Flow<MemberUi?> = currentUid()
         .distinctUntilChanged()

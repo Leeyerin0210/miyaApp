@@ -133,17 +133,18 @@ com.nemuria.miya
 권한이라 URL 한 줄이 새면 보안 규칙이 통째로 우회됩니다.
 
 - 어드민은 업로드 후 토큰 없는 URL을 저장합니다(`admin/src/storageUrl.ts`).
-- 앱은 요청에 **익명 세션 토큰**을 실어 보냅니다 — 목소리·영상은 Storage SDK가, 이미지는
-  Coil의 `FirebaseStorageAuthInterceptor`가 붙입니다. 그래야 `storage.rules`가
-  `request.auth`를 보고 판정합니다.
+- 잠기지 않은 파일은 누구나 읽습니다. 구독자 전용 파일만 Storage 메타데이터
+  `minSubMonth`로 잠그고, 치지직으로 로그인한 앱이 요청에 로그인 토큰을 실어 보내면
+  `storage.rules`가 토큰의 `subMonth` 클레임과 비교합니다 — 목소리·영상은 Storage SDK가,
+  이미지는 Coil의 `FirebaseStorageAuthInterceptor`가 토큰을 붙입니다.
 - 받은 미디어는 **AES-256/GCM으로 암호화**해 앱 내부에만 둡니다. 키는 Android
   Keystore에 있고, 복호화 결과는 ByteArray로만 다뤄 **평문 파일을 디스크에 만들지
   않습니다**.
-- 판정은 "세션이 있는가" 하나입니다. 유저마다 다른 테마를 내보내지 않으므로 규칙이 다른
-  문서를 짚지 않습니다.
+- 로그인하지 않은 이용자에게는 세션을 만들지 않습니다(2026-12-12). 유저마다 다른 테마를
+  내보내지 않으므로 규칙이 다른 문서를 짚지 않습니다.
 
 규칙은 `firestore.rules` / `storage.rules`에 있고, `tests/`의 케이스가 에뮬레이터로
-검증합니다 — 기본 `npm test`가 41개, 관리자 접근 경로 6개는 파일을 지정해 따로 돌립니다.
+검증합니다 — 기본 `npm test`가 65개, 관리자 접근 경로 4개는 파일을 지정해 따로 돌립니다.
 
 ---
 

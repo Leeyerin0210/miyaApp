@@ -8,7 +8,6 @@ import com.nemuria.miya.data.repository.EntitlementRepository
 import com.nemuria.miya.data.repository.LoginStatus
 import com.nemuria.miya.data.repository.MemberUi
 import com.nemuria.miya.data.repository.LockedPacks
-import com.nemuria.miya.data.repository.SessionLostException
 import com.nemuria.miya.domain.model.AppSettings
 import com.nemuria.miya.domain.model.Entitlement
 import com.nemuria.miya.domain.model.BroadcastAlarmSettings
@@ -241,20 +240,15 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun logout() = runAccountAction(AccountAction.LoggingOut) {
-        // 실패하면 치지직 세션이 그대로 남는다. 다시 시도하면 된다.
-        loginRepository.logout().fold(
-            onSuccess = { null },
-            onFailure = { "인터넷에 연결한 뒤 다시 시도해 주세요" },
-        )
+        loginRepository.logout()
+        null
     }
 
     fun deleteMyData() = runAccountAction(AccountAction.Deleting) {
-        // 지우기에 실패하면 로그인은 그대로다. 지웠는데 익명 세션만 못 만들었으면(드묾) 따로 알린다.
+        // 지우기에 실패하면 로그인은 그대로다.
         loginRepository.deleteMyData().fold(
             onSuccess = { "내 기록을 지웠어요." },
-            onFailure = {
-                if (it is SessionLostException) SESSION_LOST else "기록을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요."
-            },
+            onFailure = { "기록을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요." },
         )
     }
 
@@ -280,4 +274,3 @@ class SettingsViewModel @Inject constructor(
 /** 계정 화면에서 진행 중인 작업. */
 enum class AccountAction { Refreshing, LoggingOut, Deleting }
 
-private const val SESSION_LOST = "인터넷에 연결되면 앱을 다시 열어 주세요"

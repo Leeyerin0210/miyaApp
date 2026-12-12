@@ -6,7 +6,7 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
-    // 올라온 테마와 에셋은 로그인한 유저 모두에게 같은 것이 열린다.
+    // 올라온 테마와 에셋은 모두에게 같은 것이 열린다.
     //
     // 예전에는 유저마다 다른 테마를 내보냈다 — 코드로만 열리는 한정 테마가
     // 있어서, 개방 기록(users/{uid}/unlocks)과 코드 목록(codes), 대입 시도
@@ -16,30 +16,34 @@ service cloud.firestore {
     // 작업 중인 테마를 감추는 일은 앱이 draft 필드로 한다
     // (data/repository/AccessibleThemes.kt). **서버는 가리지 않는다** —
     // 그 수준으로 충분한 이유는 그 주석에 적어 두었다.
+    // 잠기지 않은 콘텐츠는 로그인하지 않아도 읽는다. 앱은 로그인하지 않은 이용자에게
+    // 세션을 만들지 않는다(2026-12-12) — 익명 세션은 APK의 API 키로 누구나 만들 수 있어
+    // 문턱 구실을 거의 못 했고, 처리방침에 적을 식별자만 하나 늘렸다. 어차피 모두에게
+    // 공개하는 콘텐츠이고, 구독자 전용 파일은 storage.rules가 클레임으로 잠근다.
     match /themes/{themeId} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow write: if isAdmin();
     }
 
     // 목소리·영상의 묶음. 테마와 같은 규칙이다 — 작업 중(draft) 팩도 앱이 거른다.
     match /voicePacks/{packId} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow write: if isAdmin();
     }
 
     match /voices/{voiceId} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow write: if isAdmin();
     }
 
     match /videos/{videoId} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow write: if isAdmin();
     }
 
     // 앱 업데이트 안내(latestRelease). 앱이 읽고 어드민만 쓴다.
     match /appConfig/{docId} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow write: if isAdmin();
     }
 
@@ -62,7 +66,7 @@ service cloud.firestore {
     // 치지직 방송 상태. pollChzzkLive(Admin SDK)만 쓰고 앱은 읽기만 한다.
     // Admin SDK는 규칙을 우회하므로 어드민 계정도 클라이언트로는 쓰지 못한다.
     match /liveStatus/{docId} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow write: if false;
     }
 
