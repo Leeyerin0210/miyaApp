@@ -53,13 +53,21 @@ unzip -l app/build/outputs/bundle/release/app-release.aab | grep "META-INF/.*\.R
 — 알림을 켠 기기의 푸시 토큰을 우리 앱에 넣은 SDK가 Google로 보낸다. 토큰이 우리
 서버로 오지는 않지만, 보수적으로 읽으면 Google이 수탁자가 되고 처리방침(§30)·위탁
 공개(§26)·국외 이전 고지(§28의8)가 따라온다. FCM 토큰이 개인정보인지에 대한 공식 해석이
-없는 회색지대라, 비용이 문구 몇 줄인 쪽을 택했다. **설정 > 정보 > 개인정보 처리 안내**
-(`InfoSettingsScreen.PrivacyInfoScreen`)가 처리 항목·목적·보관·위탁과 국외 이전·거부
+없는 회색지대라, 비용이 문구 몇 줄인 쪽을 택했다. **설정 > 정보 > 개인정보 처리방침**이 처리 항목·목적·보관·위탁과 국외 이전·거부
 방법·보호책임자를 밝힌다. 판단 근거는 `docs/superpowers/specs/2026-12-09-chzzk-live-alarm-design.md` §7.
 법률 자문을 받은 문구가 아니므로 정식 배포 전에 한 번 확인받는 것을 권한다.
 
-**지금 문구는 2026.4. 작성지침에 비해 빠진 것이 많다.** 명칭부터 "개인정보 처리 안내"라 지침의 표준 명칭
-("개인정보 처리방침")과 다르다. 항목별 비교와 고칠 순서는 `docs/PRIVACY-POLICY-GUIDE.md` 5절에 있다.
+**2026-12-12에 작성지침에 맞춘 처리방침과 이용약관으로 바꿨다.** 원본은 `docs/legal/` 하나이고
+(작성 기준은 `docs/PRIVACY-POLICY-GUIDE.md`), 세 곳에 같은 문구로 나간다.
+
+- 앱 첫 실행 화면: 이용약관 동의와 만 14세 확인(필수 체크 두 개), 처리방침은 링크
+- 앱 설정 > 정보 > 이용약관 / 개인정보 처리방침 (빌드할 때 assets로 들어간다)
+- 웹: 관리자 웹 Hosting의 `/privacy_policy.html`, `/terms_of_service.html` (관리자 웹을 빌드할 때
+  `admin/vite.config.ts`의 legalPages가 만든다. 로그인 없이 열린다)
+
+**웹 페이지는 Hosting을 배포해야 생긴다**(`npm --prefix admin run build` 뒤 `firebase deploy --only hosting`).
+배포한 뒤 브라우저로 두 주소를 열어 확인하고, Play에 올린다면 그 주소를 개인정보처리방침 URL로 적는다.
+처리방침 맨 위 주석의 "시행 전에 사실을 확인할 것"도 시행일(2026-12-14) 전에 확인한다.
 
 이용약관·Analytics 안내 주소는 여전히 필요 없다. Play에 올리기로 방향이 바뀌면 방침을
 웹 URL로 내야 한다 — 앱 안 화면 내용을 그대로 옮기면 된다. 데이터 표는 아래 3절에 코드
