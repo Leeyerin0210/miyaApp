@@ -2,14 +2,19 @@ package com.nemuria.miya.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,9 +23,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -37,6 +45,22 @@ import java.util.Locale
 
 private const val LoginNotice = "치지직 채널 id와 구독 정보를 저장해요. 설정에서 언제든 지울 수 있어요."
 private const val LoginFailedText = "로그인하지 못했어요. 다시 시도해 주세요"
+private const val AgeConfirmText = "만 14세 이상입니다"
+
+/**
+ * 치지직 로그인 줄을 누를 수 있는가. 만 14세 미만의 개인정보는 처리하지 않으므로
+ * (처리방침 4절) 로그인 전에 나이를 확인받는다. 확인은 저장하지 않고 화면마다 다시 받는다.
+ */
+internal fun loginEnabled(available: Boolean, loggingIn: Boolean, ageConfirmed: Boolean): Boolean =
+    available && !loggingIn && ageConfirmed
+
+/** 로그인 줄 아래 안내. 막힌 이유가 여럿이면 앞의 것을 보인다. */
+internal fun loginDescription(available: Boolean, loggingIn: Boolean, ageConfirmed: Boolean): String? = when {
+    !available -> "준비 중이에요"
+    loggingIn -> "로그인하는 중이에요"
+    !ageConfirmed -> "만 14세 이상만 로그인할 수 있어요"
+    else -> null
+}
 
 /**
  * 설정 > 계정. 치지직 로그인은 선택이다 — 하지 않아도 앱은 지금처럼 쓴다.
@@ -112,16 +136,29 @@ private fun AccountContent(
 
         if (!state.entitlement.signedIn) {
             val loggingIn = state.loginStatus == LoginStatus.InProgress
+            var ageConfirmed by rememberSaveable { mutableStateOf(false) }
+            val enabled = loginEnabled(state.loginAvailable, loggingIn, ageConfirmed)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = ageConfirmed, role = Role.Checkbox, onValueChange = { ageConfirmed = it })
+                    .padding(horizontal = 8.dp),
+            ) {
+                Checkbox(
+                    checked = ageConfirmed,
+                    onCheckedChange = null,
+                    colors = CheckboxDefaults.colors(checkedColor = colors.primary, uncheckedColor = colors.inkMuted),
+                    modifier = Modifier.padding(12.dp),
+                )
+                Text(AgeConfirmText, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+            }
             SettingsRow(
                 title = "치지직으로 로그인",
-                description = when {
-                    !state.loginAvailable -> "준비 중이에요"
-                    loggingIn -> "로그인하는 중이에요"
-                    else -> null
-                },
-                titleColor = if (state.loginAvailable && !loggingIn) colors.primary else colors.inkMuted,
-                showArrow = state.loginAvailable && !loggingIn,
-                onClick = if (state.loginAvailable && !loggingIn) onLogin else null,
+                description = loginDescription(state.loginAvailable, loggingIn, ageConfirmed),
+                titleColor = if (enabled) colors.primary else colors.inkMuted,
+                showArrow = enabled,
+                onClick = if (enabled) onLogin else null,
             )
             InlineText(LoginNotice, colors.inkMuted)
             if (state.loginStatus == LoginStatus.Failed) InlineText(LoginFailedText, colors.primary)
