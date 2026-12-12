@@ -87,6 +87,16 @@ Firestore(`themes`/`voices`/`schedules`/`ddays`) 데이터를 관리하는 내�
    방금 빌드한 `admin/dist` 폴더를 4번에서 만든 `miya-admin` 사이트에 업로드하는 마지막 단계. 이게
    끝나면 `https://miya-admin.web.app` 주소로 접속했을 때 실제 로그인 화면이 뜨는 걸 볼 수 있다.
 
+   **로그인은 Google 계정으로 한다**(2026-12-12부터). Firestore `admins/{uid}`에 문서가 있는 계정만
+   콘솔에 들어간다. 관리자가 아닌 구글 계정으로 로그인하면 그 계정을 Firebase Auth에서 바로 지우고
+   "관리자로 등록된 계정이 아닙니다"를 띄운다 — 모르는 사람의 이메일이 쌓이지 않게 하려는 것이다
+   (`src/auth/adminAccess.ts`).
+
+   **새 관리자를 넣기는 아직 번거롭다.** 관리자가 아니면 로그인하자마자 계정이 지워져서 그 사람의
+   uid를 미리 알 수 없다. 넣어야 하면 `adminAccess`가 잠시 'signOut'을 돌려주게 바꿔 배포하고, 그 사람이
+   로그인해 생긴 uid로 Firestore에 `admins/{uid}`를 만든 뒤 되돌린다. Google 공급자와 승인 도메인
+   (`miya-admin.web.app`, `miya-admin.firebaseapp.com`)은 콘솔 Authentication에서 켜 둔다.
+
    **정리하면**: 4번은 "내 컴퓨터에 배포 도구 설치 + 구글 로그인"이고, 5번은 "그 도구로 실제
    Firebase 프로젝트에 규칙·사이트·코드를 순서대로 올리는 것" — 5번의 4개 명령은 위에서 아래로
    순서대로 실행하면 된다. `hosting:sites:create`는 최초 1회, 나머지 3개는 코드를 바꿀 때마다

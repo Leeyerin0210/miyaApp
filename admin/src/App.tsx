@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { onAuthStateChanged, type User } from 'firebase/auth'
+import { deleteUser, onAuthStateChanged, signOut, type User } from 'firebase/auth'
+import { doc, getDoc } from 'firebase/firestore'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { auth } from './firebase'
+import { auth, db } from './firebase'
+import { adminAccess, NOT_ADMIN_MESSAGE } from './auth/adminAccess'
 import { LoginPage } from './auth/LoginPage'
 import { NavBar } from './components/NavBar'
 import { ThemeListPage } from './themes/ThemeListPage'
@@ -20,16 +22,33 @@ import './App.css'
 export default function App() {
   const [user, setUser] = useState<User | null>(null)
   const [checked, setChecked] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
-    return onAuthStateChanged(auth, (u) => {
-      setUser(u)
-      setChecked(true)
+    return onAuthStateChanged(auth, async (u) => {
+      if (!u) {
+        setUser(null)
+        setChecked(true)
+        return
+      }
+      // 관리자인지 확인한 뒤에야 콘솔을 연다. admins/{uid}는 본인만 읽을 수 있다.
+      const isAdmin = await getDoc(doc(db, 'admins', u.uid)).then((s) => s.exists(), () => false)
+      const access = adminAccess({ isAdmin, providers: u.providerData.map((p) => p.providerId) })
+      if (access === 'allow') {
+        setNotice(null)
+        setUser(u)
+        setChecked(true)
+        return
+      }
+      setNotice(NOT_ADMIN_MESSAGE)
+      // 지우기가 실패해도(드묾) 로그아웃은 한다. 그 계정은 콘솔에서 지운다.
+      if (access === 'delete') await deleteUser(u).catch(() => signOut(auth))
+      else await signOut(auth)
     })
   }, [])
 
   if (!checked) return null
-  if (!user) return <LoginPage />
+  if (!user) return <LoginPage notice={notice} />
 
   return (
     <BrowserRouter>
