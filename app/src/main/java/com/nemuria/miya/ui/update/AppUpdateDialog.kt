@@ -36,14 +36,14 @@ import com.nemuria.miya.domain.model.AppUpdateInfo
 import com.nemuria.miya.ui.theme.MiyaTheme
 
 /**
- * 새 버전이 있으면 띄우는 안내창. [enabled]는 세션이 생겼는지다.
+ * 새 버전이 있으면 띄우는 안내창.
  */
 @Composable
-fun AppUpdatePrompt(enabled: Boolean, viewModel: AppUpdateViewModel = hiltViewModel()) {
+fun AppUpdatePrompt(viewModel: AppUpdateViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
-    LaunchedEffect(enabled) { if (enabled) viewModel.startWatching() }
+    LaunchedEffect(Unit) { viewModel.startWatching() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onReturnedFromSettings() }
 
     val info = state.info ?: return

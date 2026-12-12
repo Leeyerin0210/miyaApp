@@ -21,12 +21,11 @@ import javax.inject.Inject
  */
 class VoicePackRepositoryImpl @Inject constructor(
     private val firestore: FirebaseFirestore,
-    private val session: FirebaseSession,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : VoicePackRepository {
 
     private val visiblePacks: Flow<List<VoicePack>> =
-        session.after { firestore.collection("voicePacks").snapshots() }
+        firestore.collection("voicePacks").snapshots()
             .map { snapshot ->
                 snapshot.documents
                     .filterNot { it.getBoolean("draft") == true }
@@ -40,7 +39,7 @@ class VoicePackRepositoryImpl @Inject constructor(
                         )
                     }
             }
-            // 세션이 없거나 연결이 끊기면 규칙이 막는다. 목록이 비는 것이 맞는 동작이다.
+            // 읽기에 실패하면(오프라인 첫 실행 등) 목록을 비운다.
             .catch { emit(emptyList()) }
             .shareIn(appScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 

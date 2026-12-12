@@ -9,7 +9,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.nemuria.miya.data.repository.CUSTOM_FONT_KEY
 import com.nemuria.miya.data.repository.EntitlementRepository
-import com.nemuria.miya.data.repository.FirebaseSession
 import com.nemuria.miya.data.repository.RemoteFontStore
 import com.nemuria.miya.data.repository.defaultThemeIdFrom
 import com.nemuria.miya.data.repository.isLegacyVoicePack
@@ -53,7 +52,6 @@ class ThemeManager
     constructor(
         @ApplicationContext private val context: Context,
         private val firestore: FirebaseFirestore,
-        private val session: FirebaseSession,
         private val fontStore: RemoteFontStore,
         private val entitlementRepository: EntitlementRepository,
         @ApplicationScope private val appScope: CoroutineScope,
@@ -125,9 +123,6 @@ class ThemeManager
         }
 
         fun observeAppliedTheme() {
-            // 세션이 없으면 규칙이 막고, 막힌 리스너는 다시 열리지 않는다. 첫 실행의
-            // onStart가 여기에 해당한다 — 세션이 생기면 [syncAppliedTheme]이 다시 연다.
-            if (!session.isActive) return
             listenerRegistration?.remove()
             listenerRegistration = firestore
                 .collection("themes")
@@ -176,11 +171,10 @@ class ThemeManager
          *
          * 한때는 `users/{uid}.appliedThemeId`에 사본을 두고 여기서 읽었다. 기기를
          * 옮겨도 선택이 따라오게 하려는 의도였지만 그렇게 동작한 적이 없다 —
-         * 세션이 익명이라 재설치·기기 변경이면 uid가 새로 생기고, 같은 설치본이면
+         * 그때는 세션이 익명이라 재설치·기기 변경이면 uid가 새로 생기고, 같은 설치본이면
          * prefs에 이미 값이 있다. 읽히는 경우가 없는 쓰기였으므로 걷어냈다.
          */
         suspend fun syncAppliedTheme() {
-            session.await()
             resolveDefaultThemeId()
             // 적용된 테마 문서가 없으면(첫 실행이거나 테마가 지워졌으면) 관찰해봐야
             // 아무것도 안 온다. 그전에 실제 기본 테마로 바꿔 둔다.

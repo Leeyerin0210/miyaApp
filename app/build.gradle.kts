@@ -134,8 +134,8 @@ dependencies {
     // 배포되고, Analytics는 기기정보·사용 이벤트를 자동으로 보내 그 전제를 깬다.
     // 다시 넣으려면 수집 동의와 처리방침부터 갖춰야 한다.
     //
-    // firebase-auth는 남는다. 사람을 알아보기 위한 것이 아니라 보안 규칙이 요구하는
-    // 익명 세션 때문이다(AuthRepository 주석 참고).
+    // firebase-auth는 치지직 로그인(커스텀 토큰)에만 쓴다. 로그인하지 않은 이용자에게는
+    // 세션을 만들지 않는다(2026-12-12).
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)
@@ -157,3 +157,13 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+// 약관 문서의 원본은 docs/legal 하나다. 빌드할 때 assets/legal로 옮겨 앱이 그대로 보여 준다
+// (ui/legal/LegalDocument.kt). 앱 안에 따로 사본을 두면 웹과 문구가 어긋나기 쉽다.
+val legalAssetsDir = layout.buildDirectory.dir("generated/legalAssets")
+val copyLegalDocs = tasks.register<Sync>("copyLegalDocs") {
+    from(rootProject.file("docs/legal")) { include("*.md") }
+    into(legalAssetsDir.map { it.dir("legal") })
+}
+android.sourceSets.getByName("main").assets.srcDir(legalAssetsDir)
+tasks.named("preBuild") { dependsOn(copyLegalDocs) }

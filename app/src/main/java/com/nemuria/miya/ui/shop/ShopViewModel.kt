@@ -266,7 +266,7 @@ class ShopViewModel @Inject constructor(
         stopVoice()
         if (audioUrl.isBlank()) return
         _uiState.update { it.copy(currentlyPlayingAssetId = assetId, isBuffering = true, isPlaying = false) }
-        // 토큰 없는 Storage URL이라 세션 토큰을 헤더로 붙여야 열린다([FirebaseSession.storageHeaders]).
+        // 토큰 없는 Storage URL이라 구독자 전용 파일은 로그인 토큰을 헤더로 붙여야 열린다([FirebaseSession.storageHeaders]).
         playJob = viewModelScope.launch {
             // 알람용으로 받아 둔 목소리는 기기에서 바로 튼다. 오프라인에서도 들린다.
             val local = voiceRepository.getVoiceBytes(assetId)

@@ -38,13 +38,12 @@ class AppUpdateRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val firestore: FirebaseFirestore,
     private val storage: FirebaseStorage,
-    private val session: FirebaseSession,
 ) {
     private val updateDir: File
         get() = File(context.cacheDir, "updates").also { it.mkdirs() }
 
     fun latest(): Flow<AppUpdateInfo?> =
-        session.after { firestore.collection("appConfig").document("latestRelease").snapshots() }
+        firestore.collection("appConfig").document("latestRelease").snapshots()
             .map { doc ->
                 if (!doc.exists()) return@map null
                 AppUpdateInfo(
@@ -72,7 +71,6 @@ class AppUpdateRepository @Inject constructor(
     suspend fun download(info: AppUpdateInfo, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         updateDir.listFiles()?.forEach { it.delete() }
         val apk = File(updateDir, "miya-${info.versionCode}.apk")
-        session.await()
         storage.getReferenceFromUrl(info.apkUrl).getFile(apk)
             .addOnProgressListener { snap ->
                 if (snap.totalByteCount > 0) onProgress(snap.bytesTransferred.toFloat() / snap.totalByteCount)

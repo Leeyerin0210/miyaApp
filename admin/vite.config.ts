@@ -1,5 +1,34 @@
-import { defineConfig, loadEnv } from 'vite'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { LEGAL_PAGES, legalHtml } from './src/legal/legalHtml.ts'
+
+/**
+ * docs/legal의 처리방침·이용약관을 웹 페이지로 함께 낸다(privacy_policy.html 등).
+ * 원본은 앱과 같은 파일 하나다. Hosting은 있는 파일을 rewrites보다 먼저 내주므로
+ * SPA 규칙(** → /index.html)에 가려지지 않는다. 로그인 없이 열린다.
+ */
+function legalPages(): Plugin {
+  const docsDir = fileURLToPath(new URL('../docs/legal/', import.meta.url))
+  const render = (md: string) => legalHtml(readFileSync(docsDir + md, 'utf-8'))
+  return {
+    name: 'legal-pages',
+    generateBundle() {
+      for (const [md, html] of Object.entries(LEGAL_PAGES)) {
+        this.emitFile({ type: 'asset', fileName: html, source: render(md) })
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const md = Object.keys(LEGAL_PAGES).find((k) => req.url === '/' + LEGAL_PAGES[k])
+        if (!md) return next()
+        res.setHeader('Content-Type', 'text/html; charset=utf-8')
+        res.end(render(md))
+      })
+    },
+  }
+}
 
 /** firebase.ts가 읽는 값들. 하나라도 비면 앱이 뜨자마자 죽는다. */
 const REQUIRED_ENV = [
@@ -33,5 +62,5 @@ export default defineConfig(({ mode }) => {
     )
   }
 
-  return { plugins: [react()] }
+  return { plugins: [react(), legalPages()] }
 })

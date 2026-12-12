@@ -38,7 +38,6 @@ import com.nemuria.miya.data.repository.ChzzkLoginRepository
 import com.nemuria.miya.domain.model.LoginCallback
 import com.nemuria.miya.domain.model.LoginLink
 import com.nemuria.miya.ui.alarm.AlarmScreen
-import com.nemuria.miya.ui.auth.SignInGate
 import com.nemuria.miya.ui.components.MiyaBottomNavigationBar
 import com.nemuria.miya.ui.home.HomeScreen
 import com.nemuria.miya.ui.onboarding.CoachMarkOverlay
@@ -70,8 +69,6 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var alarmRepository: com.nemuria.miya.domain.repository.AlarmRepository
 
-    @Inject
-    lateinit var authRepository: com.nemuria.miya.domain.repository.AuthRepository
 
     @Inject
     lateinit var chzzkLoginRepository: ChzzkLoginRepository
@@ -148,6 +145,15 @@ class MainActivity : ComponentActivity() {
                     prefs.edit().putBoolean("onboarding_completed", true).apply()
                 }
 
+                // 첫 실행 동의(이용약관·만 14세). 하기 전에는 앱 전체를 덮는다.
+                var startConsented by remember {
+                    mutableStateOf(
+                        com.nemuria.miya.ui.legal.startConsentGiven(
+                            prefs.getString(com.nemuria.miya.ui.legal.START_CONSENT_KEY, null),
+                        ),
+                    )
+                }
+
                 // 1~3단계: 홈/알람 탭에 붙는 코치마크 가이드 투어
                 var onboardingStep by remember {
                     mutableStateOf(
@@ -156,19 +162,6 @@ class MainActivity : ComponentActivity() {
                 }
                 var coachMarkTargetBounds by remember { mutableStateOf<Rect?>(null) }
                 LaunchedEffect(onboardingStep) { coachMarkTargetBounds = null }
-
-                // 세션을 만든다. 로그인이 아니라 보안 규칙을 통과하기 위한 익명 세션이다
-                // (AuthRepository 주석 참고). 두 번째 실행부터는 저장된 세션이 즉시
-                // 돌아오므로 게이트가 눈에 띄지 않는다.
-                var sessionReady by remember { mutableStateOf(false) }
-                var sessionFailed by remember { mutableStateOf(false) }
-                var signInAttempt by remember { mutableIntStateOf(0) }
-                LaunchedEffect(signInAttempt) {
-                    sessionFailed = false
-                    authRepository.ensureSignedIn()
-                        .onSuccess { sessionReady = true }
-                        .onFailure { sessionFailed = true }
-                }
 
                 // 권한 게이트용 상태. 게이트 자신이 ON_RESUME마다 다시 읽고,
                 // 모두 허용되면 여기로 알려 게이트를 걷는다.
@@ -285,17 +278,26 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // 새 버전 안내. 세션이 있어야 서버 버전을 읽을 수 있다.
-                    com.nemuria.miya.ui.update.AppUpdatePrompt(enabled = sessionReady)
+                    // 새 버전 안내
+                    com.nemuria.miya.ui.update.AppUpdatePrompt()
 
                     // 구독이 끝나 일부 알람이 대체 알람음으로 울리게 됐으면 한 번 알린다.
-                    com.nemuria.miya.ui.alarm.LockedAlarmNoticePrompt(enabled = sessionReady)
+                    com.nemuria.miya.ui.alarm.LockedAlarmNoticePrompt()
 
-                    // 5. 세션 게이트 (가장 위) — 세션이 없으면 테마도 목소리도 한 줄
-                    // 읽지 못한다. 권한 게이트보다 먼저 치워야 할 벽이라 위에 둔다.
-                    if (!sessionReady) {
-                        SignInGate(failed = sessionFailed, onRetry = { signInAttempt++ })
+                    // 5. 첫 실행 동의 (가장 위) — 권한 안내보다 먼저 받는다.
+                    if (!startConsented) {
+                        com.nemuria.miya.ui.legal.StartConsentGate(
+                            onStart = {
+                                prefs.edit().putString(
+                                    com.nemuria.miya.ui.legal.START_CONSENT_KEY,
+                                    com.nemuria.miya.ui.legal.START_CONSENT_VERSION,
+                                ).apply()
+                                startConsented = true
+                            },
+                            onExit = { finish() },
+                        )
                     }
+
                 }
             }
         }

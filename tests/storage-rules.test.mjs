@@ -1,7 +1,7 @@
 /**
  * storage.rules 검증.
  *
- * 기본 판정은 "로그인했는가"이고, 구독자 전용 파일만 커스텀 메타데이터
+ * 잠기지 않은 파일은 누구나 읽고, 구독자 전용 파일만 커스텀 메타데이터
  * minSubMonth와 Auth 클레임 subMonth를 규칙 안에서 비교해 잠근다(Firestore 조회
  * 없음). 여기서는 잠금 판정(허용·거부·잘못된 값·관리자 예외·목록 조회 차단)과,
  * 규칙에 적지 않은 경로가 열린 채로 나가지 않는지, 쓰기가 관리자에게만 열려
@@ -103,28 +103,28 @@ describe("파일 읽기", () => {
     await assertSucceeds(getBytes(ref(alice(), VOICE)));
   });
 
-  it("2. 비인증은 목소리를 받을 수 없다", async () => {
-    await assertFails(getBytes(ref(anon(), VOICE)));
+  it("2. 비인증도 목소리를 받을 수 있다", async () => {
+    await assertSucceeds(getBytes(ref(anon(), VOICE)));
   });
 
   it("3. 영상도 같다", async () => {
     await assertSucceeds(getBytes(ref(alice(), VIDEO)));
-    await assertFails(getBytes(ref(anon(), VIDEO)));
+    await assertSucceeds(getBytes(ref(anon(), VIDEO)));
   });
 
   it("4. 테마 이미지도 같다", async () => {
     await assertSucceeds(getBytes(ref(alice(), THEME_IMAGE)));
-    await assertFails(getBytes(ref(anon(), THEME_IMAGE)));
+    await assertSucceeds(getBytes(ref(anon(), THEME_IMAGE)));
   });
 
   it("5. D-Day 이미지도 같다", async () => {
     await assertSucceeds(getBytes(ref(alice(), DDAY_IMAGE)));
-    await assertFails(getBytes(ref(anon(), DDAY_IMAGE)));
+    await assertSucceeds(getBytes(ref(anon(), DDAY_IMAGE)));
   });
 
   it("6. 공지 이미지도 같다", async () => {
     await assertSucceeds(getBytes(ref(alice(), NOTICE_IMAGE)));
-    await assertFails(getBytes(ref(anon(), NOTICE_IMAGE)));
+    await assertSucceeds(getBytes(ref(anon(), NOTICE_IMAGE)));
   });
 });
 
@@ -147,9 +147,9 @@ describe("쓰기 권한", () => {
 });
 
 describe("앱 업데이트 APK", () => {
-  it("로그인 유저는 받을 수 있고 비인증은 못 받는다", async () => {
+  it("로그인과 상관없이 받는다", async () => {
     await assertSucceeds(getBytes(ref(alice(), RELEASE_APK)));
-    await assertFails(getBytes(ref(anon(), RELEASE_APK)));
+    await assertSucceeds(getBytes(ref(anon(), RELEASE_APK)));
   });
 
   it("관리자만 올릴 수 있다", async () => {
@@ -173,13 +173,15 @@ describe("규칙에 없는 경로", () => {
 });
 
 describe("구독 개월수 잠금", () => {
-  it("메타데이터 없는 파일은 로그인만 하면 읽는다", async () => {
+  it("메타데이터 없는 파일은 로그인하지 않아도 읽는다", async () => {
     await assertSucceeds(getBytes(ref(alice(), VOICE)));
     await assertSucceeds(getBytes(ref(anonSession(), VIDEO)));
+    await assertSucceeds(getBytes(ref(anon(), VIDEO)));
   });
 
-  it("미리보기 표지는 익명 세션도 읽는다", async () => {
+  it("미리보기 표지는 누구나 읽는다", async () => {
     await assertSucceeds(getBytes(ref(anonSession(), THEME_COVER)));
+    await assertSucceeds(getBytes(ref(anon(), THEME_COVER)));
   });
 
   it("구독 3개월 파일을 subMonth 3은 읽는다", async () => {
@@ -191,6 +193,7 @@ describe("구독 개월수 잠금", () => {
     await assertFails(getBytes(ref(fan(2), LOCKED_VOICE)));
   });
 
+  // 옛 버전 앱은 여전히 익명 세션을 만든다. 그 세션도 잠긴 파일은 못 읽어야 한다.
   it("클레임 없는 익명 세션은 못 읽는다", async () => {
     await assertFails(getBytes(ref(anonSession(), LOCKED_VOICE)));
     await assertFails(getBytes(ref(alice(), LOCKED_VOICE)));

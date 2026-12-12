@@ -1,9 +1,9 @@
 package com.nemuria.miya.domain.model
 
-/** 치지직 로그인 상태와 구독 개월수. 익명 세션은 [signedIn]이 false다. */
+/** 치지직 로그인 상태와 구독 개월수. 로그인하지 않았으면(옛 버전의 익명 세션 포함) [signedIn]이 false다. */
 data class Entitlement(
     val signedIn: Boolean,
-    /** 구독 개월수. 익명이면 null, 로그인했지만 구독하지 않았으면 0. */
+    /** 구독 개월수. 로그인하지 않았으면 null, 로그인했지만 구독하지 않았으면 0. */
     val subMonth: Int?,
     val channelId: String?,
     /**
@@ -15,7 +15,7 @@ data class Entitlement(
 
 /** 구독 개월수 잠금 판정. */
 object SubscriberLock {
-    /** [minSubMonth]가 0 이하면 공개라서 익명도 열린다. 잠긴 것은 [subMonth]가 모자라면 닫힌다. */
+    /** [minSubMonth]가 0 이하면 공개라서 로그인하지 않아도 열린다. 잠긴 것은 [subMonth]가 모자라면 닫힌다. */
     fun isUnlocked(minSubMonth: Int, subMonth: Int?): Boolean = when {
         minSubMonth <= 0 -> true
         subMonth == null -> false

@@ -37,14 +37,13 @@
 
 내비게이션: Navigation Compose 미사용. `MainActivity`가 문자열 상태(`currentScreen`)로 화면을 직접 전환한다. 하단에 **플로팅 바텀 바** 5탭 — 홈 / 알람 / 테마 / 스케줄 / 설정 (`ui/components/BottomBar.kt`).
 
-### 2.1 로그인은 선택이다 (`ui/auth/SignInGate.kt`, `ui/settings/AccountSettingsScreen.kt`)
+### 2.1 로그인은 선택이다 (`ui/settings/AccountSettingsScreen.kt`)
 
 **로그인하지 않아도 앱은 전부 돌아간다.** 앱을 켜면 바로 홈이고, 알람·기본 테마·방송 알림에 계정이 필요 없다. 로그인은 **구독자 전용 테마·목소리를 열고 팔로우 날짜로 날짜를 세는 데만** 쓴다. 설정 > 계정에서 "치지직으로 로그인"을 누르면 된다.
 
-세션은 항상 있다. 보안 규칙이 모든 읽기에 `request.auth`를 요구하기 때문이다(§3) — 빼면 테마 이미지와 목소리·영상 파일이 인터넷에 열린다. 로그인 전에는 **사람을 알아보지 않는 익명 세션**(`AuthRepository.ensureSignedIn()` → `signInAnonymously()`)이다.
+**로그인하지 않으면 세션이 없다.** 잠기지 않은 콘텐츠(테마·목소리·영상·공지·방송 상태·업데이트 안내)는 보안 규칙이 누구에게나 열어 둔다(§3). 예전에는 앱이 켜질 때 익명 세션을 만들고 규칙이 모든 읽기에 `request.auth`를 요구했지만, API 키가 APK에 실려 나가 누구나 세션을 만들 수 있어 문턱 구실을 거의 못 했고 처리방침에 적을 식별자만 하나 늘렸다. 그래서 2026-12-12에 걷어냈다. 옛 버전이 만든 익명 세션은 `MiyaApplication`이 시작할 때 버린다.
 
-- `SignInGate`는 로그인 화면이 아니다. 첫 실행에 익명 세션을 만드는 동안만 덮는다.
-- **Firebase 콘솔에서 익명 인증 공급자를 켜야 동작한다.**
+- 로그아웃과 "내 기록 지우기"는 `signOut()`으로 세션 없는 상태로 돌아간다.
 - **치지직 로그인 흐름**(`ChzzkLoginRepository`, 서버 `chzzkAuthCallback`·`redeemLoginTicket`): 앱이 PKCE(state·verifier)를 만들어 `miya_login` SharedPreferences에 두고 브라우저로 치지직 인증 화면을 연다 → 치지직이 서버 함수 `chzzkAuthCallback`로 돌려보냄 → 서버가 `code`를 토큰으로 바꾸고 `users/me`로 채널 id만 확인해 일회용 로그인 티켓(`loginTickets`, TTL)을 만들고 앱 딥링크로 돌려보냄 → 앱이 티켓과 verifier로 `redeemLoginTicket`을 불러 `members/{uid}`를 만들고 Firebase 커스텀 토큰(uid = `chzzk_{channelId}`)을 받아 로그인한다. 팬의 치지직 토큰은 저장하지 않고 버린다.
 - **서버에 저장하는 것(로그인한 사람만, `members/{uid}`)**: `channelId`, `subscribed`, `subMonth`, `tier`, `followDate`, `syncedAt`, `grantedSubMonth`, `grantedUntil`, `grantNote`, `claim`, `createdAt`, `lastSeenAt`, `lastRefreshAt`. **닉네임은 저장하지 않는다.** 구독자·팔로워 목록 원본도 저장하지 않는다(로그인한 회원과 겹치는 사람만 반영하고 버린다).
 - **기기에만 있는 것**: 날짜 기준(`miya_date_anchor`), 구독 상태 캐시(`miya_entitlement`), 로그인 진행 중 값과 마지막 확인 시각(`miya_login`).
@@ -142,7 +141,7 @@
 - **알람이 울리는 순간의 잠금 판정은 캐시를 쓴다.** 네트워크를 기다리다 알람이 늦으면 안 되므로 기기의 `miya_entitlement` 사본으로 정한다.
 
 - **`draft`는 서버가 가리지 않는다.** 앱(`AccessibleThemes`)과 기본 테마 계산(`ThemeManager`)이 걸러낼 뿐, Firestore를 직접 짚는 사람에게는 보인다. 규칙 테스트가 이 사실을 못박아 두었다(`tests/rules.test.mjs` 4번).
-- 익명 세션은 사람을 알아보는 장치가 아니라 **"앱을 거쳐 왔는가"를 묻는 문턱**이다. API 키가 APK에 실려 나가므로 작정한 사람은 세션을 만들 수 있다. 유출된 파일 URL이 영구히 사는 것을 막는 것이 목적이고, 그 이상은 아니다.
+- **잠기지 않은 콘텐츠는 누구나 읽는다.** 어차피 모두에게 공개하는 것이라 문턱을 두지 않는다(2026-12-12까지는 익명 세션을 요구했다). 구독자 전용 파일만 Storage 메타데이터 `minSubMonth`와 토큰의 `subMonth` 클레임으로 잠근다. 다운로드 토큰 URL을 쓰지 않는 이유는 그대로다 — 토큰 URL은 이 잠금을 우회한다.
 - 걷어낸 한정 테마 계층(`codes`·`rateLimits`·`users`·`unlocks`)은 규칙에서 빠져 **관리자도 못 읽는다.** 남은 옛 문서가 있으면 콘솔이나 admin SDK로 지운다.
 
 ---

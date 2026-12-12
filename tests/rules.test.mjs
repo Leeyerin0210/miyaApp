@@ -93,12 +93,16 @@ describe("themes 읽기", () => {
     assert.equal(snap.size, 2);
   });
 
-  it("2. 비인증은 조회할 수 없다", async () => {
-    await assertFails(getDocs(collection(anon(), "themes")));
+  // 로그인하지 않은 이용자에게 세션을 만들지 않는다(2026-12-12). 잠기지 않은 콘텐츠는
+  // 어차피 모두에게 공개하는 것이라 문턱을 두지 않는다. 구독자 전용 잠금은 Storage 규칙이 한다.
+  it("2. 비인증도 조회할 수 있다", async () => {
+    const snap = await assertSucceeds(getDocs(collection(anon(), "themes")));
+    assert.equal(snap.size, 2);
   });
 
-  it("3. 비인증은 문서 하나도 읽을 수 없다", async () => {
-    await assertFails(getDoc(doc(anon(), "themes", THEME)));
+  it("3. 비인증도 문서 하나를 읽을 수 있고, 쓰지는 못한다", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "themes", THEME)));
+    await assertFails(setDoc(doc(anon(), "themes", "anon_theme"), { name: "위조" }));
   });
 
   /**
@@ -130,13 +134,13 @@ describe("voices·videos", () => {
     await assertSucceeds(getDocs(collection(alice(), "voices")));
   });
 
-  it("9. 비인증은 목소리를 읽을 수 없다", async () => {
-    await assertFails(getDocs(collection(anon(), "voices")));
+  it("9. 비인증도 목소리를 읽을 수 있다", async () => {
+    await assertSucceeds(getDocs(collection(anon(), "voices")));
   });
 
   it("10. 영상도 같은 규칙을 따른다", async () => {
     await assertSucceeds(getDocs(collection(alice(), "videos")));
-    await assertFails(getDocs(collection(anon(), "videos")));
+    await assertSucceeds(getDocs(collection(anon(), "videos")));
   });
 
   it("11. 일반 유저는 목소리를 쓸 수 없다", async () => {
@@ -145,9 +149,9 @@ describe("voices·videos", () => {
 });
 
 describe("appConfig", () => {
-  it("로그인 유저는 업데이트 안내를 읽을 수 있고 비인증은 못 읽는다", async () => {
+  it("업데이트 안내는 로그인과 상관없이 읽는다", async () => {
     await assertSucceeds(getDoc(doc(alice(), "appConfig", "latestRelease")));
-    await assertFails(getDoc(doc(anon(), "appConfig", "latestRelease")));
+    await assertSucceeds(getDoc(doc(anon(), "appConfig", "latestRelease")));
   });
 
   it("일반 유저는 업데이트 안내를 쓸 수 없고 관리자는 쓸 수 있다", async () => {
@@ -161,8 +165,8 @@ describe("voicePacks", () => {
     await assertSucceeds(getDocs(collection(alice(), "voicePacks")));
   });
 
-  it("비인증은 보이스팩을 읽을 수 없다", async () => {
-    await assertFails(getDocs(collection(anon(), "voicePacks")));
+  it("비인증도 보이스팩을 읽을 수 있다", async () => {
+    await assertSucceeds(getDocs(collection(anon(), "voicePacks")));
   });
 
   it("일반 유저는 보이스팩을 쓸 수 없고 관리자는 쓸 수 있다", async () => {
@@ -229,8 +233,8 @@ describe("liveStatus", () => {
     assert.equal(snap.get("status"), "OPEN");
   });
 
-  it("23. 비인증은 방송 상태를 읽을 수 없다", async () => {
-    await assertFails(getDoc(doc(anon(), "liveStatus", "miya")));
+  it("23. 비인증도 방송 상태를 읽을 수 있다", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "liveStatus", "miya")));
   });
 
   it("24. 관리자도 방송 상태를 쓸 수 없다", async () => {
