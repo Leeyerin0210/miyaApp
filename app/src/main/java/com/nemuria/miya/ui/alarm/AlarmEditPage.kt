@@ -1,5 +1,12 @@
 package com.nemuria.miya.ui.alarm
 
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import kotlin.math.abs
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -256,9 +263,18 @@ fun CustomWheelPicker(
     val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
     val itemHeight = WHEEL_ITEM_HEIGHT
 
+    // 가운데 띠에 가장 가까운 칸이 선택된 칸이다.
+    //
+    // 예전에는 firstVisibleItemIndex로 정했다. 리스트 끝까지 스크롤하면 dp→px 반올림으로
+    // 마지막 한 픽셀이 모자라, 마지막 칸이 가운데 와도 그 앞 칸이 선택된 채 남았다.
+    // 두 칸뿐인 AM/PM은 PM이 늘 이 경우라, PM으로 넘겨도 강조와 저장 값이 AM이었다.
+    val centerIndex by remember {
+        derivedStateOf { wheelCenterIndex(listState.layoutInfo) ?: listState.firstVisibleItemIndex }
+    }
+
     // 스크롤이 멈추거나 이동할 때 선택된 아이템 감지
     LaunchedEffect(listState) {
-        snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
+        snapshotFlow { centerIndex }.collect { index ->
             if (index in items.indices) {
                 onItemSelected(index)
             }
@@ -274,11 +290,15 @@ fun CustomWheelPicker(
             state = listState,
             flingBehavior = flingBehavior,
             contentPadding = PaddingValues(vertical = itemHeight), // 위아래 여백을 줘서 첫 아이템이 중앙에 오게 함
-            modifier = Modifier.fillMaxSize(),
+            // 휠 끝에 닿고 남은 드래그를 페이지로 넘기지 않는다. 넘기면 AM/PM처럼 짧은 휠을
+            // 끄는 사이에 편집 화면 전체가 밑으로 밀려 내려갔다.
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(WheelKeepsScroll),
         ) {
             itemsIndexed(items) { index, item ->
                 // 현재 스크롤 위치를 계산해 중앙에 있는 아이템인지 확인
-                val isSelected by remember { derivedStateOf { listState.firstVisibleItemIndex == index } }
+                val isSelected = centerIndex == index
 
                 Box(
                     modifier = Modifier
@@ -306,6 +326,29 @@ fun CustomWheelPicker(
             }
         }
     }
+}
+
+/**
+ * 휠이 다 쓰지 못한 스크롤·플링을 여기서 먹는다. 부모(편집 화면의 verticalScroll)로
+ * 올라가지 않게 해서, 휠을 끄는 동안 페이지가 움직이지 않는다.
+ */
+private object WheelKeepsScroll : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        available.copy(x = 0f)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        available.copy(x = 0f)
+}
+
+/**
+ * 보이는 칸 중 가운데에 가장 가까운 칸의 번호. 보이는 칸이 없으면 null.
+ *
+ * 레이아웃 정보의 좌표는 앞쪽 contentPadding을 뺀 기준이라 [LazyListLayoutInfo.viewportStartOffset]가
+ * 음수다. 뷰포트의 시작과 끝을 그대로 더해 반으로 나누면 화면 가운데가 된다.
+ */
+internal fun wheelCenterIndex(info: LazyListLayoutInfo): Int? {
+    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+    return info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - center) }?.index
 }
 
 // =================================================================

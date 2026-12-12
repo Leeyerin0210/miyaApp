@@ -401,7 +401,7 @@ class AlarmViewModel @Inject constructor(
     /** 지난 알람을 켜서 날짜를 옮겼다는 안내. 몰래 옮기면 언제 울릴지 헷갈린다. */
     private fun movedMessage(alarm: MiyaAlarm): String {
         val day = if (alarm.date == dateTimeProvider.nowLocalDate()) "오늘" else "내일"
-        return "$day %02d:%02d 알람으로 다시 맞췄어요".format(alarm.time.hour, alarm.time.minute)
+        return "$day ${alarmTimeText(alarm.time)} 알람으로 다시 맞췄어요"
     }
 
     companion object {

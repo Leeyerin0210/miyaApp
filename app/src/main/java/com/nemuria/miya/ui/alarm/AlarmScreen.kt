@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -348,7 +349,10 @@ fun AlarmContent(
                         .padding(bottom = 64.dp),
                 ) {
                     if (editingAlarm != null) {
-                        editPane(editingAlarm)
+                        // 알람마다 편집 화면을 새로 만든다. 그러지 않으면 펼친 화면에서
+                        // 다른 알람을 골라도 시간 휠과 스크롤이 앞 알람 것으로 남아,
+                        // 보이는 시간과 저장될 시간이 어긋났다.
+                        key(editingAlarm.id) { editPane(editingAlarm) }
                     } else {
                         AlarmPanePlaceholder()
                     }
@@ -357,7 +361,7 @@ fun AlarmContent(
 
             editingAlarm == null -> listPane()
 
-            else -> editPane(editingAlarm)
+            else -> key(editingAlarm.id) { editPane(editingAlarm) }
         }
     }
 }
