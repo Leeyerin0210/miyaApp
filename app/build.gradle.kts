@@ -157,3 +157,13 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+// 약관 문서의 원본은 docs/legal 하나다. 빌드할 때 assets/legal로 옮겨 앱이 그대로 보여 준다
+// (ui/legal/LegalDocument.kt). 앱 안에 따로 사본을 두면 웹과 문구가 어긋나기 쉽다.
+val legalAssetsDir = layout.buildDirectory.dir("generated/legalAssets")
+val copyLegalDocs = tasks.register<Sync>("copyLegalDocs") {
+    from(rootProject.file("docs/legal")) { include("*.md") }
+    into(legalAssetsDir.map { it.dir("legal") })
+}
+android.sourceSets.getByName("main").assets.srcDir(legalAssetsDir)
+tasks.named("preBuild") { dependsOn(copyLegalDocs) }

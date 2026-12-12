@@ -72,7 +72,7 @@ private val Entries = listOf(
     SettingsEntry(
         SettingsRoute.Info,
         "정보",
-        "버전, 개인정보, 라이선스, 문의하기",
+        "버전, 약관, 개인정보 처리방침, 문의하기",
         Icons.Outlined.Info,
     ),
 )

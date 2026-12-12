@@ -145,6 +145,15 @@ class MainActivity : ComponentActivity() {
                     prefs.edit().putBoolean("onboarding_completed", true).apply()
                 }
 
+                // 첫 실행 동의(이용약관·만 14세). 하기 전에는 앱 전체를 덮는다.
+                var startConsented by remember {
+                    mutableStateOf(
+                        com.nemuria.miya.ui.legal.startConsentGiven(
+                            prefs.getString(com.nemuria.miya.ui.legal.START_CONSENT_KEY, null),
+                        ),
+                    )
+                }
+
                 // 1~3단계: 홈/알람 탭에 붙는 코치마크 가이드 투어
                 var onboardingStep by remember {
                     mutableStateOf(
@@ -274,6 +283,20 @@ class MainActivity : ComponentActivity() {
 
                     // 구독이 끝나 일부 알람이 대체 알람음으로 울리게 됐으면 한 번 알린다.
                     com.nemuria.miya.ui.alarm.LockedAlarmNoticePrompt()
+
+                    // 5. 첫 실행 동의 (가장 위) — 권한 안내보다 먼저 받는다.
+                    if (!startConsented) {
+                        com.nemuria.miya.ui.legal.StartConsentGate(
+                            onStart = {
+                                prefs.edit().putString(
+                                    com.nemuria.miya.ui.legal.START_CONSENT_KEY,
+                                    com.nemuria.miya.ui.legal.START_CONSENT_VERSION,
+                                ).apply()
+                                startConsented = true
+                            },
+                            onExit = { finish() },
+                        )
+                    }
 
                 }
             }

@@ -33,6 +33,7 @@ enum class SettingsRoute {
     License,
     Contact,
     Privacy,
+    Terms,
 }
 
 /** 두 칸 배치에서 아직 아무것도 고르지 않았을 때 오른쪽에 여는 묶음. 목록의 맨 위다. */
@@ -202,7 +203,15 @@ private fun SettingsPage(
 
         SettingsRoute.Contact -> ContactScreen(onBack = back)
 
-        SettingsRoute.Privacy -> PrivacyInfoScreen(onBack = back)
+        SettingsRoute.Privacy -> com.nemuria.miya.ui.legal.LegalDocumentScreen(
+            doc = com.nemuria.miya.ui.legal.LegalDoc.Privacy,
+            onBack = back,
+        )
+
+        SettingsRoute.Terms -> com.nemuria.miya.ui.legal.LegalDocumentScreen(
+            doc = com.nemuria.miya.ui.legal.LegalDoc.Terms,
+            onBack = back,
+        )
     }
 }
 
